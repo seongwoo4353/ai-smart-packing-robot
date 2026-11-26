@@ -3,8 +3,8 @@
   ros2 run voice_processing voice_order_eval --data <jsonl>
   (소스에서) python3 -m voice_processing.voice_order_eval --data test_data/phase1_orders.jsonl
 
-비교: status · mode · items 는 정확히 일치해야 통과.
-- status 가 ok 가 아니면 mode · items 는 비교하지 않는다.
+비교: order_status · mode · items 는 정확히 일치해야 통과.
+- order_status 가 ok 가 아니면 mode · items 는 비교하지 않는다.
 """
 import argparse
 import json
@@ -27,9 +27,9 @@ def _items_key(items):
 def compare(expected, got):
     """틀린 필드 이름 목록. 비어 있으면 통과."""
     wrong = []
-    if expected["status"] != got["status"]:
-        return ["status"]
-    if expected["status"] == "ok":
+    if expected["order_status"] != got["order_status"]:
+        return ["order_status"]
+    if expected["order_status"] == "ok":
         if expected["mode"] != got["mode"]:
             wrong.append("mode")
         if _items_key(expected["items"]) != _items_key(got["items"]):
@@ -49,13 +49,13 @@ def main():
 
     passed = 0
     for r in rows:
-        got = interpret(r["text"], parser, r["id"])
+        got = interpret(r["text"], parser)
         wrong = compare(r["expected"], got)
         passed += not wrong
         mark = "OK  " if not wrong else "FAIL"
         detail = "" if not wrong else (
-            f"  틀린 곳={wrong} 기대={json.dumps({k: r['expected'][k] for k in ('status', 'mode', 'items')}, ensure_ascii=False)}"
-            f" 결과={json.dumps({k: got.get(k) for k in ('status', 'mode', 'items')}, ensure_ascii=False)}")
+            f"  틀린 곳={wrong} 기대={json.dumps({k: r['expected'][k] for k in ('order_status', 'mode', 'items')}, ensure_ascii=False)}"
+            f" 결과={json.dumps({k: got.get(k) for k in ('order_status', 'mode', 'items')}, ensure_ascii=False)}")
         print(f"{mark} {r['id']} {r['text']}{detail}")
     print(f"\n정확도: {passed}/{len(rows)} = {passed / len(rows) * 100:.1f}%  (LLM={args.llm_model})")
 

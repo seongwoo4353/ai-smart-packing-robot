@@ -7,11 +7,11 @@ import json
 
 from voice_processing.config import DEFAULT_LLM_MODEL
 
-# LLM 이 채우는 부분. run_id, raw_text 는 코드가 채운다.
+# LLM 이 채우는 부분. order_id, raw_text 는 코드가 채운다. (order_id 는 ok 로 확정될 때 노드가 붙인다, 그 전에는 None)
 ORDER_SCHEMA = {
     "type": "object",
     "properties": {
-        "status": {"type": "string", "enum": ["ok", "need_clarification", "not_order"]},
+        "order_status": {"type": "string", "enum": ["ok", "need_clarification", "not_order"]},
         # 적재 방식 (Phase 1): simple = 그냥 적재, group = 같은 물체끼리
         "mode": {"type": "string", "enum": ["simple", "group"]},
         "items": {
@@ -29,7 +29,7 @@ ORDER_SCHEMA = {
         "conditions": {"type": "array", "items": {"type": "string"}},
         "question": {"type": "string"},
     },
-    "required": ["status", "mode", "items", "conditions", "question"],
+    "required": ["order_status", "mode", "items", "conditions", "question"],
     "additionalProperties": False,
 }
 
@@ -41,16 +41,16 @@ SYSTEM_PROMPT = """당신은 협동로봇 포장 시스템의 주문 분석기�
 
 <규칙>
 - name 은 반드시 물건 목록의 이름 그대로 쓴다. ("달걀" → "계란"처럼 같은 뜻이면 목록 이름으로 바꾼다)
-- 목록에 없는 물건을 요청하면 status="need_clarification", question 에 무엇을 확인할지 한국어 한 문장으로 쓴다.
+- 목록에 없는 물건을 요청하면 order_status="need_clarification", question 에 무엇을 확인할지 한국어 한 문장으로 쓴다.
 - 수량이 "두 개", "세 개"처럼 말로 나오면 정수로 바꾼다. 물건을 말했는데 수량 언급이 없으면 1.
-- 물건을 말하지 않고 "적재 진행해 줘", "포장 진행해 줘", "포장 시작해"처럼 명령만 하면 status="ok", items=[] (선반 위 물건 전부라는 뜻).
+- 물건을 말하지 않고 "적재 진행해 줘", "포장 진행해 줘", "포장 시작해"처럼 명령만 하면 order_status="ok", items=[] (선반 위 물건 전부라는 뜻).
 - 문장에 호출어("헤이 로키", "헬로 로키")가 섞여 있으면 무시한다.
 - mode: "같은 것끼리", "종류별로 모아서"처럼 같은 물체끼리 모으라는 말이 있으면 "group", 없으면 "simple".
 - conditions 에는 포장 방식 요청을 짧은 한국어 문장으로 넣는다. (예: "깨지지 않게", "차갑게") 없으면 [].
-- 포장 요청이 아닌 말(인사, 잡담)이면 status="not_order", items=[].
-- 모호해서 물건이나 수량을 정할 수 없으면 status="need_clarification".
-- "몇 개", "조금", "여러 개"처럼 수량이 정해지지 않은 말은 1로 바꾸지 말고 status="need_clarification" (몇 개인지 묻는다).
-- 문제가 없으면 status="ok", question="".
+- 포장 요청이 아닌 말(인사, 잡담)이면 order_status="not_order", items=[].
+- 모호해서 물건이나 수량을 정할 수 없으면 order_status="need_clarification".
+- "몇 개", "조금", "여러 개"처럼 수량이 정해지지 않은 말은 1로 바꾸지 말고 order_status="need_clarification" (몇 개인지 묻는다).
+- 문제가 없으면 order_status="ok", question="".
 """
 
 
@@ -60,7 +60,7 @@ class OrderParser:
         self.model = model
         self.item_names = list(item_names)
 
-    def parse(self, text, run_id):
+    def parse(self, text, order_id=None):
         resp = self.client.chat.completions.create(
             model=self.model,
             temperature=0,
@@ -75,15 +75,15 @@ class OrderParser:
             },
         )
         data = json.loads(resp.choices[0].message.content)
-        return self._validate({"run_id": run_id, "raw_text": text, **data})
+        return self._validate({"order_id": order_id, "raw_text": text, **data})
 
     def _validate(self, order):
         """LLM 결과를 코드로 한 번 더 검사한다 (하네스의 검증 단계)."""
         unknown = [it["name"] for it in order["items"] if it["name"] not in self.item_names]
         bad_count = [it["name"] for it in order["items"] if it["count"] < 1]
         # items == [] 는 "선반 위 물건 전부" (docs/대화흐름.md) 라서 되묻지 않는다.
-        if order["status"] == "ok" and (unknown or bad_count):
-            order["status"] = "need_clarification"
+        if order["order_status"] == "ok" and (unknown or bad_count):
+            order["order_status"] = "need_clarification"
             if unknown:
                 order["question"] = f"{', '.join(unknown)}은(는) 포장할 수 있는 물건 목록에 없어요. 다른 물건을 말씀해 주세요."
             else:

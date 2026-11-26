@@ -5,7 +5,6 @@
   ros2 run voice_processing voice_order_cli --loop          # 반복 (Ctrl+C 종료)
 """
 import argparse
-import datetime
 import json
 
 from openai import OpenAI
@@ -30,13 +29,9 @@ def main():
 
     client = OpenAI(api_key=load_api_key())
     parser = OrderParser(client, item_names=args.items, model=args.llm_model)
-    seq = 0
-
     def run_once(text):
-        nonlocal seq
-        seq += 1
-        run_id = f"{datetime.date.today().isoformat()}_{seq:03d}"
-        print(json.dumps(interpret(text, parser, run_id), ensure_ascii=False, indent=2))
+        # 해석만 하므로 order_id 는 None (노드는 ok 확정 때 붙인다)
+        print(json.dumps(interpret(text, parser), ensure_ascii=False, indent=2))
 
     if args.text:
         run_once(args.text)

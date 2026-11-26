@@ -5,11 +5,11 @@
 from voice_processing.voice_commands import detect_command
 
 
-def interpret(text, parser, run_id):
+def interpret(text, parser, order_id=None):
     cmd = detect_command(text)
     if cmd:
         return {
-            "run_id": run_id, "raw_text": text, "status": cmd, "mode": "simple",
+            "order_id": order_id, "raw_text": text, "order_status": cmd, "mode": "simple",
             "items": [], "conditions": [], "question": "",
         }
-    return parser.parse(text, run_id)
+    return parser.parse(text, order_id)
