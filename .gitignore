@@ -1,0 +1,28 @@
+# 웹 AI용으로 매번 새로 만드는 파일
+_전체컨텍스트.md
+
+# ROS 2 빌드 결과
+build/
+install/
+log/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 모델 · 데이터 (용량 큼. 필요하면 Git LFS나 공유 드라이브 사용)
+*.pt
+*.onnx
+*.engine
+datasets/
+
+# 에디터 · OS
+.vscode/
+.idea/
+.DS_Store
+
+# 개인 설정 · 비밀값
+.env
+.claude/settings.local.json
