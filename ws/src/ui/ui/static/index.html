@@ -112,7 +112,7 @@ function drawOrder(o) {
   const items = o.items.length ? o.items.map(i => `<tr><td>${esc(i.name)}</td><td>${esc(i.count)}개</td></tr>`).join("")
                                : `<tr><td colspan="2">선반 위 물건 전부</td></tr>`;
   $("order").innerHTML = `<table><tr><th>물건</th><th>수량</th></tr>${items}</table>
-    <p>적재 방식: <b>${esc(MODE[o.mode] || o.mode)}</b> · 상자: <b>${esc(o.box || "-")}</b> · 회차: ${esc(o.run_id)}</p>`;
+    <p>적재 방식: <b>${esc(MODE[o.mode] || o.mode)}</b> · 상자: <b>${esc(o.box || "-")}</b> · 주문 ID: ${esc(o.order_id ?? "-")}</p>`;
 }
 async function refresh() {
   const s = await (await fetch("/api/state")).json();

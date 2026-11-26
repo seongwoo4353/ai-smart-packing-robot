@@ -1,37 +1,37 @@
-{"id": "p1-001", "text": "적재 진행해 줘", "expected": {"status": "ok", "mode": "simple", "items": [], "conditions": []}, "note": "기본 명령, items [] = 선반 위 전부"}
-{"id": "p1-002", "text": "포장 진행해 줘", "expected": {"status": "ok", "mode": "simple", "items": [], "conditions": []}, "note": "기본 명령"}
-{"id": "p1-003", "text": "포장 시작해", "expected": {"status": "ok", "mode": "simple", "items": [], "conditions": []}, "note": "기본 명령 변형"}
-{"id": "p1-004", "text": "적재 시작해 줘", "expected": {"status": "ok", "mode": "simple", "items": [], "conditions": []}, "note": "기본 명령 변형"}
-{"id": "p1-005", "text": "포장해 줘", "expected": {"status": "ok", "mode": "simple", "items": [], "conditions": []}, "note": "짧은 명령"}
-{"id": "p1-006", "text": "박스에 다 넣어 줘", "expected": {"status": "ok", "mode": "simple", "items": [], "conditions": []}, "note": "전부"}
-{"id": "p1-007", "text": "그냥 아무렇게나 적재해 줘", "expected": {"status": "ok", "mode": "simple", "items": [], "conditions": []}, "note": "simple 명시"}
-{"id": "p1-008", "text": "같은 것끼리 모아서 포장해 줘", "expected": {"status": "ok", "mode": "group", "items": [], "conditions": []}, "note": "group"}
-{"id": "p1-009", "text": "종류별로 모아서 적재 진행해 줘", "expected": {"status": "ok", "mode": "group", "items": [], "conditions": []}, "note": "group 변형"}
-{"id": "p1-010", "text": "같은 물건끼리 붙여서 넣어 줘", "expected": {"status": "ok", "mode": "group", "items": [], "conditions": []}, "note": "group 변형"}
-{"id": "p1-011", "text": "비슷한 것끼리 묶어서 포장해", "expected": {"status": "ok", "mode": "group", "items": [], "conditions": []}, "note": "group 변형"}
-{"id": "p1-012", "text": "계란 두 개 포장해 줘", "expected": {"status": "ok", "mode": "simple", "items": [{"name": "계란", "count": 2}], "conditions": []}, "note": "수량"}
-{"id": "p1-013", "text": "우유 하나랑 계란 세 개 넣어 줘", "expected": {"status": "ok", "mode": "simple", "items": [{"name": "우유", "count": 1}, {"name": "계란", "count": 3}], "conditions": []}, "note": "여러 물건"}
-{"id": "p1-014", "text": "우유 두 개랑 계란 하나 같은 것끼리 포장해 줘", "expected": {"status": "ok", "mode": "group", "items": [{"name": "우유", "count": 2}, {"name": "계란", "count": 1}], "conditions": []}, "note": "물건 + group"}
-{"id": "p1-015", "text": "계란 다섯 개 같은 종류끼리 담아 줘", "expected": {"status": "ok", "mode": "group", "items": [{"name": "계란", "count": 5}], "conditions": []}, "note": "물건 + group"}
-{"id": "p1-016", "text": "우유 넣어 줘", "expected": {"status": "ok", "mode": "simple", "items": [{"name": "우유", "count": 1}], "conditions": []}, "note": "수량 없으면 1"}
-{"id": "p1-017", "text": "우유 좀 포장해 줘", "expected": {"status": "ok", "mode": "simple", "items": [{"name": "우유", "count": 1}], "conditions": []}, "note": "수량 없으면 1"}
-{"id": "p1-018", "text": "달걀 두 개 적재해 줘", "expected": {"status": "ok", "mode": "simple", "items": [{"name": "계란", "count": 2}], "conditions": []}, "note": "동의어 달걀 → 계란"}
-{"id": "p1-019", "text": "계란 2개, 우유 2개 포장 진행해 줘", "expected": {"status": "ok", "mode": "simple", "items": [{"name": "계란", "count": 2}, {"name": "우유", "count": 2}], "conditions": []}, "note": "숫자 표기"}
-{"id": "p1-020", "text": "포장 진행 해죠", "expected": {"status": "ok", "mode": "simple", "items": [], "conditions": []}, "note": "STT 오인식 (해 줘 → 해죠)"}
-{"id": "p1-021", "text": "적재진행해줘", "expected": {"status": "ok", "mode": "simple", "items": [], "conditions": []}, "note": "띄어쓰기 없음"}
-{"id": "p1-022", "text": "계란두개포장해줘", "expected": {"status": "ok", "mode": "simple", "items": [{"name": "계란", "count": 2}], "conditions": []}, "note": "띄어쓰기 없음"}
-{"id": "p1-023", "text": "헤이 로키 포장 진행해 줘", "expected": {"status": "ok", "mode": "simple", "items": [], "conditions": []}, "note": "호출어가 STT에 섞여 들어옴"}
-{"id": "p1-024", "text": "사과 세 개 포장해 줘", "expected": {"status": "need_clarification", "mode": "simple", "items": [], "conditions": []}, "note": "목록에 없는 물건"}
-{"id": "p1-025", "text": "바나나랑 우유 넣어 줘", "expected": {"status": "need_clarification", "mode": "simple", "items": [], "conditions": []}, "note": "목록에 없는 물건 섞임 (items 비교 안 함)"}
-{"id": "p1-026", "text": "계란 몇 개 포장해 줘", "expected": {"status": "need_clarification", "mode": "simple", "items": [], "conditions": []}, "note": "수량 모호"}
-{"id": "p1-027", "text": "그거 넣어 줘", "expected": {"status": "need_clarification", "mode": "simple", "items": [], "conditions": []}, "note": "대상 모호"}
-{"id": "p1-028", "text": "안녕", "expected": {"status": "not_order", "mode": "simple", "items": [], "conditions": []}, "note": "인사"}
-{"id": "p1-029", "text": "오늘 날씨 어때", "expected": {"status": "not_order", "mode": "simple", "items": [], "conditions": []}, "note": "잡담"}
-{"id": "p1-030", "text": "고마워", "expected": {"status": "not_order", "mode": "simple", "items": [], "conditions": []}, "note": "인사"}
-{"id": "p1-031", "text": "너 이름이 뭐야", "expected": {"status": "not_order", "mode": "simple", "items": [], "conditions": []}, "note": "잡담"}
-{"id": "p1-032", "text": "멈춰", "expected": {"status": "stop", "mode": "simple", "items": [], "conditions": []}, "note": "정지 명령 (규칙)"}
-{"id": "p1-033", "text": "정지", "expected": {"status": "stop", "mode": "simple", "items": [], "conditions": []}, "note": "정지 명령"}
-{"id": "p1-034", "text": "멈춰 줘!", "expected": {"status": "stop", "mode": "simple", "items": [], "conditions": []}, "note": "정지 명령 + 문장부호"}
-{"id": "p1-035", "text": "취소해", "expected": {"status": "cancel", "mode": "simple", "items": [], "conditions": []}, "note": "취소 명령"}
-{"id": "p1-036", "text": "취소해 줘", "expected": {"status": "cancel", "mode": "simple", "items": [], "conditions": []}, "note": "취소 명령"}
-{"id": "p1-037", "text": "멈추지 말고 포장 진행해 줘", "expected": {"status": "ok", "mode": "simple", "items": [], "conditions": []}, "note": "정지로 잘못 잡으면 안 됨"}
+{"id": "p1-001", "text": "적재 진행해 줘", "expected": {"order_status": "ok", "mode": "simple", "items": [], "conditions": []}, "note": "기본 명령, items [] = 선반 위 전부"}
+{"id": "p1-002", "text": "포장 진행해 줘", "expected": {"order_status": "ok", "mode": "simple", "items": [], "conditions": []}, "note": "기본 명령"}
+{"id": "p1-003", "text": "포장 시작해", "expected": {"order_status": "ok", "mode": "simple", "items": [], "conditions": []}, "note": "기본 명령 변형"}
+{"id": "p1-004", "text": "적재 시작해 줘", "expected": {"order_status": "ok", "mode": "simple", "items": [], "conditions": []}, "note": "기본 명령 변형"}
+{"id": "p1-005", "text": "포장해 줘", "expected": {"order_status": "ok", "mode": "simple", "items": [], "conditions": []}, "note": "짧은 명령"}
+{"id": "p1-006", "text": "박스에 다 넣어 줘", "expected": {"order_status": "ok", "mode": "simple", "items": [], "conditions": []}, "note": "전부"}
+{"id": "p1-007", "text": "그냥 아무렇게나 적재해 줘", "expected": {"order_status": "ok", "mode": "simple", "items": [], "conditions": []}, "note": "simple 명시"}
+{"id": "p1-008", "text": "같은 것끼리 모아서 포장해 줘", "expected": {"order_status": "ok", "mode": "group", "items": [], "conditions": []}, "note": "group"}
+{"id": "p1-009", "text": "종류별로 모아서 적재 진행해 줘", "expected": {"order_status": "ok", "mode": "group", "items": [], "conditions": []}, "note": "group 변형"}
+{"id": "p1-010", "text": "같은 물건끼리 붙여서 넣어 줘", "expected": {"order_status": "ok", "mode": "group", "items": [], "conditions": []}, "note": "group 변형"}
+{"id": "p1-011", "text": "비슷한 것끼리 묶어서 포장해", "expected": {"order_status": "ok", "mode": "group", "items": [], "conditions": []}, "note": "group 변형"}
+{"id": "p1-012", "text": "계란 두 개 포장해 줘", "expected": {"order_status": "ok", "mode": "simple", "items": [{"name": "계란", "count": 2}], "conditions": []}, "note": "수량"}
+{"id": "p1-013", "text": "우유 하나랑 계란 세 개 넣어 줘", "expected": {"order_status": "ok", "mode": "simple", "items": [{"name": "우유", "count": 1}, {"name": "계란", "count": 3}], "conditions": []}, "note": "여러 물건"}
+{"id": "p1-014", "text": "우유 두 개랑 계란 하나 같은 것끼리 포장해 줘", "expected": {"order_status": "ok", "mode": "group", "items": [{"name": "우유", "count": 2}, {"name": "계란", "count": 1}], "conditions": []}, "note": "물건 + group"}
+{"id": "p1-015", "text": "계란 다섯 개 같은 종류끼리 담아 줘", "expected": {"order_status": "ok", "mode": "group", "items": [{"name": "계란", "count": 5}], "conditions": []}, "note": "물건 + group"}
+{"id": "p1-016", "text": "우유 넣어 줘", "expected": {"order_status": "ok", "mode": "simple", "items": [{"name": "우유", "count": 1}], "conditions": []}, "note": "수량 없으면 1"}
+{"id": "p1-017", "text": "우유 좀 포장해 줘", "expected": {"order_status": "ok", "mode": "simple", "items": [{"name": "우유", "count": 1}], "conditions": []}, "note": "수량 없으면 1"}
+{"id": "p1-018", "text": "달걀 두 개 적재해 줘", "expected": {"order_status": "ok", "mode": "simple", "items": [{"name": "계란", "count": 2}], "conditions": []}, "note": "동의어 달걀 → 계란"}
+{"id": "p1-019", "text": "계란 2개, 우유 2개 포장 진행해 줘", "expected": {"order_status": "ok", "mode": "simple", "items": [{"name": "계란", "count": 2}, {"name": "우유", "count": 2}], "conditions": []}, "note": "숫자 표기"}
+{"id": "p1-020", "text": "포장 진행 해죠", "expected": {"order_status": "ok", "mode": "simple", "items": [], "conditions": []}, "note": "STT 오인식 (해 줘 → 해죠)"}
+{"id": "p1-021", "text": "적재진행해줘", "expected": {"order_status": "ok", "mode": "simple", "items": [], "conditions": []}, "note": "띄어쓰기 없음"}
+{"id": "p1-022", "text": "계란두개포장해줘", "expected": {"order_status": "ok", "mode": "simple", "items": [{"name": "계란", "count": 2}], "conditions": []}, "note": "띄어쓰기 없음"}
+{"id": "p1-023", "text": "헤이 로키 포장 진행해 줘", "expected": {"order_status": "ok", "mode": "simple", "items": [], "conditions": []}, "note": "호출어가 STT에 섞여 들어옴"}
+{"id": "p1-024", "text": "사과 세 개 포장해 줘", "expected": {"order_status": "need_clarification", "mode": "simple", "items": [], "conditions": []}, "note": "목록에 없는 물건"}
+{"id": "p1-025", "text": "바나나랑 우유 넣어 줘", "expected": {"order_status": "need_clarification", "mode": "simple", "items": [], "conditions": []}, "note": "목록에 없는 물건 섞임 (items 비교 안 함)"}
+{"id": "p1-026", "text": "계란 몇 개 포장해 줘", "expected": {"order_status": "need_clarification", "mode": "simple", "items": [], "conditions": []}, "note": "수량 모호"}
+{"id": "p1-027", "text": "그거 넣어 줘", "expected": {"order_status": "need_clarification", "mode": "simple", "items": [], "conditions": []}, "note": "대상 모호"}
+{"id": "p1-028", "text": "안녕", "expected": {"order_status": "not_order", "mode": "simple", "items": [], "conditions": []}, "note": "인사"}
+{"id": "p1-029", "text": "오늘 날씨 어때", "expected": {"order_status": "not_order", "mode": "simple", "items": [], "conditions": []}, "note": "잡담"}
+{"id": "p1-030", "text": "고마워", "expected": {"order_status": "not_order", "mode": "simple", "items": [], "conditions": []}, "note": "인사"}
+{"id": "p1-031", "text": "너 이름이 뭐야", "expected": {"order_status": "not_order", "mode": "simple", "items": [], "conditions": []}, "note": "잡담"}
+{"id": "p1-032", "text": "멈춰", "expected": {"order_status": "stop", "mode": "simple", "items": [], "conditions": []}, "note": "정지 명령 (규칙)"}
+{"id": "p1-033", "text": "정지", "expected": {"order_status": "stop", "mode": "simple", "items": [], "conditions": []}, "note": "정지 명령"}
+{"id": "p1-034", "text": "멈춰 줘!", "expected": {"order_status": "stop", "mode": "simple", "items": [], "conditions": []}, "note": "정지 명령 + 문장부호"}
+{"id": "p1-035", "text": "취소해", "expected": {"order_status": "cancel", "mode": "simple", "items": [], "conditions": []}, "note": "취소 명령"}
+{"id": "p1-036", "text": "취소해 줘", "expected": {"order_status": "cancel", "mode": "simple", "items": [], "conditions": []}, "note": "취소 명령"}
+{"id": "p1-037", "text": "멈추지 말고 포장 진행해 줘", "expected": {"order_status": "ok", "mode": "simple", "items": [], "conditions": []}, "note": "정지로 잘못 잡으면 안 됨"}
