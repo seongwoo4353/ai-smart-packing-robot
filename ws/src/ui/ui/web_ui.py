@@ -4,7 +4,7 @@
   ros2 run ui web_ui --port 8080
 
 화면에서 하는 일
-- 상자 크기 선택 (소 0호 · 중 1호 · 대 2호)        → Topic /ui/box_select (latched)
+- 상자 크기 선택 (소 1호 · 중 2호 · 대 2-1호)      → Topic /ui/box_select (latched)
 - 음성 주문 시작 (호출어 대기)                     → Service /voice/order (std_srvs/Trigger)
 - 정지 · 취소 버튼                                 → Topic /voice/command ("stop"/"cancel"), 실제 동작은 비어 있음
 - 응답 · STT · 주문 · 예외 알림 표시               ← /response, /stt/text, /order, /alert
@@ -33,9 +33,10 @@ from pydantic import BaseModel
 LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
 
 BOXES = {
-    "small": {"label": "소", "post_no": 0, "outer_cm": [17, 13, 9]},
-    "medium": {"label": "중", "post_no": 1, "outer_cm": [22, 19, 9]},
-    "large": {"label": "대", "post_no": 2, "outer_cm": [27, 18, 15]},
+    # post_no: 우체국 박스 호수 (문자열, "2-1" 때문), inner_mm: 실측 내부 크기 (data/box/실측_data, 두께 3mm)
+    "small": {"label": "소", "post_no": "1", "outer_cm": [22, 19, 9], "inner_mm": [211, 180, 90]},
+    "medium": {"label": "중", "post_no": "2", "outer_cm": [27, 18, 15], "inner_mm": [260, 170, 150]},
+    "large": {"label": "대", "post_no": "2-1", "outer_cm": [35, 25, 10], "inner_mm": [340, 245, 100]},
 }
 
 
