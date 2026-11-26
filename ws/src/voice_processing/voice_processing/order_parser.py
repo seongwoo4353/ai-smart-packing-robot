@@ -1,0 +1,86 @@
+"""STT 문장 → 주문 JSON (docs/인터페이스.md "주문 JSON" 초안 + 제안 필드).
+
+기존 get_keyword.py 는 "hammer / pos1" 문자열을 split 해서 썼다.
+여기서는 Structured Outputs(json_schema, strict)로 형식을 강제해 파싱 실패를 없앤다.
+"""
+import json
+
+from voice_processing.config import DEFAULT_LLM_MODEL
+
+# LLM 이 채우는 부분. run_id, raw_text 는 코드가 채운다.
+ORDER_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "status": {"type": "string", "enum": ["ok", "need_clarification", "not_order"]},
+        "items": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "count": {"type": "integer"},
+                },
+                "required": ["name", "count"],
+                "additionalProperties": False,
+            },
+        },
+        "conditions": {"type": "array", "items": {"type": "string"}},
+        "question": {"type": "string"},
+    },
+    "required": ["status", "items", "conditions", "question"],
+    "additionalProperties": False,
+}
+
+SYSTEM_PROMPT = """당신은 협동로봇 포장 시스템의 주문 분석기입니다.
+사용자 문장에서 포장할 물건, 수량, 포장 조건을 뽑아 JSON 으로만 답합니다.
+
+<물건 목록>
+{item_names}
+
+<규칙>
+- name 은 반드시 물건 목록의 이름 그대로 쓴다. ("달걀" → "계란"처럼 같은 뜻이면 목록 이름으로 바꾼다)
+- 목록에 없는 물건을 요청하면 status="need_clarification", question 에 무엇을 확인할지 한국어 한 문장으로 쓴다.
+- 수량이 "두 개", "한 판"처럼 말로 나오면 정수로 바꾼다. 수량 언급이 없으면 1.
+- conditions 에는 포장 방식 요청을 짧은 한국어 문장으로 넣는다. (예: "깨지지 않게", "차갑게") 없으면 [].
+- 포장 요청이 아닌 말(인사, 잡담)이면 status="not_order", items=[].
+- 모호해서 물건이나 수량을 정할 수 없으면 status="need_clarification".
+- 문제가 없으면 status="ok", question="".
+"""
+
+
+class OrderParser:
+    def __init__(self, client, item_names, model=DEFAULT_LLM_MODEL):
+        self.client = client
+        self.model = model
+        self.item_names = list(item_names)
+
+    def parse(self, text, run_id):
+        resp = self.client.chat.completions.create(
+            model=self.model,
+            temperature=0,
+            messages=[
+                {"role": "system",
+                 "content": SYSTEM_PROMPT.format(item_names="\n".join(f"- {n}" for n in self.item_names))},
+                {"role": "user", "content": text},
+            ],
+            response_format={
+                "type": "json_schema",
+                "json_schema": {"name": "order", "strict": True, "schema": ORDER_SCHEMA},
+            },
+        )
+        data = json.loads(resp.choices[0].message.content)
+        return self._validate({"run_id": run_id, "raw_text": text, **data})
+
+    def _validate(self, order):
+        """LLM 결과를 코드로 한 번 더 검사한다 (하네스의 검증 단계)."""
+        unknown = [it["name"] for it in order["items"] if it["name"] not in self.item_names]
+        bad_count = [it["name"] for it in order["items"] if it["count"] < 1]
+        if order["status"] == "ok" and (unknown or bad_count or not order["items"]):
+            order["status"] = "need_clarification"
+            if unknown:
+                order["question"] = f"{', '.join(unknown)}은(는) 포장할 수 있는 물건 목록에 없어요. 다른 물건을 말씀해 주세요."
+            elif bad_count:
+                order["question"] = f"{', '.join(bad_count)}의 수량을 다시 말씀해 주세요."
+            else:
+                order["question"] = "어떤 물건을 포장할지 말씀해 주세요."
+        return order

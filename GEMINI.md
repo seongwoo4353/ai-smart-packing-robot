@@ -6,3 +6,5 @@
 **브랜치 만들기와 커밋은 사람이 직접 한다.** AI는 저장소 상태를 바꾸는 git 명령(checkout, branch, add, commit, push, pull, merge, rebase, reset)을 실행하지 않고, 읽기 전용 명령(status, log, diff)만 쓴다.
 
 **`colcon build`도 사람이 직접 한다.** AI는 빌드 명령을 실행하지 않고, 빌드할 패키지와 명령만 안내한다.
+
+**기능 개발은 저장소 안 `ws/src/<패키지명>/`에서 한다.** 저장소 밖 코드는 참고만 하고, 쓸 때는 `ws/src/`로 복사해서 고친다.

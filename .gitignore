@@ -25,4 +25,7 @@ datasets/
 
 # 개인 설정 · 비밀값
 .env
+*API*키*
+*api_key*
+*.key
 .claude/settings.local.json
