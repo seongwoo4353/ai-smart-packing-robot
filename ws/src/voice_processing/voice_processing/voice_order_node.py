@@ -10,6 +10,10 @@
 
 ROS 인터페이스 (모두 제안, Phase 1 임시로 std 타입 사용)
 - Service  /voice/order          std_srvs/Trigger  : 한 번의 대화를 실행, 마지막 해석 결과 JSON 을 message 로 돌려줌
+                                                      (auto_listen 일 때는 이미 항상 듣고 있어서 "auto_listen" 만 돌려줌)
+
+파라미터 auto_listen (기본 true): 노드가 켜지면 서비스 호출 없이 바로 호출어를 듣고,
+대화가 끝나면 다시 호출어 대기로 돌아간다. false 면 예전처럼 /voice/order 를 불러야 듣는다.
 - Topic    /stt/text             std_msgs/String   : STT 문장
 - Topic    /order                std_msgs/String   : 주문 JSON (ok 일 때만)
 - Topic    /db/order             std_msgs/String   : DB Order 기록 JSON (order_status 가 ok 일 때만, order_id 는 이 노드가 만든다)
@@ -58,6 +62,8 @@ class VoiceOrderNode(Node):
         self.declare_parameter("wakeword_timeout", 30.0)
         self.declare_parameter("tts_backend", DEFAULT_TTS_BACKEND)
         self.declare_parameter("max_clarify", MAX_CLARIFY)
+        self.declare_parameter("auto_listen", True)       # 켜지면 바로 듣기 (서비스 호출 불필요)
+        self.declare_parameter("listen_log_sec", 2.0)     # 호출어 대기 중 진행 로그 간격
         p = lambda n: self.get_parameter(n).value  # noqa: E731
 
         client = OpenAI(api_key=load_api_key())
@@ -70,10 +76,16 @@ class VoiceOrderNode(Node):
         self.max_clarify = int(p("max_clarify"))
         self.use_wakeword = p("use_wakeword")
         self.wakeword_timeout = p("wakeword_timeout")
+        self.auto_listen = bool(p("auto_listen"))
+        self.listen_log_sec = float(p("listen_log_sec"))
+        if self.auto_listen and not self.use_wakeword:
+            self.get_logger().warn("auto_listen 은 호출어(use_wakeword)가 있어야 동작 → 끔")
+            self.auto_listen = False
         self.wakeword = None
         if self.use_wakeword:
-            from voice_processing.wakeup_word import WakeupWord  # hello_rokey 모델
+            from voice_processing.wakeup_word import THRESHOLD, WakeupWord  # hello_rokey 모델
             self.wakeword = WakeupWord()
+            self.wake_threshold = THRESHOLD
 
         self.busy = threading.Lock()
         self.inventory = None   # 인지 정보가 오기 전에는 수량 확인을 건너뛴다
@@ -95,6 +107,14 @@ class VoiceOrderNode(Node):
             f"voice_order_node 준비 (STT={p('stt_model')}, LLM={p('llm_model')}, "
             f"TTS={self.tts.name}, 호출어={'hello_rokey' if self.use_wakeword else '안 씀'}, 물건={items})"
         )
+        if self.auto_listen:
+            self.get_logger().info("auto_listen: 바로 듣기 시작합니다. '헬로 로키'라고 불러 주세요")
+            threading.Thread(target=self.auto_loop, daemon=True).start()
+        else:
+            self.get_logger().info(
+                "듣기는 /voice/order 서비스를 부르면 시작됩니다 (UI 버튼 또는 "
+                "ros2 service call /voice/order std_srvs/srv/Trigger)"
+            )
 
     # ---------- 구독 ----------
     def on_inventory(self, msg):
@@ -124,20 +144,60 @@ class VoiceOrderNode(Node):
         self.get_logger().info(f"DB 로 보냄 (/db/order): {record}")
         return True
 
-    def wait_wakeword(self):
+    def wait_wakeword(self, quiet_timeout=False):
+        """호출어를 기다린다. listen_log_sec 마다 마이크 소리 크기와 호출어 점수(최대)를 로그로 보여 준다."""
+        log = self.get_logger()
         self.wakeword.open()
+        if not quiet_timeout:
+            log.info(f"'헬로 로키' 대기 중... (최대 {self.wakeword_timeout:.0f}초, 마이크={self.wakeword.stream.device})")
         try:
-            t0 = time.monotonic()
+            t0 = last = time.monotonic()
+            peak_conf, peak_rms = 0.0, 0.0
             while time.monotonic() - t0 < self.wakeword_timeout:
-                if self.wakeword.is_wakeup():
+                hit = self.wakeword.is_wakeup()
+                peak_conf = max(peak_conf, self.wakeword.last_confidence)
+                peak_rms = max(peak_rms, self.wakeword.last_rms)
+                if hit:
+                    log.info(f"호출어 감지 (점수 {self.wakeword.last_confidence:.2f})")
                     return True
+                now = time.monotonic()
+                if now - last >= self.listen_log_sec:
+                    # 소리 크기가 계속 0 근처면 마이크 입력이 안 들어오는 것 (VOICE_MIC_DEVICE 확인)
+                    level = "소리 없음?" if peak_rms < 50 else ""
+                    log.info(f"  듣는 중 {now - t0:4.1f}s | 소리 크기(RMS) {peak_rms:6.0f} {level}| "
+                             f"호출어 점수 최대 {peak_conf:.2f} (기준 {self.wake_threshold})")
+                    peak_conf, peak_rms, last = 0.0, 0.0, now
+            if not quiet_timeout:
+                log.info("호출어 대기 시간 초과")
             return False
         finally:
             self.wakeword.close()
 
     # ---------- 대화 한 번 ----------
+    def auto_loop(self):
+        """auto_listen: 호출어 대기 → 대화 → 다시 대기를 노드가 꺼질 때까지 반복."""
+        log = self.get_logger()
+        time.sleep(1.0)   # 구독 · 발행 준비
+        log.info(f"'헬로 로키' 대기 중... ({self.listen_log_sec:.0f}초마다 소리 크기 · 호출어 점수 표시)")
+        while rclpy.ok():
+            with self.busy:
+                try:
+                    result = self.converse(quiet_timeout=True)
+                except Exception as e:  # 오류가 나도 계속 듣는다
+                    log.error(f"음성 처리 실패: {type(e).__name__}: {e}")
+                    self.respond("error", RESPONSES["error"])
+                    result = {"order_status": "error"}
+            status = result.get("order_status")
+            if status != "wakeword_timeout":
+                log.info(f"대화 끝 ({status}) → 다시 '헬로 로키' 대기")
+            if status == "error":
+                time.sleep(2.0)   # API 오류가 계속될 때 너무 빨리 반복하지 않게
+
     def handle_order(self, request, response):
         response.success = False
+        if self.auto_listen:
+            response.message = "auto_listen: 이미 항상 듣고 있습니다. '헬로 로키'라고 불러 주세요"
+            return response
         if not self.busy.acquire(blocking=False):
             response.message = "busy"
             return response
@@ -153,9 +213,9 @@ class VoiceOrderNode(Node):
         response.message = json.dumps(result, ensure_ascii=False)
         return response
 
-    def converse(self):
+    def converse(self, quiet_timeout=False):
         if self.use_wakeword:
-            if not self.wait_wakeword():
+            if not self.wait_wakeword(quiet_timeout=quiet_timeout):
                 return {"order_status": "wakeword_timeout"}
         self.respond("wake", RESPONSES["wake"])
 
