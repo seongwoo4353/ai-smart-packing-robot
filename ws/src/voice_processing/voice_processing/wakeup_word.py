@@ -13,7 +13,8 @@ MODEL_NAME = "hello_rokey_8332_32.tflite"
 MODEL_PATH = os.path.join(PACKAGE_PATH, f"resource/{MODEL_NAME}")
 
 SAMPLE_RATE = 16000
-FRAME = 1280
+FRAME = 1280          # 80 ms
+THRESHOLD = 0.3       # 호출어 점수 기준
 
 
 class WakeupWord:
@@ -21,16 +22,16 @@ class WakeupWord:
         self.model = None
         self.model_name = MODEL_NAME.split(".", maxsplit=1)[0]
         self.stream = None
+        # 마지막 프레임의 값 (노드가 주기적으로 로그로 보여 줌)
+        self.last_confidence = 0.0
+        self.last_rms = 0.0
 
     def is_wakeup(self):
         audio_chunk, _ = self.stream.read(FRAME)
         audio_chunk = audio_chunk.flatten()
-        confidence = self.model.predict(audio_chunk)[self.model_name]
-        print("confidence: ", confidence)
-        if confidence > 0.3:
-            print("Wakeword detected!")
-            return True
-        return False
+        self.last_rms = float(np.sqrt(np.mean(audio_chunk.astype(np.float32) ** 2)))
+        self.last_confidence = float(self.model.predict(audio_chunk)[self.model_name])
+        return self.last_confidence > THRESHOLD
 
     def open(self):
         self.model = Model(wakeword_models=[MODEL_PATH])
