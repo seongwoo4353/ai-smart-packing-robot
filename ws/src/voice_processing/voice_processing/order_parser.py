@@ -12,6 +12,8 @@ ORDER_SCHEMA = {
     "type": "object",
     "properties": {
         "status": {"type": "string", "enum": ["ok", "need_clarification", "not_order"]},
+        # 적재 방식 (Phase 1): simple = 그냥 적재, group = 같은 물체끼리
+        "mode": {"type": "string", "enum": ["simple", "group"]},
         "items": {
             "type": "array",
             "items": {
@@ -27,7 +29,7 @@ ORDER_SCHEMA = {
         "conditions": {"type": "array", "items": {"type": "string"}},
         "question": {"type": "string"},
     },
-    "required": ["status", "items", "conditions", "question"],
+    "required": ["status", "mode", "items", "conditions", "question"],
     "additionalProperties": False,
 }
 
@@ -41,6 +43,7 @@ SYSTEM_PROMPT = """당신은 협동로봇 포장 시스템의 주문 분석기�
 - name 은 반드시 물건 목록의 이름 그대로 쓴다. ("달걀" → "계란"처럼 같은 뜻이면 목록 이름으로 바꾼다)
 - 목록에 없는 물건을 요청하면 status="need_clarification", question 에 무엇을 확인할지 한국어 한 문장으로 쓴다.
 - 수량이 "두 개", "한 판"처럼 말로 나오면 정수로 바꾼다. 수량 언급이 없으면 1.
+- mode: "같은 것끼리", "종류별로 모아서"처럼 같은 물체끼리 모으라는 말이 있으면 "group", 없으면 "simple".
 - conditions 에는 포장 방식 요청을 짧은 한국어 문장으로 넣는다. (예: "깨지지 않게", "차갑게") 없으면 [].
 - 포장 요청이 아닌 말(인사, 잡담)이면 status="not_order", items=[].
 - 모호해서 물건이나 수량을 정할 수 없으면 status="need_clarification".

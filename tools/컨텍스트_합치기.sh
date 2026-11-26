@@ -23,7 +23,7 @@ add() {
   fi
   echo "> 아래 '프롬프트.md'의 세션 시작 절차를 따르세요. 기록 읽기 단계는 이 파일로 대신합니다."
   add "$ROOT/프롬프트.md"
-  for f in "$ROOT/docs/결정사항.md" "$ROOT/docs/인터페이스.md" "$ROOT/docs/초기_흐름도.md"; do
+  for f in "$ROOT/docs/결정사항.md" "$ROOT/docs/인터페이스.md" "$ROOT/docs/Phase별_흐름도.md" "$ROOT/docs/초기_흐름도.md"; do
     [ -f "$f" ] && add "$f"
   done
   echo ""
