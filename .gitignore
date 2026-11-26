@@ -29,3 +29,25 @@ datasets/
 *api_key*
 *.key
 .claude/settings.local.json
+
+# MongoDB backup
+mongodb_backup/
+
+# Environment variables
+.env
+.env.*
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# ROS2
+build/
+install/
+log/
+
+# IDE
+.vscode/
+.idea/
