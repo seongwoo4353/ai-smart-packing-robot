@@ -14,6 +14,7 @@ setup(
         ('share/' + package_name, ['package.xml']),
 
         (os.path.join('share', package_name, 'resource'), glob('resource/*') + glob('resource/.env')),
+        (os.path.join('share', package_name, 'test_data'), glob('test_data/*.jsonl')),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -31,6 +32,7 @@ setup(
             'get_keyword = voice_processing.get_keyword:main',
             'voice_order = voice_processing.voice_order_node:main',
             'voice_order_cli = voice_processing.voice_order_cli:main',
+            'voice_order_eval = voice_processing.voice_order_eval:main',
         ],
     },
 )

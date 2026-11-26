@@ -12,6 +12,24 @@ DEFAULT_LLM_MODEL = "gpt-4o"
 # 적재 물건은 아직 미정 (docs/결정사항.md). 예시 후보만 둔다.
 DEFAULT_ITEM_NAMES = ["계란", "우유"]
 
+# TTS 엔진: "console"(로그만) / "openai"(미검증). tts.py 참고
+DEFAULT_TTS_BACKEND = "console"
+
+# 되묻기 최대 횟수 N (제안)
+MAX_CLARIFY = 2
+
+# 응답 문구 (docs/대화흐름.md). TTS 와 UI 에 같은 문장을 쓴다.
+RESPONSES = {
+    "wake": "네, 말씀하세요.",
+    "start": "시작하겠습니다.",
+    "not_order": "포장할 물건이나 '포장 진행해 줘'라고 말씀해 주세요.",
+    "no_speech": "말씀이 없어서 대기할게요. 다시 '헬로 로키'라고 불러 주세요.",
+    "clarify_over": "요청을 이해하지 못했어요. 다시 '헬로 로키'라고 불러 주세요.",
+    "error": "음성 처리 중 문제가 생겼어요. 잠시 후 다시 불러 주세요.",
+    "stop": "정지 명령을 받았습니다.",
+    "cancel": "취소 명령을 받았습니다.",
+}
+
 
 def _candidate_env_paths():
     here = os.path.dirname(os.path.abspath(__file__))

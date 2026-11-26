@@ -13,6 +13,7 @@ from openai import OpenAI
 from voice_processing.config import (
     DEFAULT_ITEM_NAMES, DEFAULT_LLM_MODEL, DEFAULT_STT_MODEL, load_api_key,
 )
+from voice_processing.interpret import interpret
 from voice_processing.order_parser import OrderParser
 from voice_processing.speech_to_text import SpeechToText
 from voice_processing.vad_recorder import VadRecorder
@@ -35,7 +36,7 @@ def main():
         nonlocal seq
         seq += 1
         run_id = f"{datetime.date.today().isoformat()}_{seq:03d}"
-        print(json.dumps(parser.parse(text, run_id), ensure_ascii=False, indent=2))
+        print(json.dumps(interpret(text, parser, run_id), ensure_ascii=False, indent=2))
 
     if args.text:
         run_once(args.text)
