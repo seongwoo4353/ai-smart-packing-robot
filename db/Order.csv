@@ -1,0 +1,2 @@
+﻿_id,order_id,order_status,mode,items,conditions,raw_text
+"{""$oid"": ""6b07e60dfb1e477d2ff74104""}",ORD001,ok,simple,"[{""name"": ""계란"", ""count"": {""$numberInt"": ""2""}, ""product_id"": ""P001""}]",[],계란 두 개 적재해 줘
