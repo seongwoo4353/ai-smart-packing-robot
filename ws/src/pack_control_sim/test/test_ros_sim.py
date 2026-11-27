@@ -72,7 +72,7 @@ def test_db_packable_set_simulated_in_rviz_backend(ros):
     assert _wait(lambda: sim.history), f"결과 없음 (alerts={got['alerts']})"
     plan, result = sim.history[-1]
     assert result.success and result.completed_count == 3 and plan.box_id == "B002"
-    assert got["alerts"] == []
+    assert [a for a in got["alerts"] if a["kind"] != "box_selected"] == []   # 상자 자동 선택 안내만 있음
     last = got["markers"][-1]
     ns = {m.ns for m in last.markers}
     assert {"box", "items", "tcp_path", "gripper"} <= ns

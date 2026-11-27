@@ -232,6 +232,6 @@ def test_auto_select_picks_smallest_box_without_user_choice(harness):
     harness.order({"마이쮸": 1}, box=None)
     harness.wait_pack_success()
     plan = harness.previews[-1]
-    assert plan.box_id == "1"
+    assert plan.box_id == "B001"                                  # MongoDB box_id (1호)
     assert [a["kind"] for a in harness.alerts] == ["box_selected"]
-    assert harness.alerts[0]["text"].startswith("1호 상자를 사용합니다")
+    assert harness.alerts[0]["text"].startswith("소(1호) 상자를 사용합니다")

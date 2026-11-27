@@ -206,12 +206,15 @@ class PackSimServer(Node):
 
     def _init_scene(self, plan, tasks, box_pose) -> None:
         self._box = (box_pose, (plan.box_inner_mm.x, plan.box_inner_mm.y, plan.box_inner_mm.z))
+        self._push_ids = {t.instance_id for t in tasks if t.place_method == "push_down"}
         self._tcp_path = []
         for t in tasks:
             if t.instance_id in self._items and self._items[t.instance_id]["placed"]:
                 continue                                   # 재계획: 이미 놓인 물건은 그대로
             sx, sy, sz = t.placed_size_mm
             size = (sx, sy, sz) if not t.tipped else (sx, sy, max(1.0, (t.pick_xyz_m[2] - self.cfg.table_z_m) * 2000))
+            if t.place_method == "push_down":                # 세운 자세: 바닥 긴 변 × 두께, 높이 = 넘어지는 축 크기
+                size = (max(sx, sy), sz, min(sx, sy))
             self._items[t.instance_id] = {"pos": self._to_base(t.pick_xyz_m), "size": size, "final": (sx, sy, sz),
                                           "product": t.product_id, "placed": False}
         self._publish()
@@ -232,7 +235,8 @@ class PackSimServer(Node):
             self._tcp_path.append(p)
             if step.carrying and it is not None:
                 it["pos"] = (p[0], p[1], p[2] - it["size"][2] / 2000.0)
-            if step.name in ("re_pre_grasp", "pre_place") and it is not None:
+            if step.name in ("re_pre_grasp", "pre_place", "push_end") and it is not None and \
+                    (step.name != "pre_place" or not getattr(self, "_push_ids", set()).__contains__(item_id)):
                 it["size"] = it["final"]                   # 밀어서 넘어뜨린 뒤 크기 (보통 물건은 같음)
             self._publish()
             if self._dsr is None:

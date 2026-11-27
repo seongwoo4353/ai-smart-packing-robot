@@ -43,6 +43,7 @@
 | `config/mock_seed.json` | 14 ~ 19 | `box_id` `"1"` · `"2"` · `"2-1"` | `B001` · `B002` · `B003` + `post_no` `"1"` · `"2"` · `"2-1"` |
 | `config/mock_seed.json` | 23 ~ 27 | 선반 위 빼빼로 2 · 오레오 1 · 마이쮸 2 | 실제 물건 1개씩, `product_id` P00x |
 | `test/test_flow.py` | 19 ~ 22, 38, 43, 55 | 위 이전 값 | 바뀐 시드 값 |
+- `test/test_flow.py`의 `test_boxes_match_planner_fallback_config` · `test_planner_reads_dict_into_product_ids`는 계획 시드가 예전 ID(`"1"`, `pepero_almond`)라고 비교함 → 계획 시드는 이제 DB ID(`B001`, `P001`). 시드를 DB 값으로 바꾸면서 기대값도 바꿔 주기 (나머지 11개는 통과)
 - **지금 바로 영향**: 계획 노드 기본값이 MongoDB 직접 읽기(`db.source: mongo`)라, `mock_perception`이 보내는 `pepero_box`를 모름 → `mock_all.launch.py`로 시험할 때는 시드를 바꾸기 전까지 계획에 `db.source:=service`를 주면 이전처럼 `mock_db`를 씀
 
 ### 인지 (YOLO)

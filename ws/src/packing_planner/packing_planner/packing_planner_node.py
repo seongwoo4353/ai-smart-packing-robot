@@ -582,7 +582,8 @@ class PlannerNode(Node):
                                        z=p.pos_mm[2])
             pi.placed_size_mm = Vector3(x=p.size_mm[0], y=p.size_mm[1], z=p.size_mm[2])
             pi.yaw_in_box_deg = float(p.yaw_in_box_deg) if p.yaw_in_box_deg is not None else 0.0
-            pi.grip_axis_on_object = LOCAL_AXIS_NAME.get(p.grip_axis_local, "")
+            pi.grip_axis_on_object = "height" if p.item.push_down else LOCAL_AXIS_NAME.get(p.grip_axis_local, "")
+            pi.place_method = "push_down" if p.item.push_down else ""
             pi.grip_axis_in_box = "xy"[p.grip_axis_box] if p.grip_axis_box in (0, 1) else ""
             pi.gripper_open_width_mm = float(it.open_width_mm)
             pi.gripper_grip_width_mm = float(it.grip_width_mm)

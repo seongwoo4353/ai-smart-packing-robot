@@ -11,6 +11,10 @@
     → close → push_pre → push_start → push_end → push_retreat    (닫은 그리퍼로 밀어 넘어뜨리기)
     → [재인식 자리] → open → re_pre_grasp → re_grasp → close → re_lift (넘어진 물건 다시 잡기, 예측 위치)
     → pre_place → place → open → retreat
+  밀어 놓기 (place_method = "push_down", 예: 몽쉘 — 눕히면 못 잡고 가장 얇은 변만 잡힘)
+    open → pre_grasp → grasp → close → lift                     (옆으로 세운 물건의 가장 얇은 변을 쥐고)
+    → pre_place → place → open → retreat                        (상자 안 자리의 한쪽 끝에 세워 놓기)
+    → close → push_pre → push_start → push_end → push_retreat    (상자 벽보다 높은 곳을 밀어 자리 쪽으로 눕히기)
 
 ROS · 두산 API 를 import 하지 않는다 (테스트 · RViz · 두산 공용).
 """
@@ -121,6 +125,9 @@ def plan_task(t: PickPlaceTask, box_pose: tuple[float, float, float, float], box
     place_yaw = tcp_yaw(t.place_grip_yaw_rad, cfg)
     pick_yaw = tcp_yaw(t.pick_grip_yaw_rad, cfg)
 
+    if t.place_method == "push_down":
+        return _plan_push_down(t, box_pose, box_top, obstacle, cfg, pick_yaw)
+
     if not t.tipped:
         gd_pick = _grasp_depth(pick_h, cfg)
         zt = transit(pick_h - gd_pick)
@@ -189,6 +196,59 @@ def plan_task(t: PickPlaceTask, box_pose: tuple[float, float, float, float], box
         if not cfg.reach_min_mm <= d_mm <= cfg.reach_max_mm:
             bad = s.name
             break
+    return MotionPlan(t.instance_id, steps, bad, place_center, place_yaw)
+
+
+def _plan_push_down(t: PickPlaceTask, box_pose, box_top: float, obstacle: float, cfg: ControlConfig,
+                    pick_yaw: float) -> MotionPlan:
+    """밀어 놓기: 가장 얇은 변 T 를 쥔 채 세워서(높이 W) 자리 한쪽 끝에 놓고, 반대쪽으로 밀어 눕힌다.
+    눕힌 뒤 자리 = placement (L × W, 높이 T). 넘어지는 축 = 상자 안에서 크기가 W 인 축."""
+    sx, sy, T = t.placed_size_mm
+    fall = 0 if sx <= sy else 1                              # 넘어지는 축 (크기 W)
+    W = (sx, sy)[fall]
+    px, py, pz = t.pick_xyz_m
+    Hs = (pz - cfg.table_z_m) * 2000.0                       # 세워 둔 높이 (작업대) = 중심 높이 × 2
+    if Hs < W * 0.8:                                         # pick_pose 가 중심이 아니면 W 로 본다
+        Hs = W
+    gd = _grasp_depth(Hs, cfg)
+    zt = max(obstacle, box_top) + (Hs - gd + cfg.transit_clearance_mm) / 1000.0
+    lo = t.min_corner_mm
+    stand = list(t.place_center_box_mm)
+    stand[fall] = lo[fall] + T / 2.0                         # 자리의 시작 쪽 끝에 세움 → +fall 방향으로 넘어짐
+    stand_xyz = _box_to_shelf(box_pose, (stand[0], stand[1], t.floor_mm + Hs - gd + cfg.release_gap_mm))
+    line = box_pose[3] + (0.0 if fall == 0 else math.pi / 2)  # 손가락은 두께(넘어지는 축) 방향으로 닫힘
+    place_yaw = tcp_yaw(line, cfg)
+    steps = [_grip("open", t.open_width_mm, "grasp"),
+             _move("pre_grasp", (px, py, zt), pick_yaw, cfg),
+             _move("grasp", (px, py, cfg.table_z_m + (Hs - gd) / 1000.0), pick_yaw, cfg),
+             _grip("close", t.grip_width_mm, "grasp"),
+             _move("lift", (px, py, zt), pick_yaw, cfg, True),
+             _move("pre_place", (stand_xyz[0], stand_xyz[1], zt), place_yaw, cfg, True),
+             _move("place", stand_xyz, place_yaw, cfg, True),
+             _grip("open", t.open_width_mm, "place"),
+             _move("retreat", (stand_xyz[0], stand_xyz[1], zt), place_yaw, cfg)]
+    # 밀기: 세운 물건 뒤쪽(−fall) 윗부분을 +fall 방향으로. 미는 높이는 상자 벽보다 위
+    push_h = max(Hs * cfg.push_height_ratio, box_top * 1000.0 - box_pose[2] * 1000.0 + 15.0)
+    dist = push_h * T / math.hypot(T, Hs) + cfg.push_margin_mm
+    d = [0.0, 0.0]
+    d[fall] = 1.0
+    c, s = math.cos(box_pose[3]), math.sin(box_pose[3])
+    dv = (c * d[0] - s * d[1], s * d[0] + c * d[1])          # 상자 → 선반 방향
+    back = list(stand)
+    back[fall] = lo[fall] - 5.0                              # 물건 뒷면 바로 뒤
+    bz = t.floor_mm + push_h
+    start = _box_to_shelf(box_pose, (back[0], back[1], bz))
+    pre = (start[0] - cfg.push_approach_mm / 1000.0 * dv[0], start[1] - cfg.push_approach_mm / 1000.0 * dv[1], zt)
+    end = (start[0] + dist / 1000.0 * dv[0], start[1] + dist / 1000.0 * dv[1], start[2])
+    push_yaw = tcp_yaw(math.atan2(dv[1], dv[0]), cfg)
+    steps += [_grip("close", 0.0, "place"),
+              _move("push_pre", pre, push_yaw, cfg, stage="place"),
+              _move("push_start", start, push_yaw, cfg, stage="place"),
+              _move("push_end", end, push_yaw, cfg, stage="place"),
+              _move("push_retreat", (end[0], end[1], zt), push_yaw, cfg, stage="place")]
+    place_center = _box_to_shelf(box_pose, t.place_center_box_mm)
+    bad = next((st.name for st in steps if st.kind == "move"
+                and not cfg.reach_min_mm <= math.dist(st.posx[:3], (0, 0, 0)) <= cfg.reach_max_mm), "")
     return MotionPlan(t.instance_id, steps, bad, place_center, place_yaw)
 
 

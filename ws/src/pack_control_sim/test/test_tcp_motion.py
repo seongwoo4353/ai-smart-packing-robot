@@ -50,27 +50,26 @@ def test_db_packable_set_all_reachable():
 
 
 def test_pushed_item_sequence():
-    """밀어서 세우는 물건 경유점 (가정값 시드의 빼빼로 160×90×20 + 몽쉘 230×110×60 → 2호에서 빼빼로를 세움)."""
-    import os
-    from packing_planner.ontology import load_box_seed as lb, load_product_seed as lp
-    d = os.path.join(os.path.dirname(__file__), "..", "..", "packing_planner", "test", "data")
-    pp, bb = lp(os.path.join(d, "assumed_mongo_seed.json"), os.path.join(d, "assumed_ontology_seed.json")), \
-        lb(os.path.join(d, "assumed_mongo_seed.json"))
-    objs, _ = inventory_to_scene({"빼빼로": 1, "몽쉘": 1}, pp)
-    shelf = [SceneObj(o.instance_id, o.product_id, 0.95, o.x_m, o.y_m, o.z_m, 0.0, quat=o.quat) for o in objs]
-    r = create_plan({o.product_id: 1 for o in objs}, shelf, pp, bb, CFG, "simple", "B002")
-    assert r.success, r.message
-    tasks = tasks_from_plan(r, CFG.box_pose)
-    ms = plan_all(tasks, BP, r.box.inner_mm)
-    pep = next(m for t, m in zip(tasks, ms) if t.product_id == "P001")
+    """밀어서 눕히기 (멈춤턱): 세워 둔 오레오(높이 222)는 어느 상자에도 안 들어가서 멈춤턱에서 밀어 눕힌 뒤(높이 52) 2호에."""
+    import math as m
+    from dataclasses import replace
+    from packing_planner.transforms import BoxPose
+    up = (0.0, m.sin(-m.pi / 4), 0.0, m.cos(m.pi / 4))         # 상품 x 축(길이 222)이 위로
+    shelf = [SceneObj("I1", "P002", 0.95, 0.25, -0.20, 0.034 + 0.111, 0.0, quat=up)]
+    cfg = replace(CFG, box_pose=BoxPose(0.25, -0.20, 0.0, 0.0))
+    r = create_plan({"P002": 1}, shelf, P, B, cfg, "simple", "B002")
+    assert r.success and r.items[0].placement.tipped, r.message
+    tasks = tasks_from_plan(r, cfg.box_pose)
+    ms = plan_all(tasks, (0.25, -0.20, 0.0, 0.0), r.box.inner_mm)
+    pep = ms[0]
     names = [s.name for s in pep.steps]
     for n in ("station_place", "push_start", "push_end", "perceive", "re_grasp", "place"):
         assert n in names
     mv = {s.name: s for s in pep.steps if s.kind == "move"}
     assert mv["push_start"].posx[2] == mv["push_end"].posx[2]                    # 수평으로 밀기
     assert mv["push_end"].posx[0] > mv["push_start"].posx[0]                     # 미는 방향 +x (station yaw 0)
-    # 세운 빼빼로(높이 90)를 상자 바닥에: 놓기 z = 0 + (90 − 20) + 2 = 72
-    assert mv["place"].posx[2] == pytest.approx(72.0)
+    # 눕힌 오레오(높이 52)를 상자 바닥에: 놓기 z = 0 + (52 − 20) + 2 = 34
+    assert mv["place"].posx[2] == pytest.approx(34.0)
 
 
 def test_out_of_reach_detected():
@@ -90,3 +89,27 @@ def test_shelf_to_base_offset_moves_all_points():
     pa = [s.posx for s in a[0].steps if s.kind == "move"]
     pb = [s.posx for s in b[0].steps if s.kind == "move"]
     assert all(q[0] == pytest.approx(p[0] + 100.0) and q[1] == pytest.approx(p[1]) for p, q in zip(pa, pb))
+
+
+def test_pie_push_down_sequence():
+    """몽쉘(DB 실측 235×202×58): 두께 58 을 쥐고 세워서(높이 202) 2-1호 자리 끝에 놓고, 상자 벽보다 높은 곳을 밀어 눕힘."""
+    from dataclasses import replace
+    from packing_planner.planner import plan_in_boxes
+    from packing_planner.transforms import BoxPose
+    cfg = replace(CFG, box_pose=BoxPose(0.30, -0.25, 0.0, 0.0))
+    objs, _ = inventory_to_scene({"몽쉘": 1}, P)
+    shelf = [SceneObj(o.instance_id, o.product_id, 0.95, o.x_m, o.y_m, o.z_m, 0.0, quat=o.quat) for o in objs]
+    r = plan_in_boxes({"P004": 1}, shelf, P, B, cfg)
+    assert r.success and r.box.box_id == "B003"
+    t = tasks_from_plan(r, cfg.box_pose)[0]
+    assert t.place_method == "push_down" and t.grip_axis_on_object == "height" and t.grip_width_mm == 58
+    m = plan_all([t], (0.30, -0.25, 0.0, 0.0), r.box.inner_mm)[0]
+    assert not m.unreachable_step
+    names = [s.name for s in m.steps]
+    assert names[-5:] == ["close", "push_pre", "push_start", "push_end", "push_retreat"]
+    mv = {s.name: s for s in m.steps if s.kind == "move"}
+    assert mv["grasp"].posx[2] == pytest.approx(34 + 202 - 20)        # 세운 높이 202, 파지 깊이 20
+    assert mv["place"].posx[2] == pytest.approx(0 + 202 - 20 + 2)      # 세운 채 상자 바닥에
+    assert mv["push_start"].posx[2] > 100                              # 2-1호 벽 높이 100 보다 위를 민다
+    assert mv["push_start"].posx[2] == mv["push_end"].posx[2]
+    assert [g.width_mm for g in m.steps if g.kind == "gripper"][:2] == [78.0, 58.0]   # 두께 58 + 여유 20

@@ -23,4 +23,9 @@ float32 weight_g                              # 쥐는 힘 참고 (Phase 1 은 0
 #   제어 순서: pick_pose 에서 tip_axis 쪽을 쥐고 멈춤턱으로 옮김 → tip_axis 방향으로 밀어 넘어뜨림
 #             → 다시 인식 → grip_axis_on_object 쪽을 쥐고 place_center_mm 에 놓기 (자세 · 밀기 거리는 제어가 계산)
 bool tipped
-string tip_axis                               # "length" | "width": 넘어진 뒤 위를 향하는 로컬 축 = 미는 축 (tipped=false 면 "")
+string tip_axis
+# ---- 밀어 놓기 (2026-11-27, 예: 몽쉘 235×202×58 — 눕히면 수평 두 변 모두 RG2 로 못 잡음)
+#   place_method = "push_down": 가장 얇은 변(placed_size_mm.z)을 쥐고(grip_axis_on_object = "height"),
+#   옆으로 세운 채 place 자리의 한쪽 끝에 내려놓은 뒤, 밀어 넘어뜨려 placement 자리에 눕힌다.
+#   작업대에서 눕혀 있으면 먼저 세운다 (멈춤턱 밀기). 자세 · 밀기 거리는 제어가 계산
+string place_method                           # "" (보통) | "push_down"                               # "length" | "width": 넘어진 뒤 위를 향하는 로컬 축 = 미는 축 (tipped=false 면 "")

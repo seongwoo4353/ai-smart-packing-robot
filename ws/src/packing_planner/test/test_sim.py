@@ -70,11 +70,26 @@ def test_real_packable_set_fits_box2():
     assert sorted(it.product_id for it in res.items) == ["P001", "P002", "P003"]
 
 
-def test_pie_cannot_be_packed_with_rg2():
-    """DB 실측 pie 235×202×58: 눕히면 폭 202 > RG2, 세우면 높이 202 > 모든 상자 → 어느 상자도 실패 (바꾸지 않음)."""
-    for box in ("B001", "B002", "B003"):
-        res = _real_plan(REAL_SET, box)
-        assert not res.success and res.error_code == "BOX_TOO_SMALL"
+def test_pie_push_down_only_fits_large_box():
+    """DB 실측 pie 235×202×58: 두께 58 을 쥐고 세워 넣은 뒤 밀어 눕힘 → 눕힌 235×202 는 2-1호(B003)에만 들어감."""
+    for box in ("B001", "B002"):
+        assert _real_plan({"몽쉘": 1}, box).error_code == "BOX_TOO_SMALL"
+    res = _real_plan({"몽쉘": 1}, "B003")
+    assert res.success, res.message
+    it = res.items[0]
+    assert it.placement.item.push_down and it.grip_width_mm == 58 and it.placement.size_mm[2] == 58
+
+
+def test_real_set_all_four_with_pie_push_down():
+    """실제 4종: 상자 자동 선택(plan_in_boxes) → 2-1호. 상자 위치 가정값(0.45, −0.30)은 먼 구석이 도달 밖이라
+    가까운 위치로 둔다 (box_pose 실측 필요)."""
+    from dataclasses import replace as _r
+    from packing_planner.transforms import BoxPose
+    shelf, _ = _scene(REAL_SET)
+    cfg = _r(PlannerConfig(), box_pose=BoxPose(0.30, -0.25, 0.0, 0.0))
+    res = plan_in_boxes({o.product_id: 1 for o in shelf}, shelf, PRODUCTS, BOXES, cfg)
+    assert res.success and res.box.box_id == "B003" and len(res.items) == 4
+    assert [it.product_id for it in res.items if it.placement.item.push_down] == ["P004"]
 
 
 def test_real_packable_set_too_small_box_fails():

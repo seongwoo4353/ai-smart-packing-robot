@@ -213,7 +213,7 @@ def _phase_mask(o: ProductInfo, phase: int) -> ProductInfo:
 
 def tip_eligible(it: Item, pcfg: PackingConfig) -> bool:
     """밀어서 눕혀도 되는 물건: 네모난 상자형, 위 적재 금지 아님(취급주의·귀중품 제외), 아이스팩 아님."""
-    return it.shape == "box" and not it.no_stack_reason(pcfg) and not it.is_icepack
+    return it.shape == "box" and not it.no_stack_reason(pcfg) and not it.is_icepack and not it.push_down
 
 
 def product_instances(objects: list[SceneObj], frame_id: str = "shelf") -> list[ProductInstance]:
@@ -264,15 +264,23 @@ def _prepare_items(order: dict[str, int], objects: list[SceneObj], products: dic
     pairs = measured_pairs
 
     prio = loading_priority(pairs, cfg.packing)
-    items = [Item(obj.instance_id, o.product_id, dims_of[obj.instance_id], o.weight_g, o.fragility, o.temperature,
-                  o.allow_tipping, priority=prio[obj.instance_id], is_valuable=o.is_valuable, shape=o.shape,
-                  grip_width_mm=o.grip_width_mm)
-             for obj, o in pairs]
+    lim = cfg.gripper.max_open_mm - cfg.gripper.open_margin_mm
+    items = []
+    for obj, o in pairs:
+        dims, grip_w, push = dims_of[obj.instance_id], o.grip_width_mm, False
+        L, W, T = sorted(o.local_dims(), reverse=True)        # DB 크기: 긴 변 · 중간 변 · 가장 얇은 변
+        if o.shape == "box" and not o.grip_width_mm and W > lim + 1e-6 and T <= lim + 1e-6:
+            # 밀어 놓기: 눕히면 못 잡는 물건 → 가장 얇은 변을 쥐고 세워 넣은 뒤 밀어 눕힌다 (상자 안 자세 = 눕힘)
+            dims, grip_w, push = (L, W, T), T, True
+            warnings.append(f"{obj.instance_id}({o.product_id}): 눕히면 RG2 로 못 잡아 밀어 놓기 "
+                            f"(두께 {T:.0f}mm 를 쥐고 세워 넣은 뒤 밀어서 눕힘)")
+        items.append(Item(obj.instance_id, o.product_id, dims, o.weight_g, o.fragility, o.temperature,
+                          o.allow_tipping, priority=prio[obj.instance_id], is_valuable=o.is_valuable, shape=o.shape,
+                          grip_width_mm=grip_w, push_down=push))
     objs = {obj.instance_id: obj for obj, _ in pairs}
     # RG2로 집을 수 없는 물건은 계획 전에 거른다. 지금 놓인 방향(측정 크기) 기준으로 본다:
     # 위에서 집으므로 수평 두 변 중 짧은 변(또는 온톨로지 grip_width_mm) + 벌림 여유 ≤ 최대 벌림 폭
     # 예) 몽쉘 230×110×60 눕힘: 110+20=130 > 110 → 불가 / 옆으로 세움(높이 110): 60+20=80 → 가능
-    lim = cfg.gripper.max_open_mm - cfg.gripper.open_margin_mm
     too_wide = sorted({f"{it.product_id}({(it.grip_width_mm or min(it.dims_mm[:2])):.0f}mm)" for it in items
                        if (it.grip_width_mm or min(it.dims_mm[:2])) > lim + 1e-6})
     if too_wide:

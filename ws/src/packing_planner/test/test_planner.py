@@ -129,7 +129,9 @@ def test_packing_result_matches_atlas_schema():
     assert set(pl) == {"instance_id", "position", "rotation"}
     assert set(pl["position"]) == set(pl["rotation"]) == {"x", "y", "z"}
     assert pl["rotation"]["x"] == pl["rotation"]["y"] == 0.0                     # 세운 그대로 (z축 회전만)
-    assert to_packing_result(plan(["P004"]), "ORD001", "PK001").to_doc()["packing_status"] == "failed"
+    from packing_planner.planner import PlanResult
+    failed = PlanResult(False, "NO_FEASIBLE_BOX", "시험용 실패")
+    assert to_packing_result(failed, "ORD001", "PK001").to_doc()["packing_status"] == "failed"
 
 
 def test_perception_result_doc_reads_detections():
@@ -240,10 +242,21 @@ def test_rule_mode_end_to_end_records_traces():
 
 
 # ---------------------------------------------------------------- Phase 01 · 02 · 예외
-def test_monshell_too_wide_for_rg2():
-    """몽쉘 230×110×60 을 눕혀 두면 짧은 변 110 + 여유 20 = 130 > RG2 110 → 위에서 못 집음."""
+def test_monshell_push_down_grips_thinnest_side():
+    """몽쉘 230×110×60: 눕히면 110 + 20 > RG2 → 밀어 놓기 (두께 60 을 쥐고 세워 넣은 뒤 밀어 눕힘, 2026-11-27)."""
     res = plan(["P004", "P002"])
-    assert res.error_code == "GRIP_WIDTH_EXCEEDED" and "P004(110mm)" in res.message
+    assert res.success, res.message
+    mon = next(it for it in res.items if it.product_id == "P004")
+    assert mon.placement.item.push_down and mon.grip_width_mm == 60 and mon.placement.size_mm[2] == 60
+    assert any("밀어 놓기" in w for w in res.warnings)
+
+
+def test_too_wide_even_thinnest_side_is_rejected():
+    """가장 얇은 변도 RG2 로 못 잡으면 (예: 200×150×100) 계획 전에 거른다."""
+    big = {"BIG": ProductInfo("BIG", "big", 150, 200, 100)}
+    objs = [SceneObj("I1", "BIG", 0.9, 0.3, -0.3, 0.05, 0.0)]
+    res = plan_in_boxes({"BIG": 1}, objs, big, BOXES, PlannerConfig())
+    assert res.error_code == "GRIP_WIDTH_EXCEEDED"
 
 
 def test_monshell_standing_on_side_is_grippable():

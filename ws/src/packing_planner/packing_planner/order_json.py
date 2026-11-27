@@ -223,8 +223,11 @@ def resolve_order(parsed: ParsedOrder, objects: list[SceneObj], product_names: d
             if links is not None:
                 links[name] = pid
         else:
-            exact = [p for p, n in product_names.items() if n == name]
-            part = [p for p, n in product_names.items() if name in n or n in name]
+            # 별칭으로 바꾼 이름(jelly_red)과 원래 한국어 이름(마이쮸)을 둘 다 써 본다
+            #   (MongoDB 는 영문 product_name, /ontology/dict 는 name 에 한국어를 줄 수 있음)
+            alts = [name] + [k for k, v in NAME_ALIAS_DEFAULT.items() if v == name]
+            exact = [p for p, n in product_names.items() if n in alts]
+            part = [p for p, n in product_names.items() if any(a in n or n in a for a in alts)]
             cands = exact or part
             if not cands:
                 # DB product_name 철자가 조금 달라도 (pepero_almond ↔ peppero_almond, 대소문자 · 밑줄) 같은 상품으로 본다

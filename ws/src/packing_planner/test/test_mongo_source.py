@@ -97,7 +97,7 @@ def test_live_db_order_to_plan():
     small = _plan_from_voice(cat, {"오레오": 1}, "1")
     assert small.error_code == "BOX_TOO_SMALL" and "소(1호)" in small.message
     pie = _plan_from_voice(cat, {"몽쉘": 1}, "2-1")
-    assert not pie.success                                        # pie 202mm: RG2 로 다룰 수 없음
+    assert pie.success and pie.items[0].placement.item.push_down   # 두께 58 을 쥐고 밀어 놓기 (2-1호)
 
 
 # ------------------------------------------------------------------------------------------- YOLO 클래스 → DB 상품

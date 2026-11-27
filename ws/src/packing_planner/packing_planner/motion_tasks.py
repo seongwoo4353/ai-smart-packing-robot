@@ -52,6 +52,7 @@ class PickPlaceTask:
     grip_width_mm: float
     weight_g: float = 0.0
     tipped: bool = False
+    place_method: str = ""                       # "" | "push_down" (가장 얇은 변을 쥐고 세워 넣은 뒤 밀어 눕힘)
 
     @property
     def height_mm(self) -> float:
@@ -90,7 +91,7 @@ def tasks_from_plan(res, box_pose: BoxPose) -> list[PickPlaceTask]:
         if obj is None:
             raise ValueError(f"{it.instance_id}: 집을 물체 정보(pick_obj) 없음")
         quat = obj.quat or quat_from_yaw(obj.yaw_rad)
-        axis_obj = AXIS_ON_OBJECT.get(p.grip_axis_local, "")
+        axis_obj = "height" if p.item.push_down else AXIS_ON_OBJECT.get(p.grip_axis_local, "")
         tip_axis = AXIS_ON_OBJECT.get(p.axes[2], "") if p.tipped else ""
         axis_box = "xy"[p.grip_axis_box] if p.grip_axis_box in (0, 1) else ""
         center = (p.pos_mm[0] + p.size_mm[0] / 2.0, p.pos_mm[1] + p.size_mm[1] / 2.0, p.pos_mm[2])
@@ -100,7 +101,7 @@ def tasks_from_plan(res, box_pose: BoxPose) -> list[PickPlaceTask]:
             _grip_yaw_on_object(obj.yaw_rad, _pick_axis(p.tipped, axis_obj, tip_axis)), axis_obj,
             center, box_to_shelf(box_pose, center), _grip_yaw_in_box(box_pose.yaw, axis_box), axis_box,
             tuple(p.size_mm), float(it.open_width_mm), float(it.grip_width_mm),
-            float(p.item.weight_g or 0.0), bool(p.tipped)))
+            float(p.item.weight_g or 0.0), bool(p.tipped), "push_down" if p.item.push_down else ""))
     return out
 
 
@@ -124,7 +125,8 @@ def tasks_from_msg(plan) -> list[PickPlaceTask]:
                                                                  getattr(it, "tip_axis", ""))),
             it.grip_axis_on_object, center, box_to_shelf(box_pose, center),
             _grip_yaw_in_box(box_yaw, it.grip_axis_in_box), it.grip_axis_in_box, (s.x, s.y, s.z),
-            float(it.gripper_open_width_mm), float(it.gripper_grip_width_mm), float(it.weight_g), bool(it.tipped)))
+            float(it.gripper_open_width_mm), float(it.gripper_grip_width_mm), float(it.weight_g), bool(it.tipped),
+            str(getattr(it, "place_method", "") or "")))
     return out
 
 
@@ -152,7 +154,7 @@ def check_tasks(tasks: list[PickPlaceTask], box_inner_mm: tuple[float, float, fl
     placed = [] if fixed is None else list(fixed)
     for t in tasks:
         tag = f"#{t.sequence} {t.instance_id}"
-        allowed = ("length", "width", "height") if t.tipped else ("length", "width")
+        allowed = ("length", "width", "height") if (t.tipped or t.place_method == "push_down") else ("length", "width")
         if t.grip_axis_on_object not in allowed:
             errs.append(f"{tag}: grip_axis_on_object={t.grip_axis_on_object!r}")
         if t.grip_axis_in_box not in ("x", "y"):
@@ -161,8 +163,9 @@ def check_tasks(tasks: list[PickPlaceTask], box_inner_mm: tuple[float, float, fl
             errs.append(f"{tag}: 쥐는 폭 {t.grip_width_mm:.0f} / 벌림 {t.open_width_mm:.0f}mm 순서 · 최소폭 위반")
         if t.open_width_mm > grip.max_open_mm + tol_mm:
             errs.append(f"{tag}: 벌림 {t.open_width_mm:.0f}mm > RG2 최대 {grip.max_open_mm:.0f}")
-        # 쥐는 방향 폭 = 놓였을 때 그 축 크기
-        axis_len = t.placed_size_mm[0 if t.grip_axis_in_box == "x" else 1]
+        # 쥐는 방향 폭 = 놓였을 때 그 축 크기 (밀어 놓기는 가장 얇은 변 = 놓인 높이)
+        axis_len = t.placed_size_mm[2] if t.place_method == "push_down" else \
+            t.placed_size_mm[0 if t.grip_axis_in_box == "x" else 1]
         if t.grip_axis_in_box in ("x", "y") and abs(axis_len - t.grip_width_mm) > tol_mm:
             errs.append(f"{tag}: 상자 {t.grip_axis_in_box}축 크기 {axis_len:.0f} ≠ 쥐는 폭 {t.grip_width_mm:.0f}")
         lo = t.min_corner_mm
