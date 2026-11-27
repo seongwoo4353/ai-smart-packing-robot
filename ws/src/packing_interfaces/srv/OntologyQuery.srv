@@ -1,0 +1,7 @@
+# [제안] 계획 파트 초안 (docs/Phase별 흐름도 통신 표 기준). 확정은 통합 파트 docs/인터페이스.md
+# /ontology/query  ④ 계획 → ③ DB·온톨로지. MongoDB Product 크기 + 온톨로지 물품 속성
+string[] product_ids
+---
+bool success
+string message
+ProductInfo[] products

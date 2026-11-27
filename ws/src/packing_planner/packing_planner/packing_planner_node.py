@@ -1,0 +1,543 @@
+"""planner 노드 — ④ 동작 계획 계층 (docs/Phase별 흐름도).
+
+통신 (이름은 흐름도 '노드 사이 통신 방식' 표의 [제안] 그대로)
+  Subscribe : /order                 std_msgs/String       ① 음성·LLM 주문 JSON
+  Client    : /perception/objects    PerceptionObjects     ② 인지 (요청 → 개별 상품 인식 결과)
+              /ontology/query        OntologyQuery         ③ MongoDB Product 크기 + 온톨로지 물품 속성
+              /db/box                DbBox                 ③ MongoDB Box (상자 1 · 2 · 2-1호, UI 선택 우선 · 없으면 자동)
+              /db/save_run           SaveRun               ③ 회차 기록 (Packing Result)
+              /db/save_instances     SaveInstances         ③ 개별 상품 측정 크기 + 쿼터니언 저장 [제안, 16:44 결정]
+  Publish   : /plan/preview          PackingPlan           ⑥ UI 미리 보기 (Phase 2~), 로그
+              /plan/markers          MarkerArray           RViz 확인용
+  Server    : /plan/confirm          PlanConfirm           ⑥ UI 확인·취소 (Phase 2~)
+  Action    : /pack                  Pack                  ⑤ 제어 (goal: 계획 + 상자)
+
+처리 순서
+  /order 수신(16:44 형식: order_id·order_status·items[name,count]·mode·box)
+  → /perception/objects → /db/save_instances(측정값) → /ontology/query(인식된 상품) → 이름→product_id
+  → /db/box → create_plan(D1~D5, 기본 EMS: 큰 것부터 + 빈 공간 채우기)
+  → /plan/preview → (Phase 1: 바로, Phase 2~: /plan/confirm 후) /pack goal
+  → result 성공: /db/save_run / 실패: 재인식·재계획 (retry_max 회까지) → 그래도 실패면 중단
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+import math
+import threading
+import time
+
+import rclpy
+from geometry_msgs.msg import Point, Pose as PoseMsg, PoseStamped, Vector3
+from rclpy.action import ActionClient
+from rclpy.callback_groups import ReentrantCallbackGroup
+from rclpy.executors import MultiThreadedExecutor
+from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.time import Time
+from std_msgs.msg import String
+from tf2_ros import Buffer, TransformException, TransformListener
+from visualization_msgs.msg import Marker, MarkerArray
+
+from packing_interfaces.action import Pack
+from packing_interfaces.msg import PackingItem, PackingPlan
+from packing_interfaces.srv import DbBox, OntologyQuery, PerceptionObjects, PlanConfirm, SaveInstances, SaveRun
+
+from .bin_packing import Box, GripperSpec, PackingConfig
+from .box_selector import RuleConfig
+from .db_schema import BoxSpec
+from .grasp import MotionConfig, SceneObj, TippingConfig
+from .ontology import PlanningError, ProductInfo
+from .order_json import (BOX_ALIAS_DEFAULT, VOICE_STOP, parse_order, parse_ui_box_select,
+                         parse_voice_command, resolve_order)
+from .perception_map import CLASS_TO_PRODUCT_DEFAULT, map_class
+from .db_schema import check_references
+from .order_json import order_document
+from .planner import (REASONS_BLOCK_SPOT, IcePackConfig, PlannerConfig, PlanResult, create_plan, product_instances,
+                      replan_remaining, to_packing_result)
+from .transforms import BoxPose, box_to_shelf, quat_from_yaw, yaw_from_quat
+
+# 물건 로컬 축 → 메시지 값. 로컬 x = 인지 쿼터니언의 x축 = 긴 변 (length)
+LOCAL_AXIS_NAME = {0: "length", 1: "width", 2: "height"}
+
+DEFAULTS = {
+    "phase": 1,                            # 1~4 (docs/Phase별 흐름도)
+    "plan_frame": "shelf",                 # [제안] 선반 기준 좌표계 frame_id
+    "service_timeout_s": 3.0,
+    "confirm_timeout_s": 60.0,             # Phase 2~: UI 확인 대기
+    "pack_timeout_s": 300.0,
+    "retry_max": 3,                        # [미정] 재시도 횟수 N
+    "min_confidence": 0.6,
+    "dim_tolerance_mm": 10.0,
+    "max_items": 5,
+    "boxes.ids": ["1", "2", "2-1"],
+    "boxes.inner_mm": [211.0, 180.0, 90.0, 260.0, 170.0, 150.0, 340.0, 245.0, 100.0],  # 길이·너비·높이 (DB 실패 시)
+    "planner.mode": "exact", "planner.exact_max_items": 5, "planner.exact_time_budget_s": 2.0, "planner.overflow": "layer", "planner.fallback_search": True,
+    "box_alias.keys": list(BOX_ALIAS_DEFAULT.keys()),      # 주문 JSON box 값 [확인 필요]
+    "box_alias.values": list(BOX_ALIAS_DEFAULT.values()),  # → MongoDB Box.box_id
+    "perception.class_keys": list(CLASS_TO_PRODUCT_DEFAULT.keys()),     # YOLO 클래스 이름
+    "perception.class_values": list(CLASS_TO_PRODUCT_DEFAULT.values()), # → product_id
+    "perception.fp_reject_mm": 40.0,                                    # 크기 차이로 오검출 제외 [제안]
+    "ui_box.topic": "/ui/box_select",                       # UI 화면 상자 선택 (latched)
+    "ui_box.priority": "ui",                                # "ui": 화면 선택 우선, "order": 음성 JSON box 우선 [제안]
+    "box_pose.x": 0.45, "box_pose.y": -0.30, "box_pose.z": 0.0, "box_pose.yaw_deg": 0.0,
+    "gripper.max_open_mm": 110.0, "gripper.min_grip_mm": 5.0, "gripper.open_margin_mm": 20.0,
+    "gripper.finger_clearance_mm": 10.0, "gripper.finger_width_mm": 30.0, "gripper.grasp_depth_mm": 20.0,
+    "packing.tolerance_mm": 6.0, "packing.height_margin_mm": 6.0, "packing.min_support_ratio": 0.7, "packing.fragile_threshold": 0.7,
+    "packing.branch_limit": 6,
+    "motion.table_z_m": 0.034, "motion.transit_clearance_mm": 80.0, "motion.release_gap_mm": 2.0,
+    "motion.finger_axis": "y", "motion.robot_base_in_shelf_m": [0.0, 0.0, 0.0],
+    "motion.reach_max_mm": 724.0, "motion.reach_min_mm": 200.0, "motion.enforce_negative_y": True,
+    "tipping.enabled": False, "tipping.station": [0.35, -0.62, 0.0], "tipping.stopper_height_mm": 8.0,
+    "tipping.push_height_ratio": 0.8, "tipping.push_margin_mm": 15.0,
+    "icepack.enabled": True, "icepack.product_id": "icepack", "icepack.dims_mm": [150.0, 100.0, 20.0],
+    "icepack.weight_g": 300.0, "icepack.count": 1, "icepack.pick_pose": [0.20, -0.60, 0.0, 0.0],
+}
+
+
+def _wait(future, timeout_s: float, what: str):
+    deadline = time.monotonic() + timeout_s
+    while not future.done():
+        if time.monotonic() > deadline:
+            raise PlanningError("TIMEOUT", f"{what} 타임아웃 ({timeout_s:.0f}s)")
+        time.sleep(0.01)
+    return future.result()
+
+
+class PlannerNode(Node):
+    def __init__(self) -> None:
+        super().__init__("planner")
+        self._cb = ReentrantCallbackGroup()
+        for name, value in DEFAULTS.items():
+            self.declare_parameter(name, value)
+        self._frame = self._p("plan_frame")
+        self._cfg = self._load_config()
+        self._fallback_boxes = self._load_boxes()
+        self._busy = threading.Lock()
+        self._confirm_event = threading.Event()
+        self._confirm_value = False
+        self._pending_order = ""
+
+        latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                             durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.create_subscription(String, "/order", self._on_order, 10, callback_group=self._cb)
+        # 음성 정지·취소 (voice_order_node → /voice/command "stop"/"cancel"). 계획 파트 몫: 진행 중 주문 중단
+        self._abort = threading.Event()
+        self._goal_handle = None
+        self.create_subscription(String, "/voice/command", self._on_voice_command, 10, callback_group=self._cb)
+        # UI 상자 선택: latched(TRANSIENT_LOCAL) 이라 planner 가 늦게 떠도 마지막 선택을 받는다
+        self._ui_box = ""
+        self.create_subscription(String, self._p("ui_box.topic"), self._on_ui_box, latched, callback_group=self._cb)
+        self._preview_pub = self.create_publisher(PackingPlan, "/plan/preview", latched)
+        self._marker_pub = self.create_publisher(MarkerArray, "/plan/markers", latched)
+        self._perc_cli = self.create_client(PerceptionObjects, "/perception/objects", callback_group=self._cb)
+        self._onto_cli = self.create_client(OntologyQuery, "/ontology/query", callback_group=self._cb)
+        self._box_cli = self.create_client(DbBox, "/db/box", callback_group=self._cb)
+        self._save_cli = self.create_client(SaveRun, "/db/save_run", callback_group=self._cb)
+        self._inst_cli = self.create_client(SaveInstances, "/db/save_instances", callback_group=self._cb)
+        self._box_alias = dict(zip(self._p("box_alias.keys"), self._p("box_alias.values")))
+        self._class_map = dict(zip(self._p("perception.class_keys"), self._p("perception.class_values")))
+        self._pack_cli = ActionClient(self, Pack, "/pack", callback_group=self._cb)
+        self.create_service(PlanConfirm, "/plan/confirm", self._on_confirm, callback_group=self._cb)
+        self._tf_buffer = Buffer()
+        self._tf_listener = TransformListener(self._tf_buffer, self)
+        self.get_logger().info(f"planner ready (phase={self._cfg.phase}, mode={self._cfg.mode}, frame={self._frame})")
+
+    # ------------------------------------------------------------------ 음성 정지·취소
+    def _on_voice_command(self, msg: String) -> None:
+        """stop/cancel 모두: 진행 중 주문을 멈추고 /pack goal 을 취소한다.
+        stop 의 로봇 안전 정지(DSR 정지)는 제어 파트 몫이라 여기서는 goal 취소까지만 한다 [제안]."""
+        cmd = parse_voice_command(msg.data)
+        if not cmd:
+            self.get_logger().warn(f"/voice/command 알 수 없는 값: {msg.data!r}")
+            return
+        self._abort.set()
+        self._confirm_value = False
+        self._confirm_event.set()                     # Phase 2+ 확인 대기 중이면 바로 풀어서 취소
+        handle = self._goal_handle
+        if handle is not None:
+            handle.cancel_goal_async()
+        self.get_logger().warn(f"음성 {'정지' if cmd == VOICE_STOP else '취소'} 명령 → 진행 중 주문 중단"
+                               f"{' (/pack goal 취소 요청)' if handle is not None else ''}")
+
+    def _check_abort(self, order_id: str) -> None:
+        if self._abort.is_set():
+            raise PlanningError("ORDER_CANCELLED", f"[{order_id}] 음성 정지·취소로 중단")
+
+    # ------------------------------------------------------------------ UI 상자 선택
+    def _on_ui_box(self, msg: String) -> None:
+        box_id, warn = parse_ui_box_select(msg.data, self._box_alias)
+        self._ui_box = box_id
+        if warn:
+            self.get_logger().warn(warn)
+        self.get_logger().info(f"UI 상자 선택: {box_id or '자동'}")
+
+    def _preferred_box(self, order_hint: str, warnings: list) -> str:
+        """우선 상자 결정. 선호일 뿐이며, 물건이 안 들어가면 planner 가 더 큰 상자로 바꾸고 경고를 남긴다."""
+        order_box = self._box_alias.get(order_hint, order_hint) if order_hint else ""
+        ui_first = self._p("ui_box.priority") == "ui"
+        first, second = (self._ui_box, order_box) if ui_first else (order_box, self._ui_box)
+        if first and second and first != second:
+            warnings.append(f"상자 선택 충돌: UI {self._ui_box} / 음성 {order_box} → {first} 우선")
+        return first or second
+
+    # ------------------------------------------------------------------ 설정
+    def _p(self, name: str):
+        return self.get_parameter(name).value
+
+    def _load_boxes(self) -> list[Box]:
+        ids, dims = list(self._p("boxes.ids")), list(self._p("boxes.inner_mm"))
+        return [Box(i, tuple(dims[3 * k:3 * k + 3])) for k, i in enumerate(ids)]
+
+    def _load_config(self) -> PlannerConfig:
+        p = self._p
+        return PlannerConfig(
+            gripper=GripperSpec(p("gripper.max_open_mm"), p("gripper.min_grip_mm"), p("gripper.open_margin_mm"),
+                                p("gripper.finger_clearance_mm"), p("gripper.finger_width_mm"),
+                                p("gripper.grasp_depth_mm")),
+            packing=PackingConfig(tolerance_mm=p("packing.tolerance_mm"), height_margin_mm=p("packing.height_margin_mm"),
+                                  min_support_ratio=p("packing.min_support_ratio"),
+                                  fragile_threshold=p("packing.fragile_threshold"),
+                                  branch_limit=p("packing.branch_limit")),
+            motion=MotionConfig(table_z_m=p("motion.table_z_m"),
+                                transit_clearance_mm=p("motion.transit_clearance_mm"),
+                                release_gap_mm=p("motion.release_gap_mm"), finger_axis=p("motion.finger_axis"),
+                                robot_base_in_shelf_m=tuple(p("motion.robot_base_in_shelf_m")),
+                                reach_max_mm=p("motion.reach_max_mm"), reach_min_mm=p("motion.reach_min_mm"),
+                                enforce_negative_y=p("motion.enforce_negative_y")),
+            icepack=IcePackConfig(enabled=p("icepack.enabled"), product_id=p("icepack.product_id"),
+                                  dims_mm=tuple(p("icepack.dims_mm")), weight_g=p("icepack.weight_g"),
+                                  count=p("icepack.count"), pick_pose=tuple(p("icepack.pick_pose"))),
+            box_pose=BoxPose(p("box_pose.x"), p("box_pose.y"), p("box_pose.z"), math.radians(p("box_pose.yaw_deg"))),
+            tipping=TippingConfig(enabled=p("tipping.enabled"), station=tuple(p("tipping.station")),
+                                  stopper_height_mm=p("tipping.stopper_height_mm"),
+                                  push_height_ratio=p("tipping.push_height_ratio"),
+                                  push_margin_mm=p("tipping.push_margin_mm")),
+            fp_reject_mm=p("perception.fp_reject_mm"),
+            min_confidence=p("min_confidence"), dim_tolerance_mm=p("dim_tolerance_mm"), max_items=p("max_items"),
+            phase=p("phase"), mode=p("planner.mode"), exact_max_items=p("planner.exact_max_items"),
+            exact_time_budget_s=p("planner.exact_time_budget_s"), rule=RuleConfig(overflow=p("planner.overflow")),
+            fallback_search=p("planner.fallback_search"),
+        )
+
+    # ------------------------------------------------------------------ /order
+    def _on_order(self, msg: String) -> None:
+        if not self._busy.acquire(blocking=False):
+            self.get_logger().warn("이전 주문 처리 중 — 새 주문 무시")
+            return
+        threading.Thread(target=self._run_order, args=(msg.data,), daemon=True).start()
+
+    def _run_order(self, order_json: str) -> None:
+        try:
+            self._abort.clear()                       # 새 주문마다 이전 정지·취소 상태를 지운다
+            parsed = parse_order(order_json)
+            order_id, mode = parsed.order_id, parsed.mode
+            res, plan_msg = self._plan_once(parsed)
+            replans = 0
+            while True:
+                self._check_abort(order_id)
+                if not res.success:
+                    self.get_logger().error(f"[{order_id}] 계획 실패 {res.error_code}: {res.message} (⑤ /alert)")
+                    return
+                if self._cfg.phase >= 2 and not self._wait_confirm(order_id):
+                    self.get_logger().info(f"[{order_id}] 사용자 취소 또는 확인 시간 초과")
+                    return
+                self._check_abort(order_id)
+                result = self._send_pack(plan_msg)
+                self._check_abort(order_id)
+                if result.success:
+                    self._save_run(order_id, res)
+                    self.get_logger().info(f"[{order_id}] 적재 완료 (재계획 {replans}회)")
+                    return
+                replans += 1
+                cc, fid, why = self._completed_count(res, result), result.failed_item_id, result.reason_code
+                self.get_logger().warn(f"[{order_id}] 적재 실패: {cc}/{len(res.items)}개 성공 후 {fid or '?'} "
+                                       f"{result.failed_stage or ''} {why or result.message} "
+                                       f"→ 재계획 {replans}/{self._p('retry_max')}")
+                if result.holding_item:
+                    self.get_logger().warn(f"[{order_id}] 제어가 {fid} 를 쥔 상태로 보고함 → 재인식에서 다시 찾음")
+                if replans > self._p("retry_max"):
+                    self.get_logger().error(f"[{order_id}] 재계획 {self._p('retry_max')}회 초과 → 중단 (⑤ /alert)")
+                    return
+                in_box = len(res.fixed_items) + cc
+                if in_box == 0 and why != "PLACE_OFFSET" and why not in REASONS_BLOCK_SPOT:
+                    # 상자가 비어 있으면 처음부터 다시 (상자 선택까지 다시 함)
+                    res, plan_msg = self._plan_once(parsed)
+                    continue
+                # 부분 재계획: 상자 안 물건은 고정, 남은 물건만 같은 상자에서 다시 계획
+                objects, products = self._perceive(order_id)
+                actual = {i: (pt.x, pt.y, pt.z) for i, pt in
+                          zip(result.placed_actual_ids, result.placed_actual_min_corner_mm)}
+                res = replan_remaining(res, cc, fid, why, objects, products, self._cfg, mode, actual)
+                res.warnings = parsed.warnings + res.warnings
+                plan_msg = self._to_plan_msg(res, order_id, mode, replans)
+                self._preview_pub.publish(plan_msg)
+                if res.success:
+                    self._marker_pub.publish(self._to_markers(res))
+                self.get_logger().info(f"[{order_id}] {res.error_code}: {res.message} ({res.compute_ms:.0f} ms)")
+        except PlanningError as e:
+            self.get_logger().error(f"{e.code}: {e.message}")
+        except Exception as e:
+            self.get_logger().error(f"planner exception: {e!r}")
+        finally:
+            self._busy.release()
+
+    def _plan_once(self, parsed) -> tuple[PlanResult, PackingPlan]:
+        order_id, mode = parsed.order_id, parsed.mode
+        objects, products = self._perceive(order_id)
+        # D1 입력: 주문 이름 → product_id, 상자 힌트 → box_id
+        links: dict[str, str] = {}
+        order, warn = resolve_order(parsed, objects, {k: v.product_name for k, v in products.items()},
+                                    self._cfg.icepack.product_id, self._cfg.min_confidence, links)
+        self._order_doc = order_document(parsed, links)          # Order.items[].product_id (FK) 채운 문서
+        self._known = {"product_ids": set(products), "instance_ids": {o.instance_id for o in objects}}
+        preferred = self._preferred_box(parsed.box_hint, parsed.warnings)
+        # D1~D5
+        res = create_plan(order, objects, products, self._get_boxes(), self._cfg, mode, preferred)
+        res.warnings = parsed.warnings + warn + res.warnings
+        plan_msg = self._to_plan_msg(res, order_id, mode)
+        self._preview_pub.publish(plan_msg)
+        if res.success:
+            self._marker_pub.publish(self._to_markers(res))
+        self.get_logger().info(f"[{order_id}] {res.error_code}: {res.message} ({res.compute_ms:.0f} ms)")
+        for t in res.box_traces:
+            self.get_logger().info(f"   상자 검토: {t}")
+        return res, plan_msg
+
+    def _perceive(self, order_id: str) -> tuple[list[SceneObj], dict[str, ProductInfo]]:
+        """② 인지 + ③ 온톨로지. 처음 계획과 부분 재계획(재인식)이 같이 쓴다."""
+        timeout = self._p("service_timeout_s")
+        # ② 인지
+        if not self._perc_cli.wait_for_service(timeout_sec=timeout):
+            raise PlanningError("PERCEPTION_UNAVAILABLE", "/perception/objects 응답 없음")
+        preq = PerceptionObjects.Request()
+        preq.order_id = order_id
+        pres = _wait(self._perc_cli.call_async(preq), timeout, "/perception/objects")
+        if not pres.success:
+            raise PlanningError("PERCEPTION_FAILED", pres.message)
+        objects = [self._to_scene_obj(o, pres.header.frame_id) for o in pres.objects]
+        self._save_instances(order_id, objects)
+        # ③ 온톨로지 (작업대에서 인식된 상품 전부 → 이름으로 주문 해석)
+        if not self._onto_cli.wait_for_service(timeout_sec=timeout):
+            raise PlanningError("ONTOLOGY_UNAVAILABLE", "/ontology/query 응답 없음")
+        oreq = OntologyQuery.Request()
+        oreq.product_ids = sorted({o.product_id for o in objects})
+        ores = _wait(self._onto_cli.call_async(oreq), timeout, "/ontology/query")
+        if not ores.success:
+            raise PlanningError("ONTOLOGY_UNAVAILABLE", ores.message)
+        products = {o.product_id: ProductInfo(o.product_id, o.product_name, o.width, o.length, o.height,
+                                              o.weight_g, o.is_valuable, o.fragility, o.temperature or "room",
+                                              o.shape or "box", o.grip_width_mm) for o in ores.products}
+        return objects, products
+
+    def _get_boxes(self) -> list:
+        try:
+            if self._box_cli.wait_for_service(timeout_sec=self._p("service_timeout_s")):
+                b = _wait(self._box_cli.call_async(DbBox.Request()), self._p("service_timeout_s"), "/db/box")
+                if b.success and b.boxes:
+                    return [BoxSpec(x.box_id, x.box_name, x.width, x.length, x.height) for x in b.boxes]
+        except PlanningError as e:
+            self.get_logger().warn(e.message)
+        self.get_logger().warn("/db/box 실패 → 파라미터 상자 규격 사용")
+        return self._fallback_boxes
+
+    def _save_instances(self, order_id: str, objects: list[SceneObj]) -> None:
+        docs = [m.to_doc() for m in product_instances(objects, self._frame)]
+        if not docs or not self._inst_cli.wait_for_service(timeout_sec=1.0):
+            return
+        req = SaveInstances.Request()
+        req.order_id, req.instances_json = order_id, json.dumps(docs, ensure_ascii=False)
+        self._inst_cli.call_async(req)
+
+    # ------------------------------------------------------------------ /plan/confirm (Phase 2~)
+    def _on_confirm(self, req, res):
+        if not self._pending_order or req.order_id != self._pending_order:
+            res.accepted, res.message = False, "확인 대기 중인 계획 없음"
+            return res
+        self._confirm_value = bool(req.confirm)
+        self._confirm_event.set()
+        res.accepted, res.message = True, "확인" if req.confirm else "취소"
+        return res
+
+    def _wait_confirm(self, order_id: str) -> bool:
+        self._pending_order = order_id
+        self._confirm_event.clear()
+        ok = self._confirm_event.wait(self._p("confirm_timeout_s")) and self._confirm_value
+        self._pending_order = ""
+        return ok
+
+    # ------------------------------------------------------------------ /pack · /db/save_run
+    def _send_pack(self, plan_msg: PackingPlan):
+        """/pack 결과(Pack.Result) 를 그대로 돌려준다. goal 거부도 실패 결과로 만든다."""
+        if not self._pack_cli.wait_for_server(timeout_sec=self._p("service_timeout_s")):
+            raise PlanningError("CONTROL_UNAVAILABLE", "/pack Action Server 없음")
+        goal = Pack.Goal()
+        goal.plan = plan_msg
+        handle = _wait(self._pack_cli.send_goal_async(goal), self._p("service_timeout_s"), "/pack goal")
+        if not handle.accepted:
+            r = Pack.Result()
+            r.success, r.message, r.reason_code = False, "goal 거부", "ABORTED"
+            return r
+        self._goal_handle = handle
+        try:
+            result = _wait(handle.get_result_async(), self._p("pack_timeout_s"), "/pack result").result
+        except PlanningError:
+            # 시간 초과: 제어가 계속 움직이지 않도록 goal 을 취소하고 실패로 처리한다 (제어 15:00 피드백)
+            handle.cancel_goal_async()
+            self.get_logger().error(f"/pack 결과 {self._p('pack_timeout_s'):.0f}s 초과 → goal 취소 요청")
+            raise
+        finally:
+            self._goal_handle = None
+        return result
+
+    def _completed_count(self, res: PlanResult, result) -> int:
+        """성공 개수. 제어가 completed_instance_ids 를 주면 그 목록을 우선 쓴다 (계획 순서 앞부분과 맞는지 확인)."""
+        ids = list(result.completed_instance_ids)
+        if not ids:
+            return int(result.completed_count)
+        planned = [it.instance_id for it in res.items]
+        if ids != planned[:len(ids)]:
+            self.get_logger().warn(f"completed_instance_ids {ids} 가 계획 순서 {planned} 앞부분과 다름 "
+                                   f"→ completed_count {result.completed_count} 사용")
+            return int(result.completed_count)
+        return len(ids)
+
+    def _save_run(self, order_id: str, res: PlanResult, status: str = "completed") -> None:
+        """MongoDB PackingResult 저장 (실제 스키마). 부분 재계획이면 이미 놓인 물건까지 placements 에 포함.
+        FK(order_id, box_id, instance_id, Order.items[].product_id)는 MongoDB 가 강제하지 않으므로 여기서 검사."""
+        pr = to_packing_result(res, order_id, f"PK-{order_id}", status)
+        known = getattr(self, "_known", {})
+        box_ids = {b.box_id for b in self._get_boxes()}
+        errs = check_references(product_ids=known.get("product_ids", ()), box_ids=box_ids,
+                                instance_ids=known.get("instance_ids", ()), order=getattr(self, "_order_doc", None),
+                                packing=pr)
+        if errs:
+            self.get_logger().error(f"[{order_id}] DB 참조 오류로 저장 안 함: {'; '.join(errs[:3])}")
+            return
+        if not self._save_cli.wait_for_service(timeout_sec=self._p("service_timeout_s")):
+            self.get_logger().warn("/db/save_run 없음 — 회차 기록 생략")
+            return
+        req = SaveRun.Request()
+        req.order_id = order_id
+        req.packing_result_json = json.dumps(pr.to_doc(), ensure_ascii=False)
+        od = getattr(self, "_order_doc", None)
+        req.order_json = json.dumps(od.to_doc(), ensure_ascii=False) if od is not None else ""
+        self._save_cli.call_async(req)
+
+    # ------------------------------------------------------------------ 변환
+    def _to_scene_obj(self, o, header_frame: str) -> SceneObj:
+        frame = o.frame_id or header_frame or self._frame
+        pose = o.pose
+        if frame != self._frame:
+            try:
+                from tf2_geometry_msgs import do_transform_pose
+                pose = do_transform_pose(o.pose, self._tf_buffer.lookup_transform(self._frame, frame, Time()))
+            except TransformException as e:
+                raise PlanningError("TF_FAILED", f"{frame} -> {self._frame}: {e}") from e
+        q = (pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w)
+        d = o.dimensions_m
+        # YOLO 클래스 이름(예: peppero_almond)이 그대로 오면 product_id 로 바꾼다 (perception_map.py)
+        # detections[].product_id 가 비어 있거나 클래스 이름이면 class_name 으로 product_id 를 찾는다
+        pid = map_class(o.product_id or o.class_name, self._class_map)
+        return SceneObj(o.instance_id, pid, float(o.confidence), pose.position.x, pose.position.y,
+                        pose.position.z, yaw_from_quat(q), (d.x, d.y, d.z), q, o.perception_result_id)
+
+    def _pick_pose(self, obj: SceneObj | None, stamp) -> PoseStamped:
+        """인지가 준 물체 중심 위치 + 쿼터니언 (선반 좌표계). 쿼터니언이 없으면 yaw 로 만든다."""
+        ps = PoseStamped()
+        ps.header.frame_id, ps.header.stamp = self._frame, stamp
+        if obj is None:
+            return ps
+        ps.pose.position.x, ps.pose.position.y, ps.pose.position.z = obj.x_m, obj.y_m, obj.z_m
+        (ps.pose.orientation.x, ps.pose.orientation.y,
+         ps.pose.orientation.z, ps.pose.orientation.w) = obj.quat or quat_from_yaw(obj.yaw_rad)
+        return ps
+
+    def _to_plan_msg(self, r: PlanResult, order_id: str, mode: str, replan_count: int = 0) -> PackingPlan:
+        msg = PackingPlan()
+        msg.is_replan, msg.replan_count = r.is_replan, int(replan_count)
+        msg.fixed_instance_ids = [it.instance_id for it in r.fixed_items]
+        stamp = self.get_clock().now().to_msg()
+        msg.header.stamp, msg.header.frame_id = stamp, self._frame
+        msg.order_id, msg.packing_result_id = order_id, f"PK-{order_id}"
+        msg.method, msg.phase, msg.pack_mode = r.method, int(self._cfg.phase), mode
+        msg.box_traces = list(r.box_traces)
+        msg.space_utilization = float(r.utilization)
+        msg.icepack_contact_ratio = float(r.icepack_contact_ratio)
+        msg.score, msg.compute_time_ms = float(r.score), float(r.compute_ms)
+        msg.warnings = list(r.warnings) + ([] if r.success else [f"{r.error_code}: {r.message}"])
+        if r.box is None:
+            return msg
+        bp = self._cfg.box_pose
+        msg.box_id = r.box.box_id
+        msg.box_inner_mm = Vector3(x=r.box.inner_mm[0], y=r.box.inner_mm[1], z=r.box.inner_mm[2])
+        msg.box_pose = PoseMsg()
+        msg.box_pose.position.x, msg.box_pose.position.y, msg.box_pose.position.z = bp.x, bp.y, bp.z
+        (msg.box_pose.orientation.x, msg.box_pose.orientation.y,
+         msg.box_pose.orientation.z, msg.box_pose.orientation.w) = quat_from_yaw(bp.yaw)
+        for it in r.items:
+            pi = PackingItem()
+            pi.sequence, pi.instance_id, pi.product_id = it.sequence, it.instance_id, it.product_id
+            p = it.placement
+            pi.is_icepack = p.item.is_icepack
+            # TCP 자세 · 손목 회전은 제어가 계산한다 (2026-11-27). 계획은 집을 물체 자세 + 상자 안 배치 + 파지 방향
+            pi.pick_pose = self._pick_pose(it.pick_obj, stamp)
+            pi.placement_min_corner_mm = Point(x=p.pos_mm[0], y=p.pos_mm[1], z=p.pos_mm[2])
+            pi.place_center_mm = Point(x=p.pos_mm[0] + p.size_mm[0] / 2.0, y=p.pos_mm[1] + p.size_mm[1] / 2.0,
+                                       z=p.pos_mm[2])
+            pi.placed_size_mm = Vector3(x=p.size_mm[0], y=p.size_mm[1], z=p.size_mm[2])
+            pi.yaw_in_box_deg = float(p.yaw_in_box_deg) if p.yaw_in_box_deg is not None else 0.0
+            pi.grip_axis_on_object = LOCAL_AXIS_NAME.get(p.grip_axis_local, "")
+            pi.grip_axis_in_box = "xy"[p.grip_axis_box] if p.grip_axis_box in (0, 1) else ""
+            pi.gripper_open_width_mm = float(it.open_width_mm)
+            pi.gripper_grip_width_mm = float(it.grip_width_mm)
+            pi.weight_g = float(p.item.weight_g or 0.0)
+            pi.tipped = p.tipped
+            pi.tip_axis = LOCAL_AXIS_NAME.get(p.axes[2], "") if p.tipped else ""
+            msg.items.append(pi)
+        return msg
+
+    def _to_markers(self, r: PlanResult) -> MarkerArray:
+        arr = MarkerArray()
+        clear = Marker()
+        clear.action = Marker.DELETEALL
+        arr.markers.append(clear)
+        bp = self._cfg.box_pose
+        q = quat_from_yaw(bp.yaw)
+
+        def cube(mid, center_mm, size_mm, rgba, ns) -> Marker:
+            m = Marker()
+            m.header.frame_id = self._frame
+            m.ns, m.id, m.type, m.action = ns, mid, Marker.CUBE, Marker.ADD
+            m.pose.position.x, m.pose.position.y, m.pose.position.z = box_to_shelf(bp, center_mm)
+            m.pose.orientation.x, m.pose.orientation.y, m.pose.orientation.z, m.pose.orientation.w = q
+            m.scale.x, m.scale.y, m.scale.z = (v / 1000.0 for v in size_mm)
+            m.color.r, m.color.g, m.color.b, m.color.a = rgba
+            return m
+
+        W, D, H = r.box.inner_mm
+        arr.markers.append(cube(0, (W / 2, D / 2, H / 2), (W, D, H), (0.9, 0.7, 0.3, 0.15), "box"))
+        for it in r.items:
+            p = it.placement
+            rgba = (0.3, 0.6, 1.0, 0.9) if p.item.is_cold or p.item.is_icepack else (0.8, 0.8, 0.8, 0.9)
+            center = tuple(p.pos_mm[i] + p.size_mm[i] / 2 for i in range(3))
+            arr.markers.append(cube(it.sequence, center, p.size_mm, rgba, "items"))
+        return arr
+
+
+def main(args=None) -> None:
+    rclpy.init(args=args)
+    node = PlannerNode()
+    executor = MultiThreadedExecutor(num_threads=4)
+    executor.add_node(node)
+    try:
+        executor.spin()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == "__main__":
+    main()

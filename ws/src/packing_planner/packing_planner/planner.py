@@ -1,0 +1,601 @@
+"""④ 동작 계획 계층 오케스트레이터 (ROS 비의존). docs/Phase별 흐름도의 D1~D11 순서를 따른다.
+
+    D1  주문 상품과 실제 물품 매칭              ontology.match_order
+    D2  적재 우선순위 (같은 물체·온도 층)       box_selector.stacking_order / loading_priority
+    D6  무게 기반 층 배치 (Phase 2~)            우선순위·점수에 무게 반영
+    D8  파손·귀중품 배치 (Phase 3~)             위 적재 금지, 벽 회피
+    D3  층별 적재 계획 + 상자 자동 선택          box_selector.select_box (규칙 2~4)
+    D7  형태별 점유 공간 (Phase 2~)             원통·육각기둥 지지 면적, 굴림
+    D4  3D Bin Packing (기본)                   ems_packing: 큰 것부터 + EMS 빈 공간 최적 맞춤 (16:44 팀 결정)
+        보조                                     bin_packing.pack_items (전수에 가까운 탐색, EMS 실패 시)
+    D11 아이스팩 배치 (Phase 3~)                차가운 물건이 있으면 아이스팩 포함
+    D5  배치 유효성 검사                        validator.validate_plan
+"""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+
+from dataclasses import replace
+
+from .bin_packing import (TEMP_RANK, Box, GripperSpec, Item, PackingConfig, PackingSolution, Placement,
+                          check_placement, pack_items, reorder_by_priority)
+from .box_selector import RuleConfig, measure_from_pose, select_box
+from .ems_packing import ems_pack_best, select_box_ems
+from .exact_packing import exact_pack, select_box_exact
+from .grasp import MotionConfig, PlannedItem, SceneObj, TippingConfig, plan_item_motion
+from .ontology import ProductInfo, PlanningError, match_order
+from .db_schema import BoxSpec, PackingResult, PlacementDoc, ProductInstance
+from .transforms import BoxPose
+from .validator import validate_plan
+
+OK = "OK"
+NO_FEASIBLE_BOX = "NO_FEASIBLE_BOX"   # 예외 정책: 상자 용량 초과
+UNREACHABLE = "UNREACHABLE"
+INVALID_PLAN = "INVALID_PLAN"
+GRIP_WIDTH_EXCEEDED = "GRIP_WIDTH_EXCEEDED"
+TOO_MANY_ITEMS = "TOO_MANY_ITEMS"
+# 부분 재계획
+REPLAN_NO_SPACE = "REPLAN_NO_SPACE"        # 이미 놓인 물건을 두고는 남은 물건을 넣을 자리가 없음
+REPLAN_NEEDS_POSE = "REPLAN_NEEDS_POSE"    # 상자 안에서 틀어진 물건의 실제 위치를 모름
+REPLAN_BAD_INPUT = "REPLAN_BAD_INPUT"      # completed_count 가 이전 계획과 맞지 않음
+
+# 제어(/pack result.reason_code) 실패 이유 [제안]
+#   GRASP_FAILED : 집기 실패. 실패한 물건은 선반(작업대)에 남아 있음 → 남은 물건에 포함, 재인식
+#   PLACE_OFFSET : 놓았지만 계획 위치에서 벗어남. 실패한 물건은 상자 안에 있음 → 실제 위치를 받아 고정 장애물로
+#   IK_FAILED / OUT_OF_REACH : 제어가 그 자리에 놓을 수 없음 → 그 자리(바닥 ~ 상자 윗면 기둥)를 막고 재계획 (2026-11-27)
+#   COLLISION / TIMEOUT / ABORTED / 그 외 : 집기 실패와 같이 처리 (물건은 상자 밖에 있다고 봄)
+REASON_PLACE_OFFSET = "PLACE_OFFSET"
+REASONS_BLOCK_SPOT = ("IK_FAILED", "OUT_OF_REACH")
+
+
+@dataclass(frozen=True)
+class IcePackConfig:
+    enabled: bool = True
+    product_id: str = "icepack"                          # 인지가 아이스팩을 인식하면 이 ID로 보낸다 [제안]
+    dims_mm: tuple[float, float, float] = (150.0, 100.0, 20.0)  # [확인 필요] 실물 측정
+    weight_g: float = 300.0                           # [확인 필요]
+    count: int = 1
+    pick_pose: tuple[float, float, float, float] = (0.20, -0.60, 0.0, 0.0)  # x,y,z(m),yaw(rad) [확인 필요]
+
+
+@dataclass(frozen=True)
+class PlannerConfig:
+    gripper: GripperSpec = GripperSpec()
+    packing: PackingConfig = PackingConfig()
+    motion: MotionConfig = MotionConfig()
+    icepack: IcePackConfig = IcePackConfig()
+    box_pose: BoxPose = BoxPose(0.45, -0.30, 0.0, 0.0)  # [확인 필요] 선반 좌표계, 인지 측정값으로 대체
+    min_confidence: float = 0.6
+    dim_tolerance_mm: float = 10.0
+    fp_reject_mm: float = 40.0         # 측정 크기가 DB 와 이만큼 넘게 다르면 YOLO 오검출로 보고 제외 [제안]
+    max_items: int = 5                 # 한 주문의 물건 수 상한 (아이스팩 제외)
+    phase: int = 1                     # 1: 크기·온도 / 2: +무게·형태 / 3: +귀중품·파손·아이스팩 / 4: +귀중품 포장
+    mode: str = "exact"                # exact: [3]~[6] EMS 첫 답 + 분기 한정(기본, Phase 1) / ems: EMS 만 / rule: 규칙 2~4 / search: 3D 탐색
+    tipping: TippingConfig = TippingConfig()   # 밀어서 눕히기. 기본 off (팀 결정 17:17)
+    exact_max_items: int = 5           # 이보다 물건이 많으면 exact 대신 ems
+    exact_time_budget_s: float = 2.0   # 상자 하나당 분기 한정 시간 상한
+    rule: RuleConfig = RuleConfig()
+    fallback_search: bool = True       # 규칙 배치가 물리 검사에 걸리면 3D 탐색으로 다시 계획
+    use_measured_dims: bool = True     # 인지 치수(x,y,z)+쿼터니언이 있으면 온톨로지 크기 대신 사용
+    max_solutions_to_check: int = 50
+
+
+@dataclass
+class PlanResult:
+    success: bool
+    error_code: str
+    message: str
+    box: Box | None = None
+    items: list[PlannedItem] = field(default_factory=list)
+    utilization: float = 0.0
+    icepack_contact_ratio: float = 0.0
+    score: float = 0.0
+    compute_ms: float = 0.0
+    warnings: list[str] = field(default_factory=list)
+    box_traces: list[str] = field(default_factory=list)   # 상자별 검토 결과
+    method: str = ""                                       # ems | rule | search
+    free_spaces: list[tuple] = field(default_factory=list)  # 남은 빈 최대 공간 (x,y,z,dx,dy,dz) mm, UI 표시용
+    # 부분 재계획: items 는 '새로 놓을 물건'만, fixed_items 는 이미 상자에 있는 물건 (실제 위치 반영)
+    is_replan: bool = False
+    fixed_items: list[PlannedItem] = field(default_factory=list)
+    blocked: list[Placement] = field(default_factory=list)  # 제어가 놓지 못한 자리 (재계획에서 비워 둠)
+
+
+def to_box(b) -> Box:
+    """MongoDB Box(width, length, height) -> 계산용 Box(x=길이, y=너비, z=높이)."""
+    if isinstance(b, BoxSpec):
+        return Box(b.box_id, (max(b.width, b.length), min(b.width, b.length), b.height))
+    return b
+
+
+def placement_rotation(pl) -> tuple[float, float, float]:
+    """배치 회전 (deg, x·y·z) — PackingResult.placements[].rotation.
+    세운 그대로: (0, 0, 상자 안 yaw). 밀어서 눕힌 경우: 넘어간 축 90° + yaw [제안: 회전 표기 규칙 DB 파트와 확정]."""
+    yaw = float(pl.yaw_in_box_deg or 0.0)
+    up = pl.axes[2]                  # 상자 z축 방향을 향한 물건 축
+    if up == 2:
+        return (0.0, 0.0, yaw)
+    return (90.0, 0.0, yaw) if up == 1 else (0.0, 90.0, yaw)
+
+
+def to_packing_result(res: "PlanResult", order_id: str, packing_result_id: str,
+                      packing_status: str | None = None) -> PackingResult:
+    """계획 결과 → MongoDB PackingResult 문서.
+    placements 순서 = 적재 순서. position = 상자 좌표계 최소 모서리(mm), rotation = 배치 회전(deg).
+    부분 재계획 결과면 이미 놓인 물건(fixed_items)을 앞에 붙인다."""
+    status = packing_status or ("planned" if res.success else "failed")
+    items = list(res.fixed_items) + list(res.items)
+    return PackingResult(packing_result_id, order_id, res.box.box_id if res.box else "", status,
+                         [PlacementDoc(it.instance_id, tuple(it.placement.pos_mm), placement_rotation(it.placement))
+                          for it in items])
+
+
+def loading_priority(pairs: list[tuple[SceneObj, ProductInfo]], pcfg: PackingConfig) -> dict[str, int]:
+    """온톨로지 기반 적재 순서 [제안].
+
+    0) 냉동 → 냉장 → 상온 (온도 층 규칙: 차가운 것을 먼저·아래에)
+    1) 위에 쌓을 수 있는 물건 먼저 (취급주의·귀중품·윗면 비평탄 물건은 나중, 위쪽)
+    2) 파손 위험 낮은 것 먼저
+    3) 무거운 것 먼저
+    4) 큰 것 먼저
+    """
+    from .bin_packing import TEMP_RANK
+    def key(pair):
+        _, o = pair
+        probe = Item("", o.product_id, o.local_dims(), fragility=o.fragility, is_valuable=o.is_valuable,
+                     shape=o.shape)
+        no_stack = bool(probe.no_stack_reason(pcfg))
+        return (TEMP_RANK.get(o.temperature, 2), no_stack, round(o.fragility, 3), -o.weight_g, -(o.width_mm * o.length_mm * o.height_mm))
+    return {obj.instance_id: rank for rank, (obj, _) in enumerate(sorted(pairs, key=key))}
+
+
+def _icepack_items(objects: list[SceneObj], cfg: IcePackConfig) -> tuple[list[Item], dict[str, SceneObj]]:
+    seen = [o for o in objects if o.product_id == cfg.product_id][:cfg.count]
+    x, y, z, yaw = cfg.pick_pose
+    while len(seen) < cfg.count:  # 인지가 못 찾으면 고정 공급 위치에서 집는다고 가정
+        seen.append(SceneObj(f"ICEPACK-{len(seen) + 1}", cfg.product_id, 1.0, x, y, z, yaw))
+    l, w, h = cfg.dims_mm
+    items = [Item(o.instance_id, cfg.product_id, (max(l, w), min(l, w), h), cfg.weight_g,
+                  fragility=0.0, temperature="frozen", is_icepack=True, priority=-1) for o in seen]
+    return items, {o.instance_id: o for o in seen}
+
+
+def _try_boxes(items: list[Item], boxes: list[Box], objs: dict[str, SceneObj], cfg: PlannerConfig,
+               max_table_h: float) -> tuple[str, PlanResult | None, str]:
+    """작은 상자부터 시도. (상태, 결과, 마지막 실패 사유)"""
+    packable = False
+    reason = ""
+    for box in sorted(boxes, key=lambda b: b.volume):
+        sols: list[PackingSolution] = pack_items(items, box, cfg.gripper, cfg.packing)
+        if not sols:
+            continue
+        packable = True
+        for sol in sols[:cfg.max_solutions_to_check]:
+            planned: list[PlannedItem] = []
+            ordered = reorder_by_priority(sol.placements, box, cfg.gripper, cfg.packing)
+            for seq, pl in enumerate(ordered, start=1):
+                pi = plan_item_motion(seq, pl, objs[pl.item.instance_id], box, cfg.box_pose,
+                                      cfg.gripper, cfg.motion, max_table_h)
+                if not pi.reachable:
+                    reason = f"{box.box_id}: {pi.instance_id} {pi.unreachable_pose} 도달 불가"
+                    break
+                planned.append(pi)
+            else:
+                errors = validate_plan(planned, box, cfg.gripper, cfg.packing, cfg.motion)
+                if errors:
+                    reason = "; ".join(errors[:3])
+                    continue
+                return OK, PlanResult(True, OK, f"상자 {box.box_id} 선택, {len(planned)}개 적재",
+                                      box=box, items=planned, utilization=sol.utilization,
+                                      icepack_contact_ratio=sol.icepack_contact_ratio,
+                                      score=sol.score), ""
+    return ("UNREACHABLE_OR_INVALID" if packable else NO_FEASIBLE_BOX), None, reason
+
+
+SAME_KIND_MODES = ("same_kind", "group", "같은 물체끼리")
+
+
+def _phase_mask(o: ProductInfo, phase: int) -> ProductInfo:
+    """Phase 에서 아직 쓰지 않는 온톨로지 속성은 기본값으로 둔다 (흐름도 '온톨로지 항목 → Phase' 표)."""
+    if phase < 2:
+        o = replace(o, weight_g=0.0, shape="box")
+    if phase < 3:
+        o = replace(o, is_valuable=False, fragility=0.0)
+    return o
+
+
+def tip_eligible(it: Item, pcfg: PackingConfig) -> bool:
+    """밀어서 눕혀도 되는 물건: 네모난 상자형, 위 적재 금지 아님(취급주의·귀중품 제외), 아이스팩 아님."""
+    return it.shape == "box" and not it.no_stack_reason(pcfg) and not it.is_icepack
+
+
+def product_instances(objects: list[SceneObj], frame_id: str = "shelf") -> list[ProductInstance]:
+    """인식된 개별 물체 → MongoDB ProductInstance 문서 (instance_id, product_id, perception_result_id, instance_pose).
+    측정 크기는 실제 스키마에 필드가 없어 저장하지 않는다 (계획 계산에만 사용)."""
+    from .transforms import quat_from_yaw
+    return [ProductInstance(o.instance_id, o.product_id, o.perception_result_id, (o.x_m, o.y_m, o.z_m),
+                            o.quat if o.quat is not None else quat_from_yaw(o.yaw_rad), frame_id)
+            for o in objects]
+
+
+measured_instances = product_instances   # 이전 이름 호환
+
+
+def _prepare_items(order: dict[str, int], objects: list[SceneObj], products: dict[str, ProductInfo],
+                   cfg: PlannerConfig) -> tuple[list[Item], dict[str, SceneObj], list[str]]:
+    """D1 매칭 → 파지 폭 검사 → [1단계] 크기 검출 → Item 목록. 실패하면 PlanningError.
+    create_plan(처음 계획)과 replan_remaining(부분 재계획)이 같이 쓴다."""
+    # ---------------------------------------------------------------- D1 매칭
+    # 주문 수량만큼 인식된 개별 상품(instance)을 신뢰도 순으로 고른다
+    # 인지(YOLO) 클래스 이름 → product_id, 크기로 오검출 거르기 (perception_map.py)
+    from .perception_map import filter_false_positives, map_objects
+    objects, fp_warn = filter_false_positives(map_objects(objects), products, cfg.fp_reject_mm)
+    pairs, warnings = match_order(order, objects, products, cfg.min_confidence, cfg.dim_tolerance_mm)
+    warnings = fp_warn + warnings
+
+    # ---------------------------------------------------------------- [1단계] 크기 검출
+    # 인지 치수(x,y,z) + 쿼터니언 → 위를 향한 축 = 높이, 나머지 긴 쪽 = 긴 변 (box_selector.measure_from_pose)
+    #   입력: CV 물체 검출 후 나오는 쿼터니언 (+ CV 가 재면 치수 x,y,z)
+    #   (a) CV 치수 + 쿼터니언 → 그 치수를 쿼터니언으로 돌려 높이·긴 변·짧은 변 결정
+    #   (b) 쿼터니언만 → DB Product 크기를 상품 좌표계(x=length, y=width, z=height)로 보고 쿼터니언으로 돌림
+    #       [확인 필요] 인지 파트의 상품 좌표계 정의가 이 축 순서와 같아야 한다
+    #   (c) 쿼터니언도 없음 → DB 크기를 '바닥에 그대로 놓였다'고 보고 사용
+    dims_of: dict[str, tuple[float, float, float]] = {}
+    measured_pairs = []
+    for obj, o in pairs:
+        if obj.quat is not None:
+            if cfg.use_measured_dims and min(obj.dims_m) > 0:                      # (a)
+                src = obj.dims_m
+            else:                                                                   # (b)
+                src = (o.length_mm / 1000.0, o.width_mm / 1000.0, o.height_mm / 1000.0)
+            L, W, H, yaw = measure_from_pose(src, obj.quat)
+            dims_of[obj.instance_id] = (L, W, H)
+            obj = replace(obj, yaw_rad=yaw)
+        else:                                                                       # (c)
+            dims_of[obj.instance_id] = o.local_dims()
+        measured_pairs.append((obj, o))
+    pairs = measured_pairs
+
+    prio = loading_priority(pairs, cfg.packing)
+    items = [Item(obj.instance_id, o.product_id, dims_of[obj.instance_id], o.weight_g, o.fragility, o.temperature,
+                  o.allow_tipping, priority=prio[obj.instance_id], is_valuable=o.is_valuable, shape=o.shape,
+                  grip_width_mm=o.grip_width_mm)
+             for obj, o in pairs]
+    objs = {obj.instance_id: obj for obj, _ in pairs}
+    # RG2로 집을 수 없는 물건은 계획 전에 거른다. 지금 놓인 방향(측정 크기) 기준으로 본다:
+    # 위에서 집으므로 수평 두 변 중 짧은 변(또는 온톨로지 grip_width_mm) + 벌림 여유 ≤ 최대 벌림 폭
+    # 예) 몽쉘 230×110×60 눕힘: 110+20=130 > 110 → 불가 / 옆으로 세움(높이 110): 60+20=80 → 가능
+    lim = cfg.gripper.max_open_mm - cfg.gripper.open_margin_mm
+    too_wide = sorted({f"{it.product_id}({(it.grip_width_mm or min(it.dims_mm[:2])):.0f}mm)" for it in items
+                       if (it.grip_width_mm or min(it.dims_mm[:2])) > lim + 1e-6})
+    if too_wide:
+        raise PlanningError(GRIP_WIDTH_EXCEEDED,
+                            f"RG2 최대 {cfg.gripper.max_open_mm:.0f}mm − 여유 {cfg.gripper.open_margin_mm:.0f}mm"
+                            f" = {lim:.0f}mm 보다 넓어 위에서 집을 수 없음: {', '.join(too_wide)}")
+    return items, objs, warnings
+
+
+def create_plan(order: dict[str, int], objects: list[SceneObj], products: dict[str, ProductInfo],
+                boxes: list[Box], cfg: PlannerConfig, pack_mode: str = "simple",
+                preferred_box: str = "") -> PlanResult:
+    """pack_mode: simple(그냥 적재) | same_kind(같은 물체끼리). preferred_box: 주문 JSON box 를 바꾼 box_id."""
+    t0 = time.perf_counter()
+    boxes = [to_box(b) for b in boxes]
+
+    def finish(res: PlanResult) -> PlanResult:
+        res.compute_ms = (time.perf_counter() - t0) * 1000.0
+        return res
+
+    n_items = sum(q for q in order.values() if q > 0)
+    if n_items > cfg.max_items:
+        return finish(PlanResult(False, TOO_MANY_ITEMS, f"주문 물건 {n_items}개 > 최대 {cfg.max_items}개"))
+
+    # ---------------------------------------------------------------- [준비] Phase 별 온톨로지 속성
+    # Phase 1 은 크기·온도만 쓴다 → 무게·형태·귀중품·파손은 기본값으로 둔다 (흐름도 '온톨로지 항목 → Phase')
+    group = pack_mode in SAME_KIND_MODES
+    products = {k: _phase_mask(v, cfg.phase) for k, v in products.items()}
+    if group:
+        cfg = replace(cfg, packing=replace(cfg.packing, w_same_kind=3.0))
+    if cfg.phase < 3:
+        cfg = replace(cfg, icepack=replace(cfg.icepack, enabled=False))
+
+    try:
+        items, objs, warnings = _prepare_items(order, objects, products, cfg)
+    except PlanningError as e:
+        return finish(PlanResult(False, e.code, e.message))
+    max_table_h = max(i.dims_mm[2] for i in items)
+
+    # ---------------------------------------------------------------- [3]~[6단계] 상자 결정 + 배치
+    # exact: [3] 빠른 탈락 → [4] 큰 것부터 + EMS 첫 답 → [5] 분기 한정 → [6] 처음 다 들어가는 상자
+    # ems  : [4] 만 (물건이 exact_max_items 보다 많을 때 자동 전환)
+    # [2단계] 측정 오차(간격·높이 여유)는 PackingConfig 로 모든 검사에 들어간다
+    traces: list[str] = []
+    use_exact = cfg.mode == "exact" and len(items) <= cfg.exact_max_items
+    if cfg.mode == "exact" and not use_exact:
+        warnings.append(f"물건 {len(items)}개 > {cfg.exact_max_items}개 → 분기 한정 대신 EMS 사용")
+    if cfg.mode in ("ems", "exact"):
+        tries = []
+        if cfg.icepack.enabled and any(i.is_cold for i in items):
+            ice_items, ice_objs = _icepack_items(objects, cfg.icepack)
+            objs.update(ice_objs)
+            tries.append((items + ice_items, True))
+        tries.append((items, False))
+        def select(its_, pcfg_):
+            if use_exact and not group:
+                return select_box_exact(its_, boxes, cfg.gripper, pcfg_, preferred_box, cfg.exact_time_budget_s)
+            return select_box_ems(its_, boxes, cfg.gripper, pcfg_, preferred_box, group)
+
+        for its, with_ice in tries:
+            r, trs = select(its, cfg.packing)
+            traces += trs
+            # ------------------------------------------------------------ [선택] 밀어서 눕히기 (기본 off)
+            # 켜져 있으면 눕힐 수 있는 물건만 6방향을 허용해 다시 풀고, 상자가 '더 작아질 때만' 채택한다
+            # (같은 상자면 밀기·재인식·재파지 동작을 늘릴 이유가 없음)
+            if cfg.tipping.enabled:
+                tip_its = [replace(i, allow_tipping=tip_eligible(i, cfg.packing)) for i in its]
+                r2, trs2 = select(tip_its, replace(cfg.packing, allow_tipping=True))
+                if r2 is not None and (r is None or r2.box.volume < r.box.volume - 1e-6):
+                    n_tip = sum(1 for p in r2.placements if p.tipped)
+                    warnings.append(f"밀어서 눕히기로 {r2.box.box_id} 사용 (밀기 {n_tip}개, "
+                                    f"눕히지 않으면 {r.box.box_id if r else '맞는 상자 없음'})")
+                    traces += [f"[눕히기 허용] {t}" for t in trs2]
+                    r = r2
+            if r is None:
+                continue
+            # ------------------------------------------------------------ [7단계] 실행 순서 + 검사
+            # 아래층부터 → 같은 층에서는 냉동→냉장→상온 → 부피 큰 것부터 (크기 기준, 16:44 결정)
+            # 바꾼 순서에서 제약이 깨지면 원래 순서 유지 (reorder_by_priority)
+            from .bin_packing import TEMP_RANK
+            size_first = lambda p: (round(p.pos_mm[2], 1), TEMP_RANK.get(p.item.temperature, 2), -p.item.volume)
+            ordered = r.placements if group else reorder_by_priority(r.placements, r.box, cfg.gripper,
+                                                                     cfg.packing, size_first)
+            h = max(i.dims_mm[2] for i in its)
+            planned = [plan_item_motion(seq, pl, objs[pl.item.instance_id], r.box, cfg.box_pose, cfg.gripper,
+                                        cfg.motion, h, cfg.tipping) for seq, pl in enumerate(ordered, 1)]
+            errors = validate_plan(planned, r.box, cfg.gripper, cfg.packing, cfg.motion)   # D5 유효성 검사
+            for it in planned:
+                warnings.extend(it.warnings)
+            if errors:
+                traces.append(f"{r.box.box_id}: 자세 검사 탈락 ({'; '.join(errors[:2])})")
+                continue
+            if tries[0][1] and not with_ice:
+                warnings.append("아이스팩을 넣을 공간이 없어 아이스팩 없이 계획함")
+            if preferred_box and r.box.box_id != preferred_box:
+                warnings.append(f"요청 상자 {preferred_box}에 다 들어가지 않아 {r.box.box_id} 사용")
+            from .bin_packing import score_solution
+            score, ice = score_solution(r.box, ordered, cfg.gripper, cfg.packing)
+            free = [(sp.x1, sp.y1, sp.z1, *sp.dims) for sp in r.spaces]
+            height = getattr(r, "height", None) or getattr(r, "height_used", 0.0)
+            tag = "EXACT" if use_exact and not group else "EMS"
+            return finish(PlanResult(True, OK, f"[{tag}] 상자 {r.box.box_id} 선택, {len(planned)}개 적재 "
+                                               f"(채움률 {r.utilization:.0%}, 높이 {height:.0f}mm)",
+                                     box=r.box, items=planned, utilization=r.utilization,
+                                     icepack_contact_ratio=ice, score=score, warnings=warnings,
+                                     box_traces=traces, method=tag.lower(), free_spaces=free))
+        if not cfg.fallback_search:
+            return finish(PlanResult(False, NO_FEASIBLE_BOX, "모든 상자에 다 넣지 못함", warnings=warnings,
+                                     box_traces=traces, method=cfg.mode))
+        warnings.append("맞는 상자가 없어 3D 탐색으로 재계획")
+
+    # 규칙 모드 (팀 규칙 2~4). 아이스팩·온도 분리는 규칙에 없으므로 차가운 물건이 있으면 탐색 모드로
+    if cfg.mode == "rule":
+        if cfg.icepack.enabled and any(i.is_cold for i in items):
+            warnings.append("차가운 물건이 있어 아이스팩 배치를 위해 3D 탐색 모드 사용")
+        else:
+            box, pls, trs = select_box(items, boxes, cfg.gripper, cfg.packing, cfg.rule, group)
+            traces = [t.summary() for t in trs]
+            if box is not None:
+                planned = [plan_item_motion(seq, pl, objs[pl.item.instance_id], box, cfg.box_pose, cfg.gripper,
+                                            cfg.motion, max_table_h) for seq, pl in enumerate(pls, 1)]
+                errors = validate_plan(planned, box, cfg.gripper, cfg.packing, cfg.motion)
+                if not errors:
+                    from .bin_packing import score_solution
+                    score, _ = score_solution(box, pls, cfg.gripper, cfg.packing)
+                    vol = sum(p.item.volume for p in pls)
+                    return finish(PlanResult(True, OK, f"[규칙] 상자 {box.box_id} 선택, {len(planned)}개 적재",
+                                             box=box, items=planned, utilization=vol / box.volume, score=score,
+                                             warnings=warnings, box_traces=traces, method="rule"))
+                traces.append(f"{box.box_id}: 자세 검사 탈락 ({'; '.join(errors[:2])})")
+            if not cfg.fallback_search:
+                code = NO_FEASIBLE_BOX if all("면적" in t or "높이" in t for t in traces) else INVALID_PLAN
+                return finish(PlanResult(False, code, "[규칙] 맞는 상자 없음", warnings=warnings,
+                                         box_traces=traces, method="rule"))
+            warnings.append("규칙 배치로 맞는 상자가 없어 3D 탐색으로 재계획")
+
+    # ICE: 차가운 물건이 있을 때만 아이스팩 포함해 먼저 시도
+    attempts: list[tuple[list[Item], str]] = []
+    if cfg.icepack.enabled and any(i.is_cold for i in items):
+        ice_items, ice_objs = _icepack_items(objects, cfg.icepack)
+        objs.update(ice_objs)
+        attempts.append((items + ice_items, "with_icepack"))
+    attempts.append((items, "without_icepack"))
+
+    last_status, last_reason = NO_FEASIBLE_BOX, ""
+    for its, label in attempts:
+        h = max(max_table_h, max(i.dims_mm[2] for i in its))
+        status, res, reason = _try_boxes(its, boxes, objs, cfg, h)  # PACK + VAL
+        if res is not None:
+            if label == "without_icepack" and len(attempts) == 2:
+                warnings.append("아이스팩을 넣을 공간이 없어 아이스팩 없이 계획함 (2순위 기능 생략)")
+            res.warnings = warnings
+            res.box_traces = traces
+            res.method = "search"
+            return finish(res)
+        last_status, last_reason = status, reason or last_reason
+
+    if last_status == NO_FEASIBLE_BOX:
+        return finish(PlanResult(False, NO_FEASIBLE_BOX,
+                                 "모든 상자에서 제약(크기·손가락 여유·지지율·위 적재 금지)을 만족하는 배치 없음",
+                                 warnings=warnings, box_traces=traces))
+    code = INVALID_PLAN if "위반" in last_reason or "초과" in last_reason else UNREACHABLE
+    return finish(PlanResult(False, code, f"배치는 가능하지만 실행 불가 ({last_reason})", warnings=warnings,
+                             box_traces=traces))
+
+
+# =============================================================================================
+# 부분 재계획 — 적재 도중 실패하면 이미 놓인 물건은 그대로 두고 남은 물건만 다시 계획한다
+#   1) 이전 계획의 앞 completed_count 개 = 상자 안 고정 물건 (제어가 실제 위치를 주면 그 위치로 바꿈)
+#   2) PLACE_OFFSET 이면 실패한 물건도 상자 안에 있으므로 실제 위치로 고정 (위치 모르면 REPLAN_NEEDS_POSE)
+#   3) 남은 물건은 재인식 결과에서 다시 매칭 (집기 실패로 위치가 바뀌었을 수 있음)
+#   4) 같은 상자 안에서 EMS → 분기 한정. 고정 물건은 '움직이지 않는 장애물'로 탐색 시작 상태에 들어간다
+#   5) 새 물건만 순서·자세를 만들고, 고정 물건을 포함해 처음부터 다시 검사한다
+#   상자는 바꾸지 않는다 (이미 물건이 들어 있음). 자리가 없으면 REPLAN_NO_SPACE → 사람 확인 (⑤ /alert)
+# =============================================================================================
+def replan_remaining(prev: PlanResult, completed_count: int, failed_item_id: str, reason_code: str,
+                     objects: list[SceneObj], products: dict[str, ProductInfo], cfg: PlannerConfig,
+                     pack_mode: str = "simple",
+                     placed_actual: dict[str, tuple[float, float, float]] | None = None) -> PlanResult:
+    """prev: 실행 중이던 계획(재계획 결과여도 됨). completed_count: prev.items(= 보낸 goal 의 items) 중
+    앞에서부터 성공한 개수.
+    placed_actual: {instance_id: 상자 안 실제 최소 모서리 (x, y, z) mm} — 제어·인지가 잰 값 (없으면 계획 위치).
+    objects: 실패 후 다시 인식한 작업대 물건."""
+    t0 = time.perf_counter()
+    placed_actual = placed_actual or {}
+
+    def finish(res: PlanResult) -> PlanResult:
+        res.compute_ms = (time.perf_counter() - t0) * 1000.0
+        res.is_replan = True
+        return res
+
+    if prev.box is None or not 0 <= completed_count <= len(prev.items):
+        return finish(PlanResult(False, REPLAN_BAD_INPUT,
+                                 f"completed_count={completed_count}, 이전 계획 {len(prev.items)}개"))
+    box, group = prev.box, pack_mode in SAME_KIND_MODES
+    products = {k: _phase_mask(v, cfg.phase) for k, v in products.items()}
+    warnings: list[str] = []
+
+    # (1)(2) 상자 안에 있는 물건 = 고정 장애물
+    def at_actual(it: PlannedItem) -> PlannedItem:
+        if it.instance_id not in placed_actual:
+            return it
+        pos = tuple(float(v) for v in placed_actual[it.instance_id])
+        moved = max(abs(a - b) for a, b in zip(pos, it.placement.pos_mm))
+        if moved > cfg.packing.tolerance_mm:
+            warnings.append(f"{it.instance_id} 실제 위치가 계획과 {moved:.0f}mm 다름 → 실제 위치로 고정")
+        return replace(it, placement=replace(it.placement, pos_mm=pos))
+
+    # 재계획을 또 재계획하는 경우: prev.fixed_items(이전에 이미 있던 것) + 이번에 성공한 것
+    in_box = [at_actual(it) for it in list(prev.fixed_items) + prev.items[:completed_count]]
+    failed = next((it for it in prev.items[completed_count:] if it.instance_id == failed_item_id), None)
+    if reason_code == REASON_PLACE_OFFSET and failed is not None:
+        if failed.instance_id not in placed_actual:
+            return finish(PlanResult(False, REPLAN_NEEDS_POSE,
+                                     f"{failed_item_id} 가 상자 안에서 틀어졌지만 실제 위치를 받지 못함",
+                                     box=box, fixed_items=in_box))
+        in_box.append(at_actual(failed))
+    blocked = list(prev.blocked)
+    if reason_code in REASONS_BLOCK_SPOT and failed is not None:
+        p = failed.placement
+        blocked.append(replace(p, size_mm=(p.size_mm[0], p.size_mm[1], box.inner_mm[2] - p.pos_mm[2])))
+        warnings.append(f"{failed_item_id} 자리 {tuple(round(v) for v in p.pos_mm)}mm: 제어 {reason_code} "
+                        f"→ 그 자리를 비우고 재계획")
+    fixed = [it.placement for it in in_box]
+    obstacles = fixed + blocked
+    fixed_ids = {it.instance_id for it in in_box}
+    remaining = [it for it in prev.items[completed_count:] if it.instance_id not in fixed_ids]
+    if not remaining:
+        return finish(PlanResult(True, OK, "남은 물건 없음 (재계획 불필요)", box=box, fixed_items=in_box))
+
+    # 고정 물건 자체가 지금도 제약을 만족하는지 (실제 위치가 많이 틀어졌으면 그 위에 쌓을 수 없음)
+    chk: list = []
+    for p in fixed:
+        if check_placement(p.pos_mm, p.size_mm, p.grip_axis_box, box, chk, cfg.gripper, cfg.packing, p.item) is None:
+            warnings.append(f"{p.item.instance_id} 실제 위치가 배치 제약을 벗어남 (그대로 장애물로 둠)")
+        chk.append(p)
+
+    # (3) 남은 물건 재매칭: 상자 안 물건은 인식 결과에서 뺀다
+    order: dict[str, int] = {}
+    for it in remaining:
+        order[it.product_id] = order.get(it.product_id, 0) + 1
+    shelf = [o for o in objects if o.instance_id not in fixed_ids]
+    try:
+        items, objs, w = _prepare_items(order, shelf, products, cfg)
+    except PlanningError as e:
+        return finish(PlanResult(False, e.code, e.message, box=box, fixed_items=in_box, warnings=warnings))
+    warnings += w
+    if cfg.tipping.enabled:
+        warnings.append("부분 재계획에서는 밀어서 눕히기를 쓰지 않음")
+
+    # (4) 같은 상자 안에서 EMS → 분기 한정 (고정 물건 = 시작 상태)
+    use_exact = cfg.mode == "exact" and len(items) <= cfg.exact_max_items and not group
+    ems = ems_pack_best(items, box, cfg.gripper, cfg.packing, group, obstacles)
+    r = exact_pack(items, box, cfg.gripper, cfg.packing, ems if ems.complete else None,
+                   cfg.exact_time_budget_s, obstacles) if use_exact else (ems if ems.complete else None)
+    if r is None:
+        return finish(PlanResult(False, REPLAN_NO_SPACE,
+                                 f"{box.box_id} 안에 이미 놓인 {len(fixed)}개"
+                                 + (f"와 제어가 못 놓는 자리 {len(blocked)}곳" if blocked else "")
+                                 + f"을 두고는 남은 {len(items)}개를 넣을 자리 없음",
+                                 box=box, fixed_items=in_box, warnings=warnings, blocked=blocked))
+    new = r.placements[len(obstacles):]
+
+    # (5) 새 물건만 순서 → 자세 → 고정 물건 포함 검사
+    size_first = lambda p: (round(p.pos_mm[2], 1), TEMP_RANK.get(p.item.temperature, 2), -p.item.volume)
+    ordered = new if group else reorder_by_priority(new, box, cfg.gripper, cfg.packing, size_first, obstacles)
+    h = max(i.dims_mm[2] for i in items)
+    planned = [plan_item_motion(len(in_box) + k, pl, objs[pl.item.instance_id], box, cfg.box_pose, cfg.gripper,
+                                cfg.motion, h, cfg.tipping) for k, pl in enumerate(ordered, 1)]
+    errors = validate_plan(planned, box, cfg.gripper, cfg.packing, cfg.motion, obstacles)
+    for it in planned:
+        warnings.extend(it.warnings)
+    if errors:
+        return finish(PlanResult(False, INVALID_PLAN, f"재계획 검사 실패: {'; '.join(errors[:2])}", box=box,
+                                 fixed_items=in_box, warnings=warnings, blocked=blocked))
+    vol = sum(p.item.volume for p in r.placements[:len(fixed)] + new)
+    tag = "EXACT" if use_exact else "EMS"
+    return finish(PlanResult(True, OK, f"[재계획·{tag}] {box.box_id} 유지, 고정 {len(fixed)}개 + 남은 {len(planned)}개 "
+                                       f"(채움률 {vol / box.volume:.0%})",
+                             box=box, items=planned, utilization=vol / box.volume, warnings=warnings,
+                             method=f"replan_{tag.lower()}", fixed_items=in_box, blocked=blocked,
+                             free_spaces=[(sp.x1, sp.y1, sp.z1, *sp.dims) for sp in r.spaces]))
+
+
+# --------------------------------------------------------------------------- 데모
+def _demo(order_json: dict | None = None, table: list[str] | None = None, phase: int = 1) -> PlanResult:
+    """주문 JSON(16:44 형식) → 측정 크기 저장 문서 → EMS 계획. 값은 config/*_seed.json 가정값."""
+    import os
+
+    from .ontology import load_box_seed, load_product_seed
+    from .order_json import BOX_ALIAS_DEFAULT, parse_order, resolve_order
+    from .transforms import pose_to_posx, quat_from_yaw
+
+    cdir = os.path.join(os.path.dirname(__file__), "..", "config")
+    products = load_product_seed(os.path.join(cdir, "mongo_seed.json"), os.path.join(cdir, "ontology_seed.json"))
+    boxes = load_box_seed(os.path.join(cdir, "mongo_seed.json"))
+    order_json = order_json or {"order_id": None, "order_status": "ok", "items": [{"name": "빼빼로", "count": 2}],
+                                "mode": "simple", "raw_text": "빼빼로 두 개 포장해 줘", "box": "large"}
+    table = table or ["pepero_box", "pepero_box", "oreo_box", "mychew"]
+    spots = [(0.20, -0.45), (0.32, -0.45), (0.44, -0.45), (0.20, -0.35), (0.32, -0.35)]
+    objects = []
+    for k, (pid, (x, y)) in enumerate(zip(table, spots)):
+        p = products[pid]
+        objects.append(SceneObj(f"INST-{k + 1}", pid, 0.9, x, y, 0.0, 0.0,
+                                (p.length_mm / 1000, p.width_mm / 1000, p.height_mm / 1000), quat_from_yaw(0.2 * k),
+                                perception_result_id="PR001"))
+    parsed = parse_order(order_json)
+    order, w = resolve_order(parsed, objects, {k: v.product_name for k, v in products.items()})
+    preferred = BOX_ALIAS_DEFAULT.get(parsed.box_hint, parsed.box_hint)
+    print(f"주문 {parsed.order_id}: {order}, 상자 요청 {parsed.box_hint!r} → {preferred}")
+    print("DB ProductInstance 예:", product_instances(objects)[0].to_doc())
+    res = create_plan(order, objects, products, boxes, PlannerConfig(phase=phase), parsed.mode, preferred)
+    print(f"[{res.error_code}] {res.message} ({res.method}, {res.compute_ms:.0f} ms)")
+    for t in res.box_traces:
+        print("  상자 검토:", t)
+    for x in parsed.warnings + w + res.warnings:
+        print("  경고:", x)
+    for it in res.items:
+        p = it.placement
+        print(f"  #{it.sequence} {products[it.product_id].product_name if it.product_id in products else it.product_id}: "
+              f"상자 내 {p.pos_mm} 크기 {p.size_mm} 회전 {p.yaw_in_box_deg:.0f}° RG2 {it.grip_width_mm:.0f}mm "
+              f"place posx {[round(v, 1) for v in pose_to_posx(it.poses['place'])]}")
+    if res.success:
+        print("DB PackingResult 예:", to_packing_result(res, parsed.order_id, f"PK-{parsed.order_id}").to_doc())
+    if res.free_spaces:
+        big = max(res.free_spaces, key=lambda s: s[3] * s[4] * s[5])
+        print(f"  남은 빈 공간 {len(res.free_spaces)}개, 가장 큰 것 {tuple(round(v) for v in big[3:])} mm")
+    return res
+
+
+if __name__ == "__main__":
+    _demo()

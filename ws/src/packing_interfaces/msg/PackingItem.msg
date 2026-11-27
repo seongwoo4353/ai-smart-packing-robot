@@ -1,0 +1,23 @@
+# [제안] 계획 파트 초안. 확정은 통합 파트가 docs/인터페이스.md 에서 한다.
+# 물건 1개를 집어서 놓는 데 필요한 정보.
+# 2026-11-27: TCP 자세 · 손목 회전 · 높이 계산은 제어가 맡는다. 계획은 상자 안 배치와 파지 방향까지 보낸다.
+uint32 sequence
+string instance_id
+string product_id
+bool is_icepack
+# ---- 집기 (선반 좌표계)
+geometry_msgs/PoseStamped pick_pose           # 인지가 준 물체 중심 위치 + 쿼터니언 그대로
+# ---- 놓기 (상자 좌표계, mm. 원점 = PackingPlan.box_pose)
+geometry_msgs/Point placement_min_corner_mm   # 놓일 자리의 최소 모서리
+geometry_msgs/Point place_center_mm           # 놓일 자리의 바닥면 중심 (x, y = 최소 모서리 + 크기 ÷ 2, z = 바닥 높이)
+geometry_msgs/Vector3 placed_size_mm          # 놓였을 때 크기 x, y, z (z = 높이)
+float32 yaw_in_box_deg                        # 상자 안 회전 0 / 90
+# ---- 파지 방향 (계획이 정함. 손가락 여유를 이 방향 양옆에만 비워 두었으므로 제어는 바꾸지 않는다)
+string grip_axis_on_object                    # "length" | "width": 물건의 어느 변을 쥐는지 (pick_pose 로컬 x = length)
+string grip_axis_in_box                       # "x" | "y": 상자 안에서 손가락이 닫히는 방향
+float32 gripper_open_width_mm                 # 벌림 폭 = 파지 폭 + 20 (최대 110)
+float32 gripper_grip_width_mm                 # 파지 폭
+float32 weight_g                              # 쥐는 힘 참고 (Phase 1 은 0 일 수 있음)
+# ---- 밀어서 눕히기 (기본 off). 자세는 제어가 계산
+bool tipped
+string tip_axis                               # "length" | "width": 넘어진 뒤 위를 향하는 로컬 축 (tipped=false 면 "")

@@ -1,0 +1,6 @@
+# [제안] 계획 파트 초안 (docs/Phase별 흐름도 통신 표 기준). 확정은 통합 파트 docs/인터페이스.md
+# /db/box  ④ 계획 → ③ DB. MongoDB Box 컬렉션 (상자 1·2·3호 내부 크기, 자동 선택용)
+---
+bool success
+string message
+BoxSpec[] boxes
