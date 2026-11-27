@@ -27,6 +27,10 @@ CLASS_TO_PRODUCT_DEFAULT = {
     "monshell": "monshell_box",       # [미정]
     "mychew": "mychew",               # [미정] 예: mychew_grape
     "mychew_grape": "mychew",
+    # 물성 딕셔너리 키 = 인식 결과 영어 이름 (결정 2026-11-27 공통, 대소문자 그대로)
+    "OREO_original": "oreo_box",
+    "jelly_red": "mychew",            # 마이쮸
+    "pie": "monshell_box",            # 몽쉘
 }
 
 

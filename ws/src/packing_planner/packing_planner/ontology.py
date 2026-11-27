@@ -109,3 +109,37 @@ def load_product_seed(mongo_path: str, ontology_path: str) -> dict[str, ProductI
 def load_box_seed(mongo_path: str) -> list[BoxSpec]:
     with open(mongo_path, encoding="utf-8") as f:
         return [BoxSpec.from_doc(d) for d in json.load(f)["boxes"]]
+
+
+# ---------------------------------------------------------------- 물성 딕셔너리 (결정 2026-11-27 공통)
+# DB 의 /ontology/dict 가 돌려주는 JSON: {키(인식 결과): {"size": [가로, 세로, 깊이], "temperature": cool|warm|hot, "name"}}
+# 계획 안에서는 기존 온도 값(room/cold/frozen/hot)을 그대로 쓰므로 경계에서 바꾼다.
+DICT_TEMPERATURE = {"cool": "cold", "warm": "room", "hot": "hot"}   # cool = 냉장 · 냉동 (냉동을 따로 두지 않음)
+
+
+def products_from_dict(dict_json: str, class_map: dict[str, str] | None = None) -> dict[str, ProductInfo]:
+    """물성 딕셔너리 JSON → {product_id: ProductInfo}. 키는 class_map 으로 product_id 로 바꾼다 (없으면 키 그대로).
+
+    size = [가로(length, 가장 긴 변), 세로(width), 깊이(height, 가장 짧은 변)] mm.
+    Phase 1 은 크기 · 온도만 있다. 무게 · 파손 · 형태는 기본값 (다음 Phase: 강성 · 무게).
+    """
+    from .perception_map import map_class
+    try:
+        d = json.loads(dict_json or "{}")
+    except json.JSONDecodeError as e:
+        raise PlanningError("ONTOLOGY_UNAVAILABLE", f"물성 딕셔너리 JSON 오류: {e}") from e
+    if not isinstance(d, dict):
+        raise PlanningError("ONTOLOGY_UNAVAILABLE", "물성 딕셔너리가 JSON 객체가 아님")
+    out: dict[str, ProductInfo] = {}
+    for key, v in d.items():
+        size = v.get("size") if isinstance(v, dict) else None
+        if not (isinstance(size, (list, tuple)) and len(size) == 3):
+            raise PlanningError("ONTOLOGY_UNAVAILABLE", f"{key}: size 는 [가로, 세로, 깊이] 3개여야 함 ({size!r})")
+        temp = str(v.get("temperature", "warm")).lower()
+        if temp not in DICT_TEMPERATURE:
+            raise PlanningError("ONTOLOGY_UNAVAILABLE", f"{key}: temperature 는 cool/warm/hot ({temp!r})")
+        length, width, height = (float(x) for x in size)
+        pid = map_class(key, class_map)
+        out[pid] = ProductInfo(pid, str(v.get("name") or key), width, length, height,
+                               temperature=DICT_TEMPERATURE[temp])
+    return out

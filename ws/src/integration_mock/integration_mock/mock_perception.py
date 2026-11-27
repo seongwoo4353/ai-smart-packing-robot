@@ -1,11 +1,12 @@
 """가짜 인지 노드 (통합 테스트용). 실제 perception 노드가 생기면 이 노드 대신 띄운다.
 
 - Service /perception/objects  packing_interfaces/srv/PerceptionObjects : config/mock_seed.json "table" 을 그대로 돌려줌
-- Service /perception/check    packing_interfaces/srv/PerceptionCheck   : 항상 통과 (param check_pass 로 바꿀 수 있음)
+  (class_name = 물성 딕셔너리 키. 결정 2026-11-27: 카메라는 객체 인식만, 물성은 DB)
+  TODO(Phase 3): /perception/check (적재 확인) 는 packing_interfaces 에 srv 가 생기면 추가
 - Topic   /perception/inventory std_msgs/String (latched)               : 선반 위 수량 {"빼빼로": 2, ...} → 음성 수량 확인
   (UI 의 테스트 입력도 같은 토픽을 쓴다. 나중에 보낸 쪽 값이 남는다. 끄려면 publish_inventory:=false)
 
-파라미터: seed (경로, 기본 config/mock_seed.json), frame_id (기본 shelf), publish_inventory (기본 true), check_pass (기본 true)
+파라미터: seed (경로, 기본 config/mock_seed.json), frame_id (기본 shelf), publish_inventory (기본 true)
 """
 import json
 
@@ -16,7 +17,7 @@ from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_msgs.msg import String
 
 from packing_interfaces.msg import SceneObject
-from packing_interfaces.srv import PerceptionCheck, PerceptionObjects
+from packing_interfaces.srv import PerceptionObjects
 from integration_mock.seed import default_seed_path, inventory, load_seed, table_objects
 
 LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
@@ -28,13 +29,11 @@ class MockPerception(Node):
         self.declare_parameter("seed", default_seed_path())
         self.declare_parameter("frame_id", "shelf")
         self.declare_parameter("publish_inventory", True)
-        self.declare_parameter("check_pass", True)
         self.seed = load_seed(self.get_parameter("seed").value)
         self.frame = self.get_parameter("frame_id").value
         self.count = 0
 
         self.create_service(PerceptionObjects, "/perception/objects", self.on_objects)
-        self.create_service(PerceptionCheck, "/perception/check", self.on_check)
         if self.get_parameter("publish_inventory").value:
             self.inv_pub = self.create_publisher(String, "/perception/inventory", LATCHED)
             inv = inventory(self.seed)
@@ -59,13 +58,6 @@ class MockPerception(Node):
             res.objects.append(m)
         res.success, res.message = True, f"[MOCK] {len(res.objects)}개"
         self.get_logger().info(f"/perception/objects order_id={req.order_id} → {len(res.objects)}개 ({prid})")
-        return res
-
-    def on_check(self, req, res):
-        res.success = True
-        res.passed = bool(self.get_parameter("check_pass").value)
-        res.message = f"[MOCK] {req.check_type} {'통과' if res.passed else '실패'}"
-        self.get_logger().info(f"/perception/check {req.check_type} {req.instance_id or '(전체)'} → {res.message}")
         return res
 
 

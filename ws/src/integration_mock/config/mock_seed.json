@@ -1,29 +1,110 @@
 {
-  "_note": "통합 테스트용 가짜 데이터 (2026-11-27 통합). 물건 4종 크기 · 온톨로지는 계획 파트 seed(packing_planner/config/*_seed.json)와 같은 가정값 [실측 필요]. 상자는 우체국 1 · 2 · 2-1호 내부 실측(data/box/실측_data). 길이 mm, 위치 m.",
+  "_note": "통합 테스트용 가짜 데이터 (2026-11-27 통합). 물성 딕셔너리(결정 2026-11-27): key = 인식 결과 영어 이름(대소문자 그대로), size = [가로(length, 가장 긴 변), 세로(width), 깊이(height)] mm, temperature = cool(냉장·냉동) / warm(상온) / hot. 크기는 계획 파트 seed와 같은 가정값 [실측 필요]. 상자는 우체국 1 · 2 · 2-1호 내부 실측(data/box/실측_data). 위치 m.",
   "products": [
-    {"product_id": "pepero_box", "product_name": "빼빼로", "width": 90, "length": 160, "height": 20,
-     "weight_g": 45, "is_valuable": false, "fragility": 0.4, "temperature": "room", "shape": "box", "grip_width_mm": 0},
-    {"product_id": "oreo_box", "product_name": "오레오", "width": 50, "length": 220, "height": 50,
-     "weight_g": 110, "is_valuable": false, "fragility": 0.3, "temperature": "room", "shape": "box", "grip_width_mm": 0},
-    {"product_id": "monshell_box", "product_name": "몽쉘", "width": 110, "length": 230, "height": 60,
-     "weight_g": 200, "is_valuable": false, "fragility": 0.3, "temperature": "room", "shape": "box", "grip_width_mm": 0},
-    {"product_id": "mychew", "product_name": "마이쮸", "width": 30, "length": 120, "height": 10,
-     "weight_g": 44, "is_valuable": false, "fragility": 0.2, "temperature": "room", "shape": "box", "grip_width_mm": 0}
+    {
+      "key": "pepero_almond",
+      "product_id": "pepero_box",
+      "product_name": "빼빼로",
+      "size": [
+        160,
+        90,
+        20
+      ],
+      "temperature": "warm"
+    },
+    {
+      "key": "OREO_original",
+      "product_id": "oreo_box",
+      "product_name": "오레오",
+      "size": [
+        220,
+        50,
+        50
+      ],
+      "temperature": "warm"
+    },
+    {
+      "key": "pie",
+      "product_id": "monshell_box",
+      "product_name": "몽쉘",
+      "size": [
+        230,
+        110,
+        60
+      ],
+      "temperature": "warm"
+    },
+    {
+      "key": "jelly_red",
+      "product_id": "mychew",
+      "product_name": "마이쮸",
+      "size": [
+        120,
+        30,
+        10
+      ],
+      "temperature": "warm"
+    }
   ],
   "boxes": [
-    {"box_id": "1", "box_name": "우체국 1호", "size": "small", "label": "소",
-     "width": 180, "length": 211, "height": 90, "outer_mm": [220, 190, 90]},
-    {"box_id": "2", "box_name": "우체국 2호", "size": "medium", "label": "중",
-     "width": 170, "length": 260, "height": 150, "outer_mm": [270, 180, 150]},
-    {"box_id": "2-1", "box_name": "우체국 2-1호", "size": "large", "label": "대",
-     "width": 245, "length": 340, "height": 100, "outer_mm": [350, 250, 100]}
+    {
+      "box_id": "1",
+      "box_name": "우체국 1호",
+      "width": 180,
+      "length": 211,
+      "height": 90
+    },
+    {
+      "box_id": "2",
+      "box_name": "우체국 2호",
+      "width": 170,
+      "length": 260,
+      "height": 150
+    },
+    {
+      "box_id": "2-1",
+      "box_name": "우체국 2-1호",
+      "width": 245,
+      "length": 340,
+      "height": 100
+    }
   ],
   "_table_note": "선반 위 물건 (가짜 인식 결과). 선반 기준 좌표계 shelf, x · y 는 m, yaw 는 deg. 몽쉘은 눕히면 RG2로 못 집어서 기본 목록에서 뺐다",
   "table": [
-    {"product_id": "pepero_box", "class_name": "peppero_almond", "x": 0.30, "y": -0.10, "yaw_deg": 0},
-    {"product_id": "pepero_box", "class_name": "peppero_almond", "x": 0.42, "y": -0.10, "yaw_deg": 0},
-    {"product_id": "oreo_box", "class_name": "oreo", "x": 0.54, "y": -0.10, "yaw_deg": 0},
-    {"product_id": "mychew", "class_name": "mychew_grape", "x": 0.30, "y": -0.20, "yaw_deg": 0},
-    {"product_id": "mychew", "class_name": "mychew_grape", "x": 0.42, "y": -0.20, "yaw_deg": 0}
+    {
+      "product_id": "pepero_box",
+      "class_name": "pepero_almond",
+      "x": 0.3,
+      "y": -0.1,
+      "yaw_deg": 0
+    },
+    {
+      "product_id": "pepero_box",
+      "class_name": "pepero_almond",
+      "x": 0.42,
+      "y": -0.1,
+      "yaw_deg": 0
+    },
+    {
+      "product_id": "oreo_box",
+      "class_name": "OREO_original",
+      "x": 0.54,
+      "y": -0.1,
+      "yaw_deg": 0
+    },
+    {
+      "product_id": "mychew",
+      "class_name": "jelly_red",
+      "x": 0.3,
+      "y": -0.2,
+      "yaw_deg": 0
+    },
+    {
+      "product_id": "mychew",
+      "class_name": "jelly_red",
+      "x": 0.42,
+      "y": -0.2,
+      "yaw_deg": 0
+    }
   ]
 }
