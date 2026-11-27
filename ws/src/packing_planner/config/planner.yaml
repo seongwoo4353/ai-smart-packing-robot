@@ -7,6 +7,8 @@ planner:
     retry_max: 3                  # [미정] 재시도 횟수 N
     plan_frame: shelf             # [제안] 선반 기준 좌표계 frame_id (결정사항: Y− 방향 사용)
     service_timeout_s: 3.0
+    ontology:
+      seed_fallback: true         # /ontology/query(db_server) 가 없으면 config 시드로 계산. db_server 생기면 false
     min_confidence: 0.6
     dim_tolerance_mm: 10.0
     max_items: 5                  # 한 주문 물건 수 상한 (아이스팩 제외)

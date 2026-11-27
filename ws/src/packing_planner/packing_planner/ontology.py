@@ -109,3 +109,16 @@ def load_product_seed(mongo_path: str, ontology_path: str) -> dict[str, ProductI
 def load_box_seed(mongo_path: str) -> list[BoxSpec]:
     with open(mongo_path, encoding="utf-8") as f:
         return [BoxSpec.from_doc(d) for d in json.load(f)["boxes"]]
+
+
+def seed_paths() -> tuple[str, str]:
+    """설치된 패키지(share/packing_planner/config)의 시드 파일 경로. 없으면 소스 폴더."""
+    import os
+    try:
+        from ament_index_python.packages import get_package_share_directory
+        base = os.path.join(get_package_share_directory("packing_planner"), "config")
+    except Exception:
+        base = ""
+    if not base or not os.path.exists(os.path.join(base, "mongo_seed.json")):
+        base = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config")
+    return os.path.join(base, "mongo_seed.json"), os.path.join(base, "ontology_seed.json")
