@@ -48,14 +48,15 @@ from .bin_packing import Box, GripperSpec, PackingConfig
 from .box_selector import RuleConfig
 from .db_schema import BoxSpec
 from .grasp import MotionConfig, SceneObj, TippingConfig
+from .mongo_source import find_mongo_uri, load_catalog
 from .ontology import PlanningError, ProductInfo, load_product_seed, products_from_dict, seed_paths
 from .order_json import (BOX_ALIAS_DEFAULT, VOICE_STOP, parse_order, parse_ui_box_select,
                          parse_voice_command, resolve_order)
 from .motion_tasks import check_tasks, interpret_result, tasks_from_plan
-from .perception_map import CLASS_TO_PRODUCT_DEFAULT, map_class
+from .perception_map import CLASS_TO_PRODUCT_DEFAULT, map_class, resolve_class
 from .db_schema import check_references
 from .order_json import order_document
-from .planner import (IcePackConfig, PlannerConfig, PlanResult, create_plan, plan_in_boxes, product_instances,
+from .planner import (BOX_LABELS, IcePackConfig, PlannerConfig, PlanResult, create_plan, plan_in_boxes, product_instances,
                       replan_remaining, to_packing_result)
 from .transforms import BoxPose, box_to_shelf, quat_from_yaw, yaw_from_quat
 
@@ -69,11 +70,16 @@ DEFAULTS = {
     "confirm_timeout_s": 60.0,             # Phase 2~: UI 확인 대기
     "pack_timeout_s": 300.0,
     "ontology.seed_fallback": True,   # /ontology/query 가 없으면 config 시드(mongo_seed · ontology_seed)로 계산 (db_server 전까지)
+    # 상품 · 상자 목록을 어디서 읽을지 (2026-11-27 DB 연결): mongo = MongoDB 직접(읽기 전용, 실패하면 시드)
+    #   service = /ontology/query · /db/box (db_server) / seed = config 시드만
+    "db.source": "mongo",
+    "db.env_file": "~/cobot2/db/.env",   # MONGO_URI 환경 변수가 없을 때 읽는 파일 (커밋 금지, .gitignore)
+    "db.name": "AI_Smart_Packing_Robot",
     "retry_max": 3,                        # [미정] 재시도 횟수 N
     "min_confidence": 0.6,
     "dim_tolerance_mm": 10.0,
     "max_items": 5,
-    "boxes.ids": ["1", "2", "2-1"],
+    "boxes.ids": ["B001", "B002", "B003"],
     "boxes.inner_mm": [211.0, 180.0, 90.0, 260.0, 170.0, 150.0, 340.0, 245.0, 100.0],  # 길이·너비·높이 (DB 실패 시)
     "planner.mode": "exact", "planner.exact_max_items": 5, "planner.exact_time_budget_s": 2.0, "planner.overflow": "layer", "planner.fallback_search": True,
     "box_alias.keys": list(BOX_ALIAS_DEFAULT.keys()),      # 주문 JSON box 값 [확인 필요]
@@ -137,6 +143,7 @@ class PlannerNode(Node):
         self._preview_pub = self.create_publisher(PackingPlan, "/plan/preview", latched)
         self._alert_pub = self.create_publisher(String, "/alert", 10)   # UI web_ui 가 받아 화면에 표시
         self._seed_products: dict[str, ProductInfo] | None = None
+        self._catalog = None                         # MongoDB(또는 시드) 상품 · 상자 목록, 주문마다 다시 읽음
         self._marker_pub = self.create_publisher(MarkerArray, "/plan/markers", latched)
         self._perc_cli = self.create_client(PerceptionObjects, "/perception/objects", callback_group=self._cb)
         self._dict_cli = self.create_client(OntologyDict, "/ontology/dict", callback_group=self._cb)
@@ -258,7 +265,9 @@ class PlannerNode(Node):
                     return
                 if replans == 0 and res.box is not None and self._p("box.auto_select"):
                     # TODO(상자 가져오기): 지금은 사람이 계획이 고른 상자를 작업 위치(box_pose)에 놓는다
-                    self._alert(order_id, f"{res.box.box_id}호 상자를 사용합니다. 작업 위치에 놓아 주세요.", "BOX_SELECTED")
+                    label = (self._catalog.box_labels.get(res.box.box_id) if self._catalog else None) \
+                        or BOX_LABELS.get(res.box.box_id, res.box.box_id)
+                    self._alert(order_id, f"{label} 상자를 사용합니다. 작업 위치에 놓아 주세요.", "BOX_SELECTED")
                 if self._cfg.phase >= 2 and not self._wait_confirm(order_id):
                     self.get_logger().info(f"[{order_id}] 사용자 취소 또는 확인 시간 초과")
                     return
@@ -352,9 +361,13 @@ class PlannerNode(Node):
         pres = _wait(self._perc_cli.call_async(preq), timeout, "/perception/objects")
         if not pres.success:
             raise PlanningError("PERCEPTION_FAILED", pres.message)
-        objects = [self._to_scene_obj(o, pres.header.frame_id) for o in pres.objects]
+        # MongoDB 상품 목록을 먼저 읽어 YOLO 클래스 이름 → product_id · product_name 을 DB 에서 찾는다 (2026-11-27)
+        products = self._load_catalog().products if self._p("db.source") != "service" else None
+        objects = [self._to_scene_obj(o, pres.header.frame_id, products) for o in pres.objects]
         self._save_instances(order_id, objects)
-        # ③ 물성 딕셔너리 (결정 2026-11-27: 카메라는 인식만, 물성은 DB). 인식 결과(클래스 이름)를 키로 요청
+        if products is not None:
+            return objects, products
+        # db.source=service: ③ 물성 딕셔너리 (결정 2026-11-27: 카메라는 인식만, 물성은 DB). 인식 결과(클래스 이름)를 키로 요청
         if self._dict_cli.wait_for_service(timeout_sec=timeout):
             dreq = OntologyDict.Request()
             dreq.keys = sorted({(o.class_name or o.product_id) for o in pres.objects})
@@ -397,7 +410,24 @@ class PlannerNode(Node):
         (self.get_logger().info if code == "BOX_SELECTED" else self.get_logger().error)(f"/alert {msg}")
         self._alert_pub.publish(String(data=json.dumps(msg, ensure_ascii=False)))
 
+    def _load_catalog(self):
+        """MongoDB 에서 Product · Box 를 읽는다 (db.source=mongo). 실패하면 config 시드. 상자 별칭도 Box 로 다시 만든다."""
+        uri = find_mongo_uri(self._p("db.env_file")) if self._p("db.source") == "mongo" else ""
+        if self._p("db.source") == "mongo" and not uri:
+            self.get_logger().warn("MONGO_URI 없음 (환경 변수 · db.env_file) → config 시드 사용")
+        cat = load_catalog(*seed_paths(), uri=uri, db_name=self._p("db.name"))
+        for w in cat.warnings:
+            self.get_logger().warn(w)
+        if self._catalog is None or self._catalog.source != cat.source:
+            self.get_logger().info(f"상품 · 상자 목록: {cat.source} (상품 {len(cat.products)}종, 상자 "
+                                   f"{', '.join(b.box_id for b in cat.boxes)})")
+        self._catalog = cat
+        self._box_alias = {**self._box_alias, **cat.box_alias}
+        return cat
+
     def _get_boxes(self) -> list:
+        if self._p("db.source") != "service":
+            return (self._catalog or self._load_catalog()).boxes
         try:
             if self._box_cli.wait_for_service(timeout_sec=self._p("service_timeout_s")):
                 b = _wait(self._box_cli.call_async(DbBox.Request()), self._p("service_timeout_s"), "/db/box")
@@ -480,7 +510,7 @@ class PlannerNode(Node):
         self._save_cli.call_async(req)
 
     # ------------------------------------------------------------------ 변환
-    def _to_scene_obj(self, o, header_frame: str) -> SceneObj:
+    def _to_scene_obj(self, o, header_frame: str, products: dict | None = None) -> SceneObj:
         frame = o.frame_id or header_frame or self._frame
         pose = o.pose
         if frame != self._frame:
@@ -491,9 +521,19 @@ class PlannerNode(Node):
                 raise PlanningError("TF_FAILED", f"{frame} -> {self._frame}: {e}") from e
         q = (pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w)
         d = o.dimensions_m
-        # YOLO 클래스 이름(예: peppero_almond)이 그대로 오면 product_id 로 바꾼다 (perception_map.py)
-        # detections[].product_id 가 비어 있거나 클래스 이름이면 class_name 으로 product_id 를 찾는다
-        pid = map_class(o.product_id or o.class_name, self._class_map)
+        # 상품 찾기: product_id(P001 …)가 DB 에 있으면 그대로, 아니면 YOLO 클래스 이름으로 MongoDB Product 에서
+        #   product_id · product_name 을 찾는다 (철자가 조금 달라도: peppero_almond → P001 pepero_almond)
+        if products is not None:
+            label = o.product_id if o.product_id in products else (o.class_name or o.product_id)
+            pid, name, note = resolve_class(label, products, self._class_map)
+            if note:
+                self.get_logger().warn(f"{o.instance_id}: {note}")
+            if not pid:
+                pid = label                                  # 모르는 물건: 주문 매칭에서 UNKNOWN_PRODUCT
+            else:
+                self.get_logger().info(f"{o.instance_id}: 클래스 '{o.class_name or o.product_id}' → {pid} ({name})")
+        else:
+            pid = map_class(o.product_id or o.class_name, self._class_map)   # db.source=service: 고정 표
         return SceneObj(o.instance_id, pid, float(o.confidence), pose.position.x, pose.position.y,
                         pose.position.z, yaw_from_quat(q), (d.x, d.y, d.z), q, o.perception_result_id)
 
@@ -542,7 +582,8 @@ class PlannerNode(Node):
                                        z=p.pos_mm[2])
             pi.placed_size_mm = Vector3(x=p.size_mm[0], y=p.size_mm[1], z=p.size_mm[2])
             pi.yaw_in_box_deg = float(p.yaw_in_box_deg) if p.yaw_in_box_deg is not None else 0.0
-            pi.grip_axis_on_object = LOCAL_AXIS_NAME.get(p.grip_axis_local, "")
+            pi.grip_axis_on_object = "height" if p.item.push_down else LOCAL_AXIS_NAME.get(p.grip_axis_local, "")
+            pi.place_method = "push_down" if p.item.push_down else ""
             pi.grip_axis_in_box = "xy"[p.grip_axis_box] if p.grip_axis_box in (0, 1) else ""
             pi.gripper_open_width_mm = float(it.open_width_mm)
             pi.gripper_grip_width_mm = float(it.grip_width_mm)

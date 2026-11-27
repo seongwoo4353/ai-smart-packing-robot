@@ -1,0 +1,63 @@
+{
+  "_note": "알고리즘 시험용 고정 가정값 (실측 전 치수). ID 형식만 DB 기준(P00x · B00x · 영문 이름)으로 맞춤. 실제 값은 config/mongo_seed.json",
+  "products": [
+    {
+      "product_id": "P001",
+      "product_name": "peppero_almond",
+      "width": 90,
+      "length": 160,
+      "height": 20
+    },
+    {
+      "product_id": "P002",
+      "product_name": "OREO_original",
+      "width": 50,
+      "length": 220,
+      "height": 50
+    },
+    {
+      "product_id": "P004",
+      "product_name": "pie",
+      "width": 110,
+      "length": 230,
+      "height": 60
+    },
+    {
+      "product_id": "P003",
+      "product_name": "jelly_red",
+      "width": 30,
+      "length": 120,
+      "height": 10
+    }
+  ],
+  "boxes": [
+    {
+      "box_id": "B001",
+      "box_name": "box_1",
+      "width": 180,
+      "length": 211,
+      "height": 90,
+      "size": "small",
+      "post_no": "1"
+    },
+    {
+      "box_id": "B002",
+      "box_name": "box_2",
+      "width": 170,
+      "length": 260,
+      "height": 150,
+      "size": "medium",
+      "post_no": "2"
+    },
+    {
+      "box_id": "B003",
+      "box_name": "box_2-1",
+      "width": 245,
+      "length": 340,
+      "height": 100,
+      "size": "large",
+      "post_no": "2-1"
+    }
+  ],
+  "_note_box": "상자: docs/결정사항.md 실측 내부 치수(mm), box_id 는 우체국 호수 문자열 (갱신: 2026-11-27 계획)"
+}

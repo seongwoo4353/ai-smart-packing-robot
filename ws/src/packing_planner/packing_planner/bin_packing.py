@@ -50,6 +50,10 @@ class Item:
     is_valuable: bool = False              # 온톨로지 귀중품 여부
     shape: str = "box"                     # box | cylinder | hex_prism | sphere | irregular [제안]
     grip_width_mm: float = 0.0             # 실제로 잡는 부분의 폭(짧은 변 방향). 0이면 바운딩 박스 짧은 변
+    # 밀어 놓기 (2026-11-27, 예: 몽쉘 235×202×58): 눕히면 수평 두 변 모두 RG2 로 못 잡지만 가장 얇은 변(높이)은 잡힘.
+    #   제어: 옆으로 세워 가장 얇은 변을 쥐고 → 상자 안 자리 한쪽 끝에 세워 놓고 → 밀어 넘어뜨려 눕힌다.
+    #   계획: 상자 안에서는 눕힌 자세(dims 그대로, 높이 = 가장 얇은 변)로 배치하고 grip_width_mm = 그 두께
+    push_down: bool = False
 
     def grip_width(self, axis_local: int) -> float:
         if axis_local == 1 and self.grip_width_mm > 0:

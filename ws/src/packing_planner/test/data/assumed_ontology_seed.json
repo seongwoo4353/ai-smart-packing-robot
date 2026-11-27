@@ -1,0 +1,45 @@
+{
+  "_note": "[제안] 온톨로지 속성 (ERD: 무게, 귀중품 여부, 파손 위험, 온도 민감성 + 계획 파트 제안 shape·grip_width_mm). 물건 4종(18:25 결정). 값은 가정 [확인 필요].",
+  "products": [
+    {
+      "product_id": "P001",
+      "weight_g": 45,
+      "is_valuable": false,
+      "fragility": 0.4,
+      "temperature": "room",
+      "shape": "box",
+      "_note": "빼빼로(아몬드). 짧은 변 90mm + 그리퍼 여유 20 = 110 → RG2 최대 벌림과 같음(여유 없음). 실측 필요",
+      "product_name": "peppero_almond"
+    },
+    {
+      "product_id": "P002",
+      "weight_g": 110,
+      "is_valuable": false,
+      "fragility": 0.3,
+      "temperature": "room",
+      "shape": "box",
+      "_note": "표시 중량 100g. 치수 추정값",
+      "product_name": "OREO_original"
+    },
+    {
+      "product_id": "P004",
+      "weight_g": 200,
+      "is_valuable": false,
+      "fragility": 0.3,
+      "temperature": "room",
+      "shape": "box",
+      "_note": "눕힌 자세에서 짧은 변 110mm + 여유 20 = 130 > RG2 110 → 위에서 집을 수 없음. 옆으로 세워 두면(높이 110, 짧은 변 60) 집을 수 있음. 무게 가정 [확인 필요]",
+      "product_name": "pie"
+    },
+    {
+      "product_id": "P003",
+      "weight_g": 44,
+      "is_valuable": false,
+      "fragility": 0.2,
+      "temperature": "room",
+      "shape": "box",
+      "_note": "마이쮸(포도). 높이 10mm라 파지 깊이 6mm(높이의 60%). 무게 가정 [확인 필요]",
+      "product_name": "jelly_red"
+    }
+  ]
+}

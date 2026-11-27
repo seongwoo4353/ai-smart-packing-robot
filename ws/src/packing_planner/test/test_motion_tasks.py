@@ -48,7 +48,7 @@ def _to_msg(res, box_pose=CFG.box_pose):
 
 # ------------------------------------------------------------------------------------------- 작업 목록
 def test_tasks_from_plan_basic():
-    res = _plan({"빼빼로": 2, "마이쮸": 1}, {"pepero_almond": 2, "jelly_red": 1})
+    res = _plan({"빼빼로": 2, "마이쮸": 1}, {"P001": 2, "P003": 1})
     tasks = tasks_from_plan(res, CFG.box_pose)
     assert [t.instance_id for t in tasks] == [it.instance_id for it in res.items]
     for t, it in zip(tasks, res.items):
@@ -61,9 +61,9 @@ def test_tasks_from_plan_basic():
 
 def test_grip_yaw_rules():
     """빼빼로는 짧은 변(width)을 쥔다 → 물체 yaw 0 이면 손가락 선 90°, 물체 yaw 30° 면 120° → -60°."""
-    t0 = tasks_from_plan(_plan({"빼빼로": 1}, {"pepero_almond": 1}), CFG.box_pose)[0]
+    t0 = tasks_from_plan(_plan({"빼빼로": 1}, {"P001": 1}), CFG.box_pose)[0]
     assert t0.grip_axis_on_object == "width" and t0.pick_grip_yaw_rad == pytest.approx(math.pi / 2)
-    t30 = tasks_from_plan(_plan({"빼빼로": 1}, {"pepero_almond": 1}, yaw=math.radians(30)), CFG.box_pose)[0]
+    t30 = tasks_from_plan(_plan({"빼빼로": 1}, {"P001": 1}, yaw=math.radians(30)), CFG.box_pose)[0]
     assert math.degrees(t30.pick_grip_yaw_rad) == pytest.approx(-60)
     expect_box = 0.0 if t0.grip_axis_in_box == "x" else 90.0
     assert math.degrees(t0.place_grip_yaw_rad) == pytest.approx(expect_box)
@@ -71,7 +71,7 @@ def test_grip_yaw_rules():
 
 def test_tasks_from_msg_matches_plan():
     """제어가 메시지로 받아 푼 작업 == 계획이 보낸 작업."""
-    res = _plan({"빼빼로": 2, "오레오": 1, "마이쮸": 2}, {"pepero_almond": 1, "OREO_original": 1, "jelly_red": 2})
+    res = _plan({"빼빼로": 2, "오레오": 1, "마이쮸": 2}, {"P001": 1, "P002": 1, "P003": 2})
     a, b = tasks_from_plan(res, CFG.box_pose), tasks_from_msg(_to_msg(res))
     assert len(a) == len(b)
     for x, y in zip(a, b):
@@ -84,12 +84,12 @@ def test_tasks_from_msg_matches_plan():
 
 # ------------------------------------------------------------------------------------------- 검사
 def test_check_tasks_ok_for_planner_output():
-    res = _plan({"빼빼로": 2, "오레오": 1, "마이쮸": 2}, {"pepero_almond": 2, "OREO_original": 1, "jelly_red": 2})
+    res = _plan({"빼빼로": 2, "오레오": 1, "마이쮸": 2}, {"P001": 2, "P002": 1, "P003": 2})
     assert check_tasks(tasks_from_plan(res, CFG.box_pose), res.box.inner_mm, CFG.gripper, fixed=[]) == []
 
 
 def test_check_tasks_catches_order_and_limits():
-    res = _plan({"빼빼로": 2}, {"pepero_almond": 2})
+    res = _plan({"빼빼로": 2}, {"P001": 2})
     tasks = tasks_from_plan(res, CFG.box_pose)
     box = res.box.inner_mm
     stacked = [t for t in tasks if t.floor_mm > 0]
