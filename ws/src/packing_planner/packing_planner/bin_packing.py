@@ -54,6 +54,8 @@ class Item:
     #   제어: 옆으로 세워 가장 얇은 변을 쥐고 → 상자 안 자리 한쪽 끝에 세워 놓고 → 밀어 넘어뜨려 눕힌다.
     #   계획: 상자 안에서는 눕힌 자세(dims 그대로, 높이 = 가장 얇은 변)로 배치하고 grip_width_mm = 그 두께
     push_down: bool = False
+    # 집을 자리 (상자 좌표계 x, y mm, 상자 밖이어도 됨). 동작 이동 시간 계산용. 모르면 None → 이동 거리 0 으로 봄
+    pick_xy_mm: tuple[float, float] | None = None
 
     def grip_width(self, axis_local: int) -> float:
         if axis_local == 1 and self.grip_width_mm > 0:
@@ -124,9 +126,12 @@ class GripperSpec:
     max_open_mm: float = 110.0
     min_grip_mm: float = 5.0
     open_margin_mm: float = 20.0       # 팀 결정(17:28): 그리퍼 여유 가로폭 20mm (벌림 폭 = 파지 폭 + 20)
-    finger_clearance_mm: float = 10.0  # 팀 결정(17:28): 손가락 여유 양쪽 각각 10mm (파지 방향 옆 빈 공간)
+    finger_clearance_mm: float = 0.0   # 배치 제약용 손가락 여유. 2026-11-27 계획: 0 (이전 10mm, 팀 결정 17:28)
+                                       #   손가락이 안 들어가는 자리는 도구로 밀어 넣는다 (tool_push.py)
     finger_width_mm: float = 30.0      # [확인 필요]
     grasp_depth_mm: float = 20.0
+    finger_need_mm: float = 10.0       # 손가락이 내려갈 실제 폭. 양옆이 이보다 좁으면 도구로 밀어 넣기 [확인 필요: RG2 손가락 두께]
+    tool_gap_mm: float = 5.0           # 도구(판 · 자)가 물건 뒤에 들어갈 폭 [확인 필요]
 
     def grasp_depth_for(self, height_mm: float) -> float:
         return min(self.grasp_depth_mm, 0.6 * height_mm)
@@ -134,8 +139,8 @@ class GripperSpec:
 
 @dataclass(frozen=True)
 class PackingConfig:
-    tolerance_mm: float = 6.0          # 팀 결정(17:01): 측정 오차 6mm → 물건·벽 사이 최소 간격
-    height_margin_mm: float = 6.0      # 측정 오차 6mm → 쌓은 높이 ≤ 상자 높이 - 6mm
+    tolerance_mm: float = 0.0          # 물건 · 벽 사이 최소 간격. 2026-11-27 계획: 0 (DB 상자 안쪽 실측값 사용, 이전 6mm)
+    height_margin_mm: float = 0.0      # 쌓은 높이 ≤ 상자 높이 − 이 값. 2026-11-27 계획: 0 (이전 6mm)
     min_support_ratio: float = 0.7
     fragile_threshold: float = 0.7     # [제안] 이 값 이상이면 위에 적재 금지 (취급주의)
     temp_separation_mm: float = 30.0   # [제안] 뜨거운 물건 ↔ 차가운 물건·아이스팩 최소 간격
@@ -144,9 +149,19 @@ class PackingConfig:
     allow_tipping: bool = False
     branch_limit: int = 6
     max_solutions: int = 1500
-    w_height: float = 3.0
+    # [5단계] 분기 한정 목적 (2026-11-27 계획 변경): ① 바닥이 가장 안 보이게 ② 배치 · 동작 이동 시간이 가장 짧게
+    #   비용 = w_floor × 바닥(가장 낮은 칸) 안 덮인 비율(0~1) + w_motion_s × 예상 동작 시간(초)
+    #   가장 낮은 칸을 빈칸 없이 많이 채우는 것이 먼저: 동작 1초 = 바닥 0.1% 로 작게 둬서 바닥 덮음이 같을 때 시간으로 고른다
+    #   이전 목적(감싸는 부피 · 높이)과 손가락 여유 점수는 뺌
+    w_floor: float = 1.0
+    w_motion_s: float = 0.001
+    motion_speed_mm_s: float = 60.0    # 집는 자리 ↔ 놓는 자리 수평 이동 속도. 두산 movel vel 60 (pack_sim dsr.vel) [확인 필요]
+    handling_s: float = 6.0            # 물건 1개당 고정 시간: 내려가기 · 그리퍼 닫기 · 올리기 · 내려놓기 · 열기 [확인 필요]
+    push_down_s: float = 8.0           # 밀어 놓기 추가 시간 (세워 놓기 → 닫고 밀기) [확인 필요]
+    tool_push_s: float = 15.0          # 도구로 밀어 넣기 추가 시간 (도구 집기 → 밀기 → 도구 놓기) [확인 필요]
+    finger_need_mm: float = 10.0       # 동작 시간 추정용: 손가락 자리가 이보다 좁으면 도구 밀기 시간을 더함 (GripperSpec 과 같게)
+    tip_s: float = 20.0                # 밀어서 세우기 · 눕히기 추가 시간 (멈춤턱 → 밀기 → 재인식 → 다시 집기) [확인 필요]
     w_com: float = 2.0
-    w_clearance: float = 1.0
     w_weight_order: float = 2.0
     w_grip: float = 1.0
     w_icepack: float = 4.0
@@ -354,18 +369,79 @@ def candidate_positions(box: Box, placed: Sequence[Placement], size, cfg: Packin
                 yield (x, y, z)
 
 
+# --------------------------------------------------------------------------- [5단계] 목적: 바닥 덮기 · 동작 시간
+def floor_area(box: Box) -> float:
+    return box.inner_mm[0] * box.inner_mm[1]
+
+
+def floor_covered_mm2(placements: Sequence[Placement]) -> float:
+    """바닥(z = 0)에 놓인 물건이 덮은 면적. 물건끼리는 겹치지 않으므로 바닥 면적 합."""
+    return sum(p.size_mm[0] * p.size_mm[1] for p in placements if p.pos_mm[2] <= EPS)
+
+
+def floor_uncovered_ratio(box: Box, placements: Sequence[Placement]) -> float:
+    """위에서 봤을 때 바닥이 보이는 비율 (0 = 바닥이 다 덮임, 1 = 아무것도 없음)."""
+    return max(0.0, 1.0 - floor_covered_mm2(placements) / floor_area(box))
+
+
+def _dist_mm(a: tuple[float, float], b: tuple[float, float]) -> float:
+    return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
+
+
+def item_motion_s(p: Placement, cfg: PackingConfig) -> float:
+    """물건 1개 예상 동작 시간: 집는 자리 → 놓는 자리 왕복 이동 + 고정 동작 + 밀기 동작.
+    왕복으로 보는 이유: 다음 물건도 작업대에서 집으므로 놓은 뒤 작업대 쪽으로 돌아간다."""
+    t = cfg.handling_s
+    if p.item.push_down:
+        t += cfg.push_down_s
+    if p.tipped:
+        t += cfg.tip_s
+    if not p.item.push_down and p.clearance_mm < cfg.finger_need_mm - EPS:
+        t += cfg.tool_push_s                   # 손가락 자리가 좁음 → 도구로 밀어 넣기
+    if p.item.pick_xy_mm is not None:
+        c = (p.pos_mm[0] + p.size_mm[0] / 2.0, p.pos_mm[1] + p.size_mm[1] / 2.0)
+        t += 2.0 * _dist_mm(p.item.pick_xy_mm, c) / max(cfg.motion_speed_mm_s, EPS)
+    return t
+
+
+def item_motion_lower_s(it: Item, box: Box, cfg: PackingConfig) -> float:
+    """아직 안 놓은 물건의 최소 동작 시간 (가지치기용 하한): 상자 안에서 집는 자리와 가장 가까운 점까지 왕복."""
+    t = cfg.handling_s + (cfg.push_down_s if it.push_down else 0.0)
+    if it.pick_xy_mm is not None:
+        x, y = it.pick_xy_mm
+        nx = min(max(x, 0.0), box.inner_mm[0])
+        ny = min(max(y, 0.0), box.inner_mm[1])
+        t += 2.0 * _dist_mm((x, y), (nx, ny)) / max(cfg.motion_speed_mm_s, EPS)
+    return t
+
+
+def motion_time_s(placements: Sequence[Placement], cfg: PackingConfig) -> float:
+    return sum(item_motion_s(p, cfg) for p in placements)
+
+
+def plan_cost(box: Box, placements: Sequence[Placement], cfg: PackingConfig,
+              fixed_n: int = 0) -> float:
+    """[5단계] 분기 한정 비용 (작을수록 좋음). fixed_n: 앞쪽 고정 물건 수 (재계획, 이미 놓았으므로 시간에서 뺌)."""
+    return (cfg.w_floor * floor_uncovered_ratio(box, placements)
+            + cfg.w_motion_s * motion_time_s(list(placements)[fixed_n:], cfg))
+
+
+def max_footprint_mm2(it: Item, cfg: PackingConfig) -> float:
+    """허용된 방향 중 바닥에 놓았을 때 가장 넓은 면적 (가지치기 하한용)."""
+    return max(it.dims_mm[a[0]] * it.dims_mm[a[1]] for a in orientations(it, cfg))
+
+
 def score_solution(box: Box, placements: Sequence[Placement], grip: GripperSpec,
                    cfg: PackingConfig) -> tuple[float, float]:
     H = box.inner_mm[2]
-    max_top = max(p.top for p in placements) / H
+    floor_term = floor_uncovered_ratio(box, placements)
+    motion_term = motion_time_s(placements, cfg)
 
     def mass(p: Placement) -> float:
         return p.item.weight_g if p.item.weight_g > 0 else p.item.volume
 
     total = sum(mass(p) for p in placements)
     com_z = sum(mass(p) * (p.pos_mm[2] + p.size_mm[2] / 2) for p in placements) / total / H
-    extra = min(p.clearance_mm - grip.finger_clearance_mm for p in placements)
-    clear_term = 1.0 - min(max(extra, 0.0) / max(grip.finger_clearance_mm, EPS), 1.0)
     heavy_on_top = sum(1 for up in placements for lo, _ in supporters(up.pos_mm, up.size_mm, placements)
                        if mass(up) > mass(lo))
     grip_term = max((p.grip_width_mm + grip.open_margin_mm) / grip.max_open_mm for p in placements)
@@ -423,7 +499,7 @@ def score_solution(box: Box, placements: Sequence[Placement], grip: GripperSpec,
 
     score = (cfg.w_cold_zone * cold_zone + cfg.w_same_kind * same_kind
              + cfg.w_valuable_wall * valuable_wall + cfg.w_roll * rolling
-             + cfg.w_priority * prio_term + cfg.w_height * max_top + cfg.w_com * com_z + cfg.w_clearance * clear_term
+             + cfg.w_priority * prio_term + cfg.w_floor * floor_term + cfg.w_motion_s * motion_term + cfg.w_com * com_z
              + cfg.w_weight_order * heavy_on_top + cfg.w_grip * grip_term + cfg.w_icepack * ice_term)
     return score, ice_ratio
 

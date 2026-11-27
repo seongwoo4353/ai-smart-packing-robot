@@ -94,13 +94,16 @@ DEFAULTS = {
     "box.auto_select": True,
     "box_pose.x": 0.45, "box_pose.y": -0.30, "box_pose.z": 0.0, "box_pose.yaw_deg": 0.0,
     "gripper.max_open_mm": 110.0, "gripper.min_grip_mm": 5.0, "gripper.open_margin_mm": 20.0,
-    "gripper.finger_clearance_mm": 10.0, "gripper.finger_width_mm": 30.0, "gripper.grasp_depth_mm": 20.0,
-    "packing.tolerance_mm": 6.0, "packing.height_margin_mm": 6.0, "packing.min_support_ratio": 0.7, "packing.fragile_threshold": 0.7,
+    "gripper.finger_clearance_mm": 0.0, "gripper.finger_width_mm": 30.0, "gripper.grasp_depth_mm": 20.0,
+    "gripper.finger_need_mm": 10.0, "gripper.tool_gap_mm": 5.0,
+    "packing.tolerance_mm": 0.0, "packing.height_margin_mm": 0.0, "packing.min_support_ratio": 0.7, "packing.fragile_threshold": 0.7,
     "packing.branch_limit": 6,
+    "packing.w_floor": 1.0, "packing.w_motion_s": 0.001, "packing.motion_speed_mm_s": 60.0,
+    "packing.handling_s": 6.0, "packing.push_down_s": 8.0, "packing.tool_push_s": 15.0, "packing.tip_s": 20.0,
     "motion.table_z_m": 0.034, "motion.transit_clearance_mm": 80.0, "motion.release_gap_mm": 2.0,
     "motion.finger_axis": "y", "motion.robot_base_in_shelf_m": [0.0, 0.0, 0.0],
     "motion.reach_max_mm": 724.0, "motion.reach_min_mm": 200.0, "motion.enforce_negative_y": True,
-    "tipping.enabled": True, "tipping.station": [0.40, -0.05, 0.0], "tipping.stopper_height_mm": 8.0,
+    "tipping.enabled": True, "tipping.all_faces": True, "tipping.station": [0.40, -0.05, 0.0], "tipping.stopper_height_mm": 8.0,
     "tipping.push_height_ratio": 0.8, "tipping.push_margin_mm": 15.0,
     "icepack.enabled": True, "icepack.product_id": "icepack", "icepack.dims_mm": [150.0, 100.0, 20.0],
     "icepack.weight_g": 300.0, "icepack.count": 1, "icepack.pick_pose": [0.20, -0.60, 0.0, 0.0],
@@ -215,11 +218,15 @@ class PlannerNode(Node):
         return PlannerConfig(
             gripper=GripperSpec(p("gripper.max_open_mm"), p("gripper.min_grip_mm"), p("gripper.open_margin_mm"),
                                 p("gripper.finger_clearance_mm"), p("gripper.finger_width_mm"),
-                                p("gripper.grasp_depth_mm")),
+                                p("gripper.grasp_depth_mm"), p("gripper.finger_need_mm"), p("gripper.tool_gap_mm")),
             packing=PackingConfig(tolerance_mm=p("packing.tolerance_mm"), height_margin_mm=p("packing.height_margin_mm"),
                                   min_support_ratio=p("packing.min_support_ratio"),
                                   fragile_threshold=p("packing.fragile_threshold"),
-                                  branch_limit=p("packing.branch_limit")),
+                                  branch_limit=p("packing.branch_limit"),
+                                  w_floor=p("packing.w_floor"), w_motion_s=p("packing.w_motion_s"),
+                                  motion_speed_mm_s=p("packing.motion_speed_mm_s"), handling_s=p("packing.handling_s"),
+                                  push_down_s=p("packing.push_down_s"), tool_push_s=p("packing.tool_push_s"),
+                                  tip_s=p("packing.tip_s"), finger_need_mm=p("gripper.finger_need_mm")),
             motion=MotionConfig(table_z_m=p("motion.table_z_m"),
                                 transit_clearance_mm=p("motion.transit_clearance_mm"),
                                 release_gap_mm=p("motion.release_gap_mm"), finger_axis=p("motion.finger_axis"),
@@ -230,7 +237,7 @@ class PlannerNode(Node):
                                   dims_mm=tuple(p("icepack.dims_mm")), weight_g=p("icepack.weight_g"),
                                   count=p("icepack.count"), pick_pose=tuple(p("icepack.pick_pose"))),
             box_pose=BoxPose(p("box_pose.x"), p("box_pose.y"), p("box_pose.z"), math.radians(p("box_pose.yaw_deg"))),
-            tipping=TippingConfig(enabled=p("tipping.enabled"), station=tuple(p("tipping.station")),
+            tipping=TippingConfig(enabled=p("tipping.enabled"), all_faces=p("tipping.all_faces"), station=tuple(p("tipping.station")),
                                   stopper_height_mm=p("tipping.stopper_height_mm"),
                                   push_height_ratio=p("tipping.push_height_ratio"),
                                   push_margin_mm=p("tipping.push_margin_mm")),
@@ -268,6 +275,10 @@ class PlannerNode(Node):
                     label = (self._catalog.box_labels.get(res.box.box_id) if self._catalog else None) \
                         or BOX_LABELS.get(res.box.box_id, res.box.box_id)
                     self._alert(order_id, f"{label} 상자를 사용합니다. 작업 위치에 놓아 주세요.", "BOX_SELECTED")
+                if replans == 0 and res.leftover:
+                    # 한 상자 적재 (2026-11-27): 가장 큰 상자에도 다 안 들어가 일부만 넣는다
+                    self._alert(order_id, self._leftover_text(res.leftover, "이번 상자에 다 안 들어가 남는 물건"),
+                                "ITEMS_LEFT")
                 if self._cfg.phase >= 2 and not self._wait_confirm(order_id):
                     self.get_logger().info(f"[{order_id}] 사용자 취소 또는 확인 시간 초과")
                     return
@@ -288,6 +299,9 @@ class PlannerNode(Node):
                 if out.action == "DONE":
                     self._save_run(order_id, res)
                     self.get_logger().info(f"[{order_id}] 적재 완료 (재계획 {replans}회)")
+                    if res.leftover:
+                        self._alert(order_id, self._leftover_text(res.leftover, "상자 적재 끝. 새 상자에 넣을 남은 물건"),
+                                    "ITEMS_LEFT")
                     return
                 replans += 1
                 cc, fid, why = out.completed_count, out.failed_item_id, out.reason_code
@@ -327,6 +341,7 @@ class PlannerNode(Node):
     def _plan_once(self, parsed) -> tuple[PlanResult, PackingPlan]:
         order_id, mode = parsed.order_id, parsed.mode
         objects, products = self._perceive(order_id)
+        self._last_products = products
         # D1 입력: 주문 이름 → product_id, 상자 힌트 → box_id
         links: dict[str, str] = {}
         order, warn = resolve_order(parsed, objects, {k: v.product_name for k, v in products.items()},
@@ -401,13 +416,18 @@ class PlannerNode(Node):
         return dict(self._seed_products)
 
     ALERT_KIND = {"BOX_TOO_SMALL": "box_too_small", "BOX_NOT_SELECTED": "box_not_selected",
-                  "UNKNOWN_BOX": "box_not_selected", "BOX_SELECTED": "box_selected"}
+                  "UNKNOWN_BOX": "box_not_selected", "BOX_SELECTED": "box_selected", "ITEMS_LEFT": "items_left"}
+
+    def _leftover_text(self, leftover: dict[str, int], head: str) -> str:
+        prods = getattr(self, "_last_products", None) or {}
+        names = ", ".join(f"{prods[p].product_name if p in prods else p} {c}개" for p, c in leftover.items())
+        return f"{head}: {names}"
 
     def _alert(self, order_id: str, text: str, code: str = "") -> None:
         """예외 알림 → UI. std_msgs/String JSON {"kind", "text", "order_id", "code"} (docs/인터페이스.md, 2026-11-27 통합).
         kind: box_too_small (더 큰 상자로 바꾸세요) / box_not_selected (상자를 고르세요) / plan_failed. UI 는 text 를 표시."""
         msg = {"kind": self.ALERT_KIND.get(code, "plan_failed"), "text": text, "order_id": order_id, "code": code}
-        (self.get_logger().info if code == "BOX_SELECTED" else self.get_logger().error)(f"/alert {msg}")
+        (self.get_logger().info if code in ("BOX_SELECTED", "ITEMS_LEFT") else self.get_logger().error)(f"/alert {msg}")
         self._alert_pub.publish(String(data=json.dumps(msg, ensure_ascii=False)))
 
     def _load_catalog(self):
@@ -583,7 +603,14 @@ class PlannerNode(Node):
             pi.placed_size_mm = Vector3(x=p.size_mm[0], y=p.size_mm[1], z=p.size_mm[2])
             pi.yaw_in_box_deg = float(p.yaw_in_box_deg) if p.yaw_in_box_deg is not None else 0.0
             pi.grip_axis_on_object = "height" if p.item.push_down else LOCAL_AXIS_NAME.get(p.grip_axis_local, "")
-            pi.place_method = "push_down" if p.item.push_down else ""
+            tp = getattr(it, "tool_push", None)
+            pi.place_method = "push_down" if p.item.push_down else ("tool_push" if tp is not None else "")
+            if tp is not None:   # 손가락 자리가 없어 옆에 내려놓고 도구로 밀어 넣기 (2026-11-27)
+                r = tp.release_pos_mm
+                pi.release_center_mm = Point(x=r[0] + p.size_mm[0] / 2.0, y=r[1] + p.size_mm[1] / 2.0, z=r[2])
+                pi.push_axis_in_box = tp.axis_name
+                pi.push_dir = int(tp.sign)
+                pi.push_distance_mm = float(tp.dist_mm)
             pi.grip_axis_in_box = "xy"[p.grip_axis_box] if p.grip_axis_box in (0, 1) else ""
             pi.gripper_open_width_mm = float(it.open_width_mm)
             pi.gripper_grip_width_mm = float(it.grip_width_mm)

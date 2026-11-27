@@ -27,6 +27,15 @@ def _plan(inv, order, yaw=0.0):
     return res
 
 
+def _tool_fields(it):
+    tp = it.tool_push
+    if tp is None:
+        return {}
+    r, s_ = tp.release_pos_mm, it.placement.size_mm
+    return dict(release_center_mm=NS(x=r[0] + s_[0] / 2, y=r[1] + s_[1] / 2, z=r[2]), push_axis_in_box=tp.axis_name,
+                push_dir=tp.sign, push_distance_mm=tp.dist_mm)
+
+
 def _to_msg(res, box_pose=CFG.box_pose):
     """planner 노드 _to_plan_msg 와 같은 필드를 가진 가짜 메시지 (제어가 받는 모양)."""
     v3 = lambda a: NS(x=a[0], y=a[1], z=a[2])
@@ -39,9 +48,13 @@ def _to_msg(res, box_pose=CFG.box_pose):
             sequence=it.sequence, instance_id=it.instance_id, product_id=it.product_id,
             pick_pose=NS(pose=NS(position=v3((o.x_m, o.y_m, o.z_m)), orientation=NS(x=oq[0], y=oq[1], z=oq[2], w=oq[3]))),
             place_center_mm=v3((p.pos_mm[0] + p.size_mm[0] / 2, p.pos_mm[1] + p.size_mm[1] / 2, p.pos_mm[2])),
-            placed_size_mm=v3(p.size_mm), grip_axis_on_object=["length", "width"][p.grip_axis_local],
+            placed_size_mm=v3(p.size_mm),
+            grip_axis_on_object="height" if p.item.push_down else ["length", "width", "height"][p.grip_axis_local],
             grip_axis_in_box="xy"[p.grip_axis_box], gripper_open_width_mm=it.open_width_mm,
-            gripper_grip_width_mm=it.grip_width_mm, weight_g=p.item.weight_g, tipped=p.tipped))
+            gripper_grip_width_mm=it.grip_width_mm, weight_g=p.item.weight_g, tipped=p.tipped,
+            tip_axis=["length", "width", "height"][p.axes[2]] if p.tipped else "",
+            place_method="push_down" if p.item.push_down else ("tool_push" if it.tool_push else ""),
+            **_tool_fields(it)))
     return NS(items=items, box_pose=NS(position=v3((box_pose.x, box_pose.y, box_pose.z)),
                                        orientation=NS(x=q[0], y=q[1], z=q[2], w=q[3])))
 
@@ -89,7 +102,8 @@ def test_check_tasks_ok_for_planner_output():
 
 
 def test_check_tasks_catches_order_and_limits():
-    res = _plan({"빼빼로": 2}, {"P001": 2})
+    # 바닥을 먼저 채우므로 쌓이려면 바닥에 다 안 들어가는 개수가 필요 (빼빼로 4개 → 1호 바닥에 2개 + 위에 2개)
+    res = _plan({"빼빼로": 4}, {"P001": 4})
     tasks = tasks_from_plan(res, CFG.box_pose)
     box = res.box.inner_mm
     stacked = [t for t in tasks if t.floor_mm > 0]

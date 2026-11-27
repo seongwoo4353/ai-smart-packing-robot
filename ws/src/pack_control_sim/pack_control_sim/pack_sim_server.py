@@ -39,6 +39,8 @@ COLORS = {"P001": (0.85, 0.2, 0.2), "P002": (0.15, 0.15, 0.55), "P003": (0.9, 0.
 
 def _stage(name: str) -> str:
     """경유점 이름 → /pack result 의 failed_stage (motion_tasks.STAGES 중 하나)."""
+    if name.startswith("tool"):                  # 도구로 밀어 넣기: 물건은 이미 release 자리에 놓음
+        return "place"
     if "place" in name and not name.startswith("station"):
         return "pre_place" if name.startswith("pre") else "place"
     if name == "retreat":

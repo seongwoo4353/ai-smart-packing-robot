@@ -29,6 +29,9 @@ MONGO, ONTO_F = os.path.join(CDIR, "assumed_mongo_seed.json"), os.path.join(CDIR
 PRODUCTS = load_product_seed(MONGO, ONTO_F)
 BOXES = load_box_seed(MONGO)
 GRIP, CFG = GripperSpec(), PackingConfig()
+# 2026-11-27 이전 설정 (간격 6mm · 높이 여유 6mm · 손가락 여유 10mm). 그 장치 자체를 시험할 때만 쓴다
+CFG6 = PackingConfig(tolerance_mm=6.0, height_margin_mm=6.0)
+GRIP10 = GripperSpec(finger_clearance_mm=10.0)
 # 알고리즘 자체 검증용: 17:28 이전 그리퍼 여유(벌림 +10, 손가락 공간 0). 실제 설정 결과는 test_gripper_* 참고
 GRIP_ALG = GripperSpec(open_margin_mm=10.0, finger_clearance_mm=0.0)
 SPOTS = [(0.20, -0.45), (0.32, -0.45), (0.44, -0.45), (0.20, -0.35), (0.32, -0.35)]
@@ -206,8 +209,8 @@ def test_rule_footprint_then_height():
 
 
 def test_rule_box2_narrower_than_box1():
-    # 짧은 변 165 (+간격 6×2): 1호(180)는 바닥 통과, 2호(170)는 바닥 탈락. 높이 95면 1호 탈락 → 2-1호로 건너뜀
-    box, _, tr = select_box(_items((195, 165, 95)), _boxes(), GRIP, CFG)
+    # 짧은 변 165 (+간격 6×2, 이전 설정): 1호(180)는 바닥 통과, 2호(170)는 바닥 탈락. 높이 95면 1호 탈락 → 2-1호로 건너뜀
+    box, _, tr = select_box(_items((195, 165, 95)), _boxes(), GRIP, CFG6)
     assert tr[0].footprint_ok and not tr[0].height_ok and not tr[1].footprint_ok
     assert box is None or box.box_id == "B003"
 
@@ -353,7 +356,9 @@ def test_error_codes():
 def test_negative_y_and_reach():
     res = plan(["P002", "P003"])
     assert all(p.position[1] <= 0 for it in res.items for p in it.poses.values())
-    assert plan(["P002", "P003"], cfg=PlannerConfig(box_pose=BoxPose(0.45, 0.05, 0, 0))).error_code == "INVALID_PLAN"
+    # Y+ 자리: 분기 한정이 실행 검사(도달)로 거르면 UNREACHABLE, 마지막 검사에서 걸리면 INVALID_PLAN
+    assert plan(["P002", "P003"], cfg=PlannerConfig(box_pose=BoxPose(0.45, 0.05, 0, 0))).error_code in (
+        "INVALID_PLAN", "UNREACHABLE")
     assert plan(["P002", "P003"], cfg=PlannerConfig(box_pose=BoxPose(1.5, -0.3, 0, 0))).error_code in (
         "UNREACHABLE", "INVALID_PLAN")
 
@@ -486,16 +491,21 @@ def test_measured_instance_doc():
 
 
 # ---------------------------------------------------------------- Phase 1 크기 기준: [3] 빠른 탈락 · [5] 분기 한정 · [6] 상자
+from packing_planner.bin_packing import floor_uncovered_ratio, plan_cost
 from packing_planner.exact_packing import bounding, exact_pack, quick_reject, select_box_exact
 
 
-def test_settings_measurement_error_and_no_finger_space():
-    assert CFG.tolerance_mm == 6.0 and CFG.height_margin_mm == 6.0 and GRIP.finger_clearance_mm == 10.0 and GRIP.open_margin_mm == 20.0
+def test_settings_no_gap_no_finger_clearance():
+    """2026-11-27 계획: DB 상자 안쪽 실측값 그대로 (간격 · 높이 여유 0), 손가락 여유 제약 0 → 좁으면 도구로 밀기."""
+    assert CFG.tolerance_mm == 0.0 and CFG.height_margin_mm == 0.0
+    assert GRIP.finger_clearance_mm == 0.0 and GRIP.finger_need_mm == 10.0 and GRIP.open_margin_mm == 20.0
 
 
 def test_quick_reject():
     assert quick_reject([Item("A", "a", (300, 80, 40))], Box("B001", (220, 190, 90)), CFG) == "A 크기 초과"
-    assert quick_reject([Item("A", "a", (100, 80, 85))], Box("B001", (220, 190, 90)), CFG) == "A 크기 초과"  # 90-6
+    assert quick_reject([Item("A", "a", (100, 80, 95))], Box("B001", (220, 190, 90)), CFG) == "A 크기 초과"
+    assert quick_reject([Item("A", "a", (100, 80, 90))], Box("B001", (220, 190, 90)), CFG) == ""        # 높이 여유 0
+    assert quick_reject([Item("A", "a", (100, 80, 85))], Box("B001", (220, 190, 90)), CFG6) == "A 크기 초과"  # 이전 90-6
     assert quick_reject([Item(f"I{k}", "a", (200, 170, 80)) for k in range(2)], Box("B001", (220, 190, 90)),
                         CFG) == "부피 합 초과"
 
@@ -505,7 +515,8 @@ def test_bnb_finds_smaller_box_than_ems():
     items = snack_items(["P001", "P002", "P002", "P002"])
     ems, _ = select_box_ems(items, _boxes(), GRIP, CFG)
     ex, traces = select_box_exact(items, _boxes(), GRIP, CFG)
-    assert ems.box.box_id == "B003" and ex.box.box_id == "B002" and ex.optimal
+    # 간격 0 이 된 뒤로는 EMS 도 2호를 찾을 수 있다. 분기 한정은 EMS 보다 큰 상자를 고르지 않는다
+    assert ex.box.box_id == "B002" and ex.box.volume <= ems.box.volume and ex.optimal
     for k, p in enumerate(ex.placements):
         assert check_placement(p.pos_mm, p.size_mm, p.grip_axis_box, ex.box, ex.placements[:k], GRIP, CFG, p.item) \
             is not None
@@ -516,7 +527,8 @@ def test_bnb_never_worse_than_ems():
     box = Box("B002", (270, 180, 150))
     ems = ems_pack_best(items, box, GRIP, CFG)
     ex = exact_pack(items, box, GRIP, CFG, ems)
-    assert ex.bounding_volume <= bounding(ems.placements)[0] + 1e-6
+    # [5단계] 비용(바닥 보이는 비율 + 동작 시간)이 EMS 첫 답보다 나쁘지 않다
+    assert ex.cost <= plan_cost(box, ems.placements, CFG) + 1e-9
 
 
 def test_bnb_proves_infeasible():
@@ -561,11 +573,22 @@ TALL_OBJ = [SceneObj("INST-1", "tall", 0.9, 0.25, -0.45, 0, 0, (0.15, 0.07, 0.08
 TIP_ON = PlannerConfig(tipping=TippingConfig(enabled=True, station=(0.35, -0.45, 0.0)))
 
 
-def test_tipping_on_by_default_but_not_used_when_normal_pose_fits():
-    """기본 on (2026-11-27). 고른 상자에 보통 자세로 들어가면 밀지 않는다."""
+def test_tipping_only_when_needed_if_all_faces_off():
+    """all_faces=False(이전 방식): 고른 상자에 보통 자세로 들어가면 밀지 않는다."""
     assert PlannerConfig().tipping.enabled is True
-    res = create_plan({"tall": 1}, TALL_OBJ, TALL, BOXES, PlannerConfig(), "simple", "B002")
+    cfg = PlannerConfig(tipping=TippingConfig(enabled=True, all_faces=False))
+    res = create_plan({"tall": 1}, TALL_OBJ, TALL, BOXES, cfg, "simple", "B002")
     assert res.success and not any(it.placement.tipped for it in res.items)
+
+
+def test_all_faces_default_uses_face_that_covers_more_floor():
+    """2026-11-27: 가로 · 세로 · 높이 면을 모두 바닥 면 후보로. 70×150×88 은 150×88 면을 바닥에 두면 바닥을 더 덮는다."""
+    assert PlannerConfig().tipping.all_faces is True
+    cfg = PlannerConfig(tipping=TippingConfig(enabled=True, station=(0.35, -0.45, 0.0)))
+    res = create_plan({"tall": 1}, TALL_OBJ, TALL, BOXES, cfg, "simple", "B002")
+    assert res.success
+    p = res.items[0].placement
+    assert p.tipped and p.size_mm[0] * p.size_mm[1] == pytest.approx(150 * 88)
 
 
 def test_tipping_on_gives_smaller_box_with_push_steps():
@@ -620,12 +643,14 @@ def test_ui_box_select_unknown_falls_back_to_auto():
 
 # ---------------------------------------------------------------- 그리퍼 여유 (17:28 팀 결정)
 def test_gripper_margins_default():
-    assert GRIP.open_margin_mm == 20.0 and GRIP.finger_clearance_mm == 10.0
+    assert GRIP.open_margin_mm == 20.0 and GRIP.finger_clearance_mm == 0.0 and GRIP.finger_need_mm == 10.0
     assert GRIP.max_open_mm - GRIP.open_margin_mm == 90.0          # 집을 수 있는 최대 폭
 
 
-def test_gripper_finger_gap_10mm_each_side():
+def test_gripper_finger_gap_10mm_each_side_option():
+    """손가락 여유 제약을 다시 켜면(finger_clearance_mm=10) 파지 방향 양옆 10mm 를 남긴다 (이전 설정 장치 시험)."""
     items = snack_items(["P002", "P001", "P001", "P003", "P003"])
+    GRIP, CFG = GRIP10, CFG6
     ex, _ = select_box_exact(items, _boxes(), GRIP, CFG)
     assert ex.box.box_id == "B002"
     for k, p in enumerate(ex.placements):
@@ -717,7 +742,8 @@ from packing_planner.validator import validate_plan
 
 RP_IDS = ["P002", "P001", "P003", "P003", "P001"]
 RP_ORDER = {"P002": 1, "P001": 2, "P003": 2}
-RP_CFG = PlannerConfig()
+# 자리가 빠듯한 재계획 시나리오: 이전 설정(간격 6 · 손가락 10)으로 2호를 거의 채운다
+RP_CFG = PlannerConfig(packing=CFG6, gripper=GRIP10, tipping=TippingConfig(enabled=False))
 
 
 def _first_plan():
@@ -768,7 +794,8 @@ def test_replan_no_space_when_placed_item_drifted():
                          placed_actual=actual)
     assert not r.success and r.error_code == "REPLAN_NO_SPACE" and r.box.box_id == res.box.box_id
     # 방향 바꾸기(기본 on)면 남은 물건을 세우거나 눕혀서 같은 상자에 넣는다 (2026-11-27)
-    r = replan_remaining(res, 1, res.items[1].instance_id, "GRASP_FAILED", shelf, PRODUCTS, RP_CFG,
+    tip_on = replace(RP_CFG, tipping=TippingConfig(enabled=True, station=(0.35, -0.45, 0.0)))
+    r = replan_remaining(res, 1, res.items[1].instance_id, "GRASP_FAILED", shelf, PRODUCTS, tip_on,
                          placed_actual=actual)
     assert r.success and r.box.box_id == res.box.box_id and any(it.placement.tipped for it in r.items)
 

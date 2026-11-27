@@ -15,6 +15,12 @@
     open → pre_grasp → grasp → close → lift                     (옆으로 세운 물건의 가장 얇은 변을 쥐고)
     → pre_place → place → open → retreat                        (상자 안 자리의 한쪽 끝에 세워 놓기)
     → close → push_pre → push_start → push_end → push_retreat    (상자 벽보다 높은 곳을 밀어 자리 쪽으로 눕히기)
+  도구로 밀어 넣기 (place_method = "tool_push", 2026-11-27 — 놓을 자리 옆에 손가락이 못 들어갈 때)
+    open → pre_grasp → grasp → close → lift
+    → pre_place → place → open → retreat                        (손가락이 들어가는 release 자리에 내려놓기)
+    → tool_pre → tool_grasp → close(도구) → tool_lift            (도구 거치대에서 단단한 판 · 자 집기)
+    → push_pre → push_start → push_end → push_retreat            (물건 뒷면을 미는 방향으로 push_distance_mm 밀기)
+    → tool_return_pre → tool_return → open → tool_return_lift    (도구 내려놓기)
 
 ROS · 두산 API 를 import 하지 않는다 (테스트 · RViz · 두산 공용).
 """
@@ -43,6 +49,11 @@ class ControlConfig:
     push_height_ratio: float = 0.8
     push_margin_mm: float = 15.0
     push_approach_mm: float = 30.0
+    tool_station: tuple[float, float, float] = (0.30, -0.05, 0.0)   # 도구(판 · 자) 거치대 x, y [m], 도구 방향 yaw [deg] [확인 필요]
+    tool_grip_mm: float = 10.0               # 도구 쥐는 폭 [확인 필요]
+    tool_height_mm: float = 60.0             # 도구를 세워 쥐었을 때 TCP 아래로 내려오는 길이 [확인 필요]
+    tool_push_height_mm: float = 10.0        # 물건 바닥에서 이 높이를 민다 [확인 필요]
+    tool_back_gap_mm: float = 3.0            # 밀기 시작할 때 물건 뒷면과 도구 사이
     reach_max_mm: float = 724.0              # 실측 도달 범위 끝 (구 근사, 최종 판단은 ikin)
     reach_min_mm: float = 200.0
 
@@ -121,7 +132,8 @@ def plan_task(t: PickPlaceTask, box_pose: tuple[float, float, float, float], box
     def transit(hang_mm: float) -> float:
         return obstacle + (hang_mm + cfg.transit_clearance_mm) / 1000.0
 
-    place_center = _box_to_shelf(box_pose, t.place_center_box_mm)
+    tool = t.place_method == "tool_push" and t.release_center_box_mm is not None
+    place_center = _box_to_shelf(box_pose, t.release_center_box_mm if tool else t.place_center_box_mm)
     place_yaw = tcp_yaw(t.place_grip_yaw_rad, cfg)
     pick_yaw = tcp_yaw(t.pick_grip_yaw_rad, cfg)
 
@@ -187,6 +199,9 @@ def plan_task(t: PickPlaceTask, box_pose: tuple[float, float, float, float], box
               _move("place", (place_center[0], place_center[1], place_z), place_yaw, cfg, True),
               _grip("open", t.open_width_mm, "place"),
               _move("retreat", (place_center[0], place_center[1], zt), place_yaw, cfg)]
+    if tool:
+        steps += _tool_push_steps(t, box_pose, box_top, obstacle, cfg)
+        place_center = _box_to_shelf(box_pose, t.place_center_box_mm)
 
     bad = ""
     for s in steps:
@@ -197,6 +212,44 @@ def plan_task(t: PickPlaceTask, box_pose: tuple[float, float, float, float], box
             bad = s.name
             break
     return MotionPlan(t.instance_id, steps, bad, place_center, place_yaw)
+
+
+def _tool_push_steps(t: PickPlaceTask, box_pose, box_top: float, obstacle: float, cfg: ControlConfig) -> list[Step]:
+    """release 자리에 놓은 물건을 도구로 push_axis_in_box 방향 push_distance_mm 밀어 최종 자리에 맞춘다."""
+    k = "xy".index(t.push_axis_in_box)
+    sgn = 1 if t.push_dir >= 0 else -1
+    tx, ty, tyaw_deg = cfg.tool_station
+    tool_yaw = tcp_yaw(math.radians(tyaw_deg), cfg)
+    hang = cfg.tool_height_mm
+    zt = max(obstacle, box_top) + (hang + cfg.transit_clearance_mm) / 1000.0
+    z_tool_pick = cfg.table_z_m + hang / 1000.0
+    # 미는 방향 (상자 좌표 → 선반)
+    d = [0.0, 0.0]
+    d[k] = float(sgn)
+    c, s = math.cos(box_pose[3]), math.sin(box_pose[3])
+    dv = (c * d[0] - s * d[1], s * d[0] + c * d[1])
+    # 물건 뒷면 (release 자리 기준, 미는 방향 반대쪽 면) 바로 뒤에서 시작
+    back = list(t.release_center_box_mm)
+    back[k] -= sgn * (t.placed_size_mm[k] / 2.0 + cfg.tool_back_gap_mm)
+    bz = t.floor_mm + cfg.tool_push_height_mm + hang      # TCP 높이 = 미는 높이 + 도구 길이
+    start = _box_to_shelf(box_pose, (back[0], back[1], bz))
+    end = (start[0] + (t.push_distance_mm + cfg.tool_back_gap_mm) / 1000.0 * dv[0],
+           start[1] + (t.push_distance_mm + cfg.tool_back_gap_mm) / 1000.0 * dv[1], start[2])
+    # 도구 판이 미는 방향과 수직이 되게 (판 면 = 물건 뒷면)
+    push_yaw = tcp_yaw(math.atan2(dv[1], dv[0]) + math.pi / 2, cfg)
+    return [_move("tool_pre", (tx, ty, zt), tool_yaw, cfg, stage="tool_push"),
+            _grip("open", min(110.0, cfg.tool_grip_mm + 20.0), "tool_push"),
+            _move("tool_grasp", (tx, ty, z_tool_pick), tool_yaw, cfg, stage="tool_push"),
+            _grip("close", cfg.tool_grip_mm, "tool_push"),
+            _move("tool_lift", (tx, ty, zt), tool_yaw, cfg, True, "tool_push"),
+            _move("push_pre", (start[0], start[1], zt), push_yaw, cfg, True, "tool_push"),
+            _move("push_start", start, push_yaw, cfg, True, "tool_push"),
+            _move("push_end", end, push_yaw, cfg, True, "tool_push"),
+            _move("push_retreat", (end[0], end[1], zt), push_yaw, cfg, True, "tool_push"),
+            _move("tool_return_pre", (tx, ty, zt), tool_yaw, cfg, True, "tool_push"),
+            _move("tool_return", (tx, ty, z_tool_pick), tool_yaw, cfg, True, "tool_push"),
+            _grip("open", min(110.0, cfg.tool_grip_mm + 20.0), "tool_push"),
+            _move("tool_return_lift", (tx, ty, zt), tool_yaw, cfg, stage="tool_push")]
 
 
 def _plan_push_down(t: PickPlaceTask, box_pose, box_top: float, obstacle: float, cfg: ControlConfig,
