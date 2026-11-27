@@ -5,8 +5,7 @@
 """
 import json
 
-from voice_processing.box_select import detect_box
-from voice_processing.config import DEFAULT_LLM_MODEL
+from voice_processing.config import DEFAULT_LLM_MODEL, ITEM_ALIASES
 
 # LLM 이 채우는 부분. order_id, raw_text 는 코드가 채운다. (order_id 는 ok 로 확정될 때 노드가 붙인다, 그 전에는 None)
 ORDER_SCHEMA = {
@@ -29,10 +28,8 @@ ORDER_SCHEMA = {
         },
         "conditions": {"type": "array", "items": {"type": "string"}},
         "question": {"type": "string"},
-        # 말로 지정한 상자 (우체국 호수). 말하지 않았으면 "" → UI 에서 고른 상자를 쓴다 (추가: 2026-11-27 통합)
-        "box_id": {"type": "string", "enum": ["", "1", "2", "2-1"]},
     },
-    "required": ["order_status", "mode", "items", "conditions", "question", "box_id"],
+    "required": ["order_status", "mode", "items", "conditions", "question"],
     "additionalProperties": False,
 }
 
@@ -42,8 +39,11 @@ SYSTEM_PROMPT = """당신은 협동로봇 포장 시스템의 주문 분석기�
 <물건 목록>
 {item_names}
 
+<별칭 (같은 물건, 받아쓰기 오류 포함)>
+{aliases}
+
 <규칙>
-- name 은 반드시 물건 목록의 이름 그대로 쓴다. ("달걀" → "계란"처럼 같은 뜻이면 목록 이름으로 바꾼다)
+- name 은 반드시 물건 목록의 이름 그대로 쓴다. 별칭이나 비슷하게 잘못 받아 적힌 이름은 목록 이름으로 바꾼다. ("몽셸" → "몽쉘", "페페로" → "빼빼로")
 - 목록에 없는 물건을 요청하면 order_status="need_clarification", question 에 무엇을 확인할지 한국어 한 문장으로 쓴다.
 - 수량이 "두 개", "세 개"처럼 말로 나오면 정수로 바꾼다. 물건을 말했는데 수량 언급이 없으면 1.
 - 물건을 말하지 않고 "적재 진행해 줘", "포장 진행해 줘", "포장 시작해"처럼 명령만 하면 order_status="ok", items=[] (선반 위 물건 전부라는 뜻).
@@ -53,18 +53,25 @@ SYSTEM_PROMPT = """당신은 협동로봇 포장 시스템의 주문 분석기�
 - 포장 요청이 아닌 말(인사, 잡담)이면 order_status="not_order", items=[].
 - 모호해서 물건이나 수량을 정할 수 없으면 order_status="need_clarification".
 - "몇 개", "조금", "여러 개"처럼 수량이 정해지지 않은 말은 1로 바꾸지 말고 order_status="need_clarification" (몇 개인지 묻는다).
-- 상자 지정은 물건이 아니다. items 에 넣지 않고 box_id 에 넣는다.
-  "1호"·"일호"·"소 상자"·"작은 상자" → "1", "2호"·"이호"·"중 상자" → "2", "2-1호"·"이다시일호"·"대 상자"·"큰 상자" → "2-1", 말하지 않았으면 "".
-  (예: "상자 1호에 적재 해줘" → order_status="ok", items=[], box_id="1". 여기서 1은 수량이 아니다)
+- 상자는 시스템이 자동으로 고른다. "1호"·"큰 상자"처럼 상자를 말해도 물건이나 수량이 아니므로 무시한다.
+  (예: "상자 1호에 적재 해줘" → order_status="ok", items=[]. 여기서 1은 수량이 아니다)
 - 문제가 없으면 order_status="ok", question="".
 """
 
 
+def _norm(text):
+    """별칭 비교용: 공백을 지운다."""
+    return "".join((text or "").split())
+
+
 class OrderParser:
-    def __init__(self, client, item_names, model=DEFAULT_LLM_MODEL):
+    def __init__(self, client, item_names, model=DEFAULT_LLM_MODEL, aliases=None):
         self.client = client
         self.model = model
         self.item_names = list(item_names)
+        src = ITEM_ALIASES if aliases is None else aliases
+        self.aliases = {n: list(src.get(n, [])) for n in self.item_names}       # 목록에 있는 물건만
+        self._alias_to_name = {_norm(a): n for n, al in self.aliases.items() for a in al}
 
     def parse(self, text, order_id=None):
         resp = self.client.chat.completions.create(
@@ -72,7 +79,9 @@ class OrderParser:
             temperature=0,
             messages=[
                 {"role": "system",
-                 "content": SYSTEM_PROMPT.format(item_names="\n".join(f"- {n}" for n in self.item_names))},
+                 "content": SYSTEM_PROMPT.format(
+                     item_names="\n".join(f"- {n}" for n in self.item_names),
+                     aliases="\n".join(f"- {n}: {', '.join(al)}" for n, al in self.aliases.items() if al) or "- 없음")},
                 {"role": "user", "content": text},
             ],
             response_format={
@@ -85,9 +94,12 @@ class OrderParser:
 
     def _validate(self, order):
         """LLM 결과를 코드로 한 번 더 검사한다 (하네스의 검증 단계)."""
-        # 상자: 규칙(정규식)으로 찾은 값이 있으면 그것을 쓴다 (LLM 보다 확실함). 없으면 LLM 값, 둘 다 없으면 None
-        rule_box = detect_box(order.get("raw_text", ""))
-        order["box_id"] = rule_box or order.get("box_id") or None
+        # LLM 이 별칭을 그대로 돌려준 경우 목록 이름으로 바꾸고, 같은 물건이 두 번 나오면 수량을 합친다
+        merged = {}
+        for it in order["items"]:
+            name = self._alias_to_name.get(_norm(it["name"]), it["name"])
+            merged[name] = merged.get(name, 0) + it["count"]
+        order["items"] = [{"name": n, "count": c} for n, c in merged.items()]
         unknown = [it["name"] for it in order["items"] if it["name"] not in self.item_names]
         bad_count = [it["name"] for it in order["items"] if it["count"] < 1]
         # items == [] 는 "선반 위 물건 전부" (docs/대화흐름.md) 라서 되묻지 않는다.
