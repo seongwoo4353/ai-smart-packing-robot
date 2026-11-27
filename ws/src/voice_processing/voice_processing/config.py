@@ -9,8 +9,8 @@ from dotenv import load_dotenv
 DEFAULT_STT_MODEL = "whisper-1"
 DEFAULT_LLM_MODEL = "gpt-4o"
 
-# 적재 물건은 아직 미정 (docs/결정사항.md). 예시 후보만 둔다.
-DEFAULT_ITEM_NAMES = ["계란", "우유"]
+# 적재 물건 4종 (확정: docs/결정사항.md, 2026-11-27 공통). 이름은 DB Product.product_name 과 같게 쓴다
+DEFAULT_ITEM_NAMES = ["빼빼로", "오레오", "몽쉘", "마이쮸"]
 
 # TTS 엔진: "console"(로그만) / "openai"(미검증). tts.py 참고
 DEFAULT_TTS_BACKEND = "console"
