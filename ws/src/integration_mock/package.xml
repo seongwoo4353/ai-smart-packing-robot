@@ -3,7 +3,7 @@
 <package format="3">
   <name>integration_mock</name>
   <version>0.1.0</version>
-  <description>통합 테스트용 가짜 노드: 인지(/perception/objects) · DB(/ontology/query, /db/box, /db/save_run) · 제어(/pack). 실제 노드가 생기면 같은 이름으로 바꿔 끼운다</description>
+  <description>통합 테스트용 가짜 노드: 인지(/perception/objects) · DB(/ontology/dict, /db/box, /db/save_run) · 제어(/pack). 실제 노드가 생기면 같은 이름으로 바꿔 끼운다</description>
   <maintainer email="todo@todo.todo">cobot2 team</maintainer>
   <license>TODO</license>
 

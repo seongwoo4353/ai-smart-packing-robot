@@ -16,8 +16,19 @@ from voice_processing.config import DEFAULT_ITEM_NAMES, DEFAULT_LLM_MODEL, load_
 from voice_processing.interpret import interpret
 from voice_processing.order_parser import OrderParser
 
-DEFAULT_DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
-                            "test_data", "phase1_orders.jsonl")
+DATA_NAME = "phase1_orders.jsonl"
+
+
+def default_data_path():
+    """소스 트리(<pkg>/test_data) → colcon 설치(share/voice_processing/test_data) 순서로 찾는다."""
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "test_data", DATA_NAME)
+    if os.path.isfile(here):
+        return here
+    try:
+        from ament_index_python.packages import get_package_share_directory
+        return os.path.join(get_package_share_directory("voice_processing"), "test_data", DATA_NAME)
+    except Exception:
+        return here
 
 
 def _items_key(items):
@@ -39,11 +50,12 @@ def compare(expected, got):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", default=DEFAULT_DATA)
+    ap.add_argument("--data", default=None, help="평가 문장 jsonl (기본: 패키지 test_data)")
     ap.add_argument("--llm-model", default=DEFAULT_LLM_MODEL)
     ap.add_argument("--items", nargs="+", default=DEFAULT_ITEM_NAMES)
     args = ap.parse_args()
 
+    args.data = args.data or default_data_path()
     rows = [json.loads(line) for line in open(args.data, encoding="utf-8") if line.strip()]
     parser = OrderParser(OpenAI(api_key=load_api_key()), item_names=args.items, model=args.llm_model)
 

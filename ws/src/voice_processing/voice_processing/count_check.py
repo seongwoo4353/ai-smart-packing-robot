@@ -1,7 +1,7 @@
 """주문 수량과 선반 위 실제 수량이 같은지 확인한다 (Phase 1).
 
 - 선반 위 수량(inventory)은 원래 인지 파트가 준다. 아직 인지 노드가 없으므로
-  `/perception/inventory` (std_msgs/String, JSON {"계란": 2, "우유": 1}) 를 받아 쓰고,
+  `/perception/inventory` (std_msgs/String, JSON {"빼빼로": 2, "오레오": 1}) 를 받아 쓰고,
   테스트할 때는 UI 에서 직접 넣는다. (토픽 이름 · 형식은 제안)
 - 수량이 맞지 않으면 주문을 보내지 않고 사용자에게 다시 묻는다.
 """

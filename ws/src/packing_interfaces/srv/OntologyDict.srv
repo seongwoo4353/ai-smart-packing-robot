@@ -1,0 +1,14 @@
+# /ontology/dict  ④ 계획 → ③ DB·온톨로지 (결정 2026-11-27 공통)
+# 카메라는 객체 인식만 한다. 물성은 DB가 관리하고, 객체 인식 결과(상품별 영어 이름)를 키로 딕셔너리를 돌려준다.
+# 키 예: pepero_almond(빼빼로) · OREO_original(오레오) · jelly_red(마이쮸) · pie(몽쉘), 대소문자 그대로
+string[] keys          # 비어 있으면 전체
+---
+bool success
+string message
+# JSON 객체 문자열. Phase 1 값:
+#   {"pepero_almond": {"size": [160, 90, 20], "temperature": "warm", "name": "빼빼로"}, ...}
+#   size        = [가로(length, 가장 긴 변), 세로(width), 깊이(height, 가장 짧은 변)] mm
+#   temperature = cool(냉장 · 냉동) | warm(상온) | hot(따뜻한 것)
+#   name        = 음성 주문 이름 [제안: 주문 이름 ↔ 키 연결용]
+# 다음 Phase: 강성, 무게 추가 (키를 더해도 srv 는 바뀌지 않음)
+string dict_json

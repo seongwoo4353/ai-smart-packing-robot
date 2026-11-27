@@ -1,7 +1,7 @@
 """음성 주문 노드 (Phase 1). 대화 흐름: docs/대화흐름.md
 
 호출어(hello_rokey 모델) → TTS·UI "네, 말씀하세요." → VAD 녹음 → STT → 해석
-  - 정지 · 취소   → TTS·UI 안내 + /voice/command 발행 (실제 동작은 voice_commands.on_* 빈칸)
+  - 정지 · 취소 · 홈으로 · 직접 교시 → TTS·UI 안내 + /voice/command 발행 (실제 동작은 manual_control 노드)
   - ok           → 수량 확인 → TTS·UI "시작하겠습니다." + /order 발행
   - 수량 부족     → TTS·UI 안내 → 다시 듣기 (N회까지)
   - 되묻기        → TTS·UI 질문 → 다시 듣기 (N회까지)
@@ -19,10 +19,9 @@ ROS 인터페이스 (모두 제안, Phase 1 임시로 std 타입 사용)
 - Topic    /db/order             std_msgs/String   : DB Order 기록 JSON (order_status 가 ok 일 때만, order_id 는 이 노드가 만든다)
 - Topic    /response             std_msgs/String   : 응답 JSON {"kind", "text", "order"} → UI
            (인터페이스 초안은 Service 지만, 전용 srv 가 생기기 전까지 Topic 으로 임시 운영)
-- Topic    /voice/command        std_msgs/String   : "stop" / "cancel"
-- Topic    /perception/inventory std_msgs/String   : (구독) 선반 위 수량 JSON {"계란": 2}
-- Topic    /ui/box_select        std_msgs/String   : (구독) 선택한 상자 "small"/"medium"/"large"
-  상자: 말로 지정("상자 1호에 적재해 줘") > UI 선택 > 없음(None). 주문 JSON 에 box · box_id · box_source 로 넣는다
+- Topic    /voice/command        std_msgs/String   : "stop" / "cancel" / "home" / "teach" (받는 쪽: manual_control)
+- Topic    /perception/inventory std_msgs/String   : (구독) 선반 위 수량 JSON {"빼빼로": 2}
+  상자는 계획이 자동으로 고른다 (결정 2026-11-27). 음성은 상자를 인식하지 않는다
 """
 import json
 import threading
@@ -42,7 +41,6 @@ from voice_processing.config import (
     DEFAULT_ITEM_NAMES, DEFAULT_LLM_MODEL, DEFAULT_STT_MODEL, DEFAULT_TTS_BACKEND,
     MAX_CLARIFY, RESPONSES, load_api_key,
 )
-from voice_processing.box_select import resolve_box
 from voice_processing.count_check import check_counts, mismatch_message
 from voice_processing.interpret import interpret
 from voice_processing.order_parser import OrderParser
@@ -91,7 +89,6 @@ class VoiceOrderNode(Node):
 
         self.busy = threading.Lock()
         self.inventory = None   # 인지 정보가 오기 전에는 수량 확인을 건너뛴다
-        self.box = None
 
         self.stt_pub = self.create_publisher(String, "/stt/text", 10)
         self.order_pub = self.create_publisher(String, "/order", 10)
@@ -100,8 +97,6 @@ class VoiceOrderNode(Node):
         self.db_pub = self.create_publisher(String, "/db/order", 10)   # 제안: db_server 가 받아 MongoDB 에 저장
         sub_group = ReentrantCallbackGroup()
         self.create_subscription(String, "/perception/inventory", self.on_inventory, LATCHED,
-                                 callback_group=sub_group)
-        self.create_subscription(String, "/ui/box_select", self.on_box, LATCHED,
                                  callback_group=sub_group)
         self.create_service(Trigger, "/voice/order", self.handle_order,
                             callback_group=MutuallyExclusiveCallbackGroup())
@@ -125,10 +120,6 @@ class VoiceOrderNode(Node):
             self.get_logger().info(f"선반 위 수량 갱신: {self.inventory}")
         except json.JSONDecodeError:
             self.get_logger().warn(f"/perception/inventory JSON 아님: {msg.data}")
-
-    def on_box(self, msg):
-        self.box = msg.data
-        self.get_logger().info(f"상자 선택: {self.box}")
 
     # ---------- 응답 ----------
     def respond(self, kind, text, order=None):
@@ -239,10 +230,10 @@ class VoiceOrderNode(Node):
             status = order["order_status"]
             self.get_logger().info(f"해석: {json.dumps(order, ensure_ascii=False)}")
 
-            if status in (voice_commands.STOP, voice_commands.CANCEL):
+            if status in voice_commands.COMMANDS:
+                # 정지 · 취소 · 홈으로 · 직접 교시 → /voice/command. 실제 동작은 manual_control 노드
                 self.cmd_pub.publish(String(data=status))
-                (voice_commands.on_stop if status == voice_commands.STOP
-                 else voice_commands.on_cancel)(self)   # 실제 동작은 비워 둠
+                voice_commands.on_command(self, status)
                 self.respond(status, RESPONSES[status], order)
                 return order
 
@@ -253,9 +244,6 @@ class VoiceOrderNode(Node):
                     order["count_mismatch"] = short
                     self.respond("count_mismatch", mismatch_message(short), order)
                     continue
-                # 상자: 말로 지정한 상자 > UI 에서 고른 상자 (없으면 None → 계획이 /alert 로 상자 선택 요청)
-                box_id, size, source = resolve_box(order.get("box_id"), self.box)
-                order["box_id"], order["box"], order["box_source"] = box_id, size, source
                 order["order_id"] = new_order_id()  # 확정된 주문에만 ID 를 붙인다
                 payload = json.dumps(order, ensure_ascii=False)
                 self.order_pub.publish(String(data=payload))

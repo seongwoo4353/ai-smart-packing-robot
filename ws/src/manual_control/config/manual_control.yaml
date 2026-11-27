@@ -1,0 +1,10 @@
+manual_control:
+  ros__parameters:
+    robot_ns: dsr01
+    command_topic: /voice/command
+    pack_action: /pack
+    home_posj: [0.0, 0.0, 90.0, 0.0, 90.0, 0.0]   # 다각도촬영 HOME_POSJ · 무게측정 JREADY 와 같음
+    home_vel: 20.0          # deg/s, 처음엔 천천히
+    home_acc: 20.0
+    refuse_home_while_packing: true   # 적재 중이면 "홈으로" 를 거부 (먼저 "멈춰")
+    service_timeout_s: 2.0

@@ -71,6 +71,8 @@ planner:
     ui_box:                       # UI 화면 상자 선택 (ros2 run ui web_ui --port 8080)
       topic: /ui/box_select       # std_msgs/String, latched [확인 필요: 메시지 타입]
       priority: order             # order: 주문 JSON box_id 우선 (음성 노드가 '말로 지정 > UI' 로 정함, 2026-11-27 통합)
+    box:
+      auto_select: true           # 결정 2026-11-27 오후: 항상 들어가는 가장 작은 상자 자동 (UI · 음성 지정 없음). false 면 고른 상자 고정 규칙. TODO: 상자 가져오기
 
     tipping:                      # 밀어서 세우기 · 눕히기 (비파지 조작). 기본 on (2026-11-27 계획): 보통 자세로 실패하면 방향을 바꿔 다시
       enabled: true               # 보통 자세로 고른 상자에 안 들어갈 때 물건 방향(가로 · 세로 · 높이)을 바꿔 다시 계획

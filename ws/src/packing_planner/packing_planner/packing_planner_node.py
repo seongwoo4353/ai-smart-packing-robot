@@ -3,8 +3,9 @@
 통신 (이름은 흐름도 '노드 사이 통신 방식' 표의 [제안] 그대로)
   Subscribe : /order                 std_msgs/String       ① 음성·LLM 주문 JSON
   Client    : /perception/objects    PerceptionObjects     ② 인지 (요청 → 개별 상품 인식 결과)
-              /ontology/query        OntologyQuery         ③ MongoDB Product 크기 + 온톨로지 물품 속성
-              /db/box                DbBox                 ③ MongoDB Box (상자 1 · 2 · 2-1호, UI 선택 우선 · 없으면 자동)
+              /ontology/dict         OntologyDict          ③ 물성 딕셔너리 JSON (인식 결과 키 → 크기 · 온도, 결정 2026-11-27). 없으면 ↓
+              /ontology/query        OntologyQuery         ③ MongoDB Product 크기 + 온톨로지 물품 속성. 없으면 config 시드
+              /db/box                DbBox                 ③ MongoDB Box (상자 1 · 2 · 2-1호. box.auto_select 면 다 들어가는 가장 작은 상자 자동)
               /db/save_run           SaveRun               ③ 회차 기록 (Packing Result)
               /db/save_instances     SaveInstances         ③ 개별 상품 측정 크기 + 쿼터니언 저장 [제안, 16:44 결정]
   Publish   : /plan/preview          PackingPlan           ⑥ UI 미리 보기 (Phase 2~), 로그
@@ -41,21 +42,21 @@ from visualization_msgs.msg import Marker, MarkerArray
 
 from packing_interfaces.action import Pack
 from packing_interfaces.msg import PackingItem, PackingPlan
-from packing_interfaces.srv import DbBox, OntologyQuery, PerceptionObjects, PlanConfirm, SaveInstances, SaveRun
+from packing_interfaces.srv import DbBox, OntologyDict, OntologyQuery, PerceptionObjects, PlanConfirm, SaveInstances, SaveRun
 
 from .bin_packing import Box, GripperSpec, PackingConfig
 from .box_selector import RuleConfig
 from .db_schema import BoxSpec
 from .grasp import MotionConfig, SceneObj, TippingConfig
 from .mongo_source import find_mongo_uri, load_catalog
-from .ontology import PlanningError, ProductInfo, load_product_seed, seed_paths
+from .ontology import PlanningError, ProductInfo, load_product_seed, products_from_dict, seed_paths
 from .order_json import (BOX_ALIAS_DEFAULT, VOICE_STOP, parse_order, parse_ui_box_select,
                          parse_voice_command, resolve_order)
 from .motion_tasks import check_tasks, interpret_result, tasks_from_plan
 from .perception_map import CLASS_TO_PRODUCT_DEFAULT, map_class, resolve_class
 from .db_schema import check_references
 from .order_json import order_document
-from .planner import (IcePackConfig, PlannerConfig, PlanResult, create_plan, product_instances,
+from .planner import (BOX_LABELS, IcePackConfig, PlannerConfig, PlanResult, create_plan, plan_in_boxes, product_instances,
                       replan_remaining, to_packing_result)
 from .transforms import BoxPose, box_to_shelf, quat_from_yaw, yaw_from_quat
 
@@ -88,6 +89,9 @@ DEFAULTS = {
     "perception.fp_reject_mm": 40.0,                                    # 크기 차이로 오검출 제외 [제안]
     "ui_box.topic": "/ui/box_select",                       # UI 화면 상자 선택 (latched)
     "ui_box.priority": "order",   # "order": 주문 JSON box_id 우선 (음성 노드가 '말로 지정 > UI' 로 정해 넣음, 2026-11-27 통합)
+    # 결정 2026-11-27 오후 (HT): 항상 다 들어가는 가장 작은 상자 자동 선택, 사용자 지정 안 씀 (UI · 음성 상자 지정 삭제됨).
+    # false 면 위 규칙(고른 상자 하나에만, BOX_TOO_SMALL / BOX_NOT_SELECTED)으로 동작. TODO: 로봇이 상자 가져오기
+    "box.auto_select": True,
     "box_pose.x": 0.45, "box_pose.y": -0.30, "box_pose.z": 0.0, "box_pose.yaw_deg": 0.0,
     "gripper.max_open_mm": 110.0, "gripper.min_grip_mm": 5.0, "gripper.open_margin_mm": 20.0,
     "gripper.finger_clearance_mm": 10.0, "gripper.finger_width_mm": 30.0, "gripper.grasp_depth_mm": 20.0,
@@ -142,6 +146,7 @@ class PlannerNode(Node):
         self._catalog = None                         # MongoDB(또는 시드) 상품 · 상자 목록, 주문마다 다시 읽음
         self._marker_pub = self.create_publisher(MarkerArray, "/plan/markers", latched)
         self._perc_cli = self.create_client(PerceptionObjects, "/perception/objects", callback_group=self._cb)
+        self._dict_cli = self.create_client(OntologyDict, "/ontology/dict", callback_group=self._cb)
         self._onto_cli = self.create_client(OntologyQuery, "/ontology/query", callback_group=self._cb)
         self._box_cli = self.create_client(DbBox, "/db/box", callback_group=self._cb)
         self._save_cli = self.create_client(SaveRun, "/db/save_run", callback_group=self._cb)
@@ -187,6 +192,10 @@ class PlannerNode(Node):
         """고른 상자 (box_id). 계획은 이 상자 하나에만 배치하고 바꾸지 않는다 (결정사항 2026-11-27).
         주문 JSON 에 상자가 없을 때만 planner 가 직접 받은 UI 선택을 쓴다."""
         order_box = self._box_alias.get(order_hint, order_hint) if order_hint else ""
+        if self._p("box.auto_select"):
+            if order_box or self._ui_box:
+                warnings.append(f"상자 자동 선택: 지정 상자(UI {self._ui_box or '-'} / 음성 {order_box or '-'})는 쓰지 않음")
+            return ""
         ui_first = self._p("ui_box.priority") == "ui"
         first, second = (self._ui_box, order_box) if ui_first else (order_box, self._ui_box)
         if first and second and first != second:
@@ -254,6 +263,11 @@ class PlannerNode(Node):
                     text = res.message if res.error_code in self.ALERT_KIND else f"계획 실패: {res.message}"
                     self._alert(order_id, text, res.error_code)
                     return
+                if replans == 0 and res.box is not None and self._p("box.auto_select"):
+                    # TODO(상자 가져오기): 지금은 사람이 계획이 고른 상자를 작업 위치(box_pose)에 놓는다
+                    label = (self._catalog.box_labels.get(res.box.box_id) if self._catalog else None) \
+                        or BOX_LABELS.get(res.box.box_id, res.box.box_id)
+                    self._alert(order_id, f"{label} 상자를 사용합니다. 작업 위치에 놓아 주세요.", "BOX_SELECTED")
                 if self._cfg.phase >= 2 and not self._wait_confirm(order_id):
                     self.get_logger().info(f"[{order_id}] 사용자 취소 또는 확인 시간 초과")
                     return
@@ -321,7 +335,11 @@ class PlannerNode(Node):
         self._known = {"product_ids": set(products), "instance_ids": {o.instance_id for o in objects}}
         preferred = self._preferred_box(parsed.box_hint, parsed.warnings)
         # D1~D5
-        res = create_plan(order, objects, products, self._get_boxes(), self._cfg, mode, preferred)
+        if self._p("box.auto_select"):
+            # 상자 전부를 넘기면 plan_in_boxes 가 다 들어가는 가장 작은 상자를 고른다
+            res = plan_in_boxes(order, objects, products, self._get_boxes(), self._cfg, mode, "")
+        else:
+            res = create_plan(order, objects, products, self._get_boxes(), self._cfg, mode, preferred)
         res.warnings = parsed.warnings + warn + res.warnings
         plan_msg = self._to_plan_msg(res, order_id, mode)
         self._preview_pub.publish(plan_msg)
@@ -349,6 +367,14 @@ class PlannerNode(Node):
         self._save_instances(order_id, objects)
         if products is not None:
             return objects, products
+        # db.source=service: ③ 물성 딕셔너리 (결정 2026-11-27: 카메라는 인식만, 물성은 DB). 인식 결과(클래스 이름)를 키로 요청
+        if self._dict_cli.wait_for_service(timeout_sec=timeout):
+            dreq = OntologyDict.Request()
+            dreq.keys = sorted({(o.class_name or o.product_id) for o in pres.objects})
+            dres = _wait(self._dict_cli.call_async(dreq), timeout, "/ontology/dict")
+            if dres.success:
+                return objects, products_from_dict(dres.dict_json, self._class_map)
+            self.get_logger().warn(f"/ontology/dict 실패: {dres.message} → /ontology/query")
         # ③ 온톨로지 (작업대에서 인식된 상품 전부 → 이름으로 주문 해석)
         if not self._onto_cli.wait_for_service(timeout_sec=timeout):
             return objects, self._ontology_fallback("/ontology/query 응답 없음")
@@ -375,13 +401,13 @@ class PlannerNode(Node):
         return dict(self._seed_products)
 
     ALERT_KIND = {"BOX_TOO_SMALL": "box_too_small", "BOX_NOT_SELECTED": "box_not_selected",
-                  "UNKNOWN_BOX": "box_not_selected"}
+                  "UNKNOWN_BOX": "box_not_selected", "BOX_SELECTED": "box_selected"}
 
     def _alert(self, order_id: str, text: str, code: str = "") -> None:
         """예외 알림 → UI. std_msgs/String JSON {"kind", "text", "order_id", "code"} (docs/인터페이스.md, 2026-11-27 통합).
         kind: box_too_small (더 큰 상자로 바꾸세요) / box_not_selected (상자를 고르세요) / plan_failed. UI 는 text 를 표시."""
         msg = {"kind": self.ALERT_KIND.get(code, "plan_failed"), "text": text, "order_id": order_id, "code": code}
-        self.get_logger().error(f"/alert {msg}")
+        (self.get_logger().info if code == "BOX_SELECTED" else self.get_logger().error)(f"/alert {msg}")
         self._alert_pub.publish(String(data=json.dumps(msg, ensure_ascii=False)))
 
     def _load_catalog(self):
