@@ -14,10 +14,13 @@ geometry_msgs/Vector3 placed_size_mm          # 놓였을 때 크기 x, y, z (z 
 float32 yaw_in_box_deg                        # 상자 안 회전 0 / 90
 # ---- 파지 방향 (계획이 정함. 손가락 여유를 이 방향 양옆에만 비워 두었으므로 제어는 바꾸지 않는다)
 string grip_axis_on_object                    # "length" | "width": 물건의 어느 변을 쥐는지 (pick_pose 로컬 x = length)
+                                              #   tipped=true 면 밀고 난 뒤 다시 잡을 때 기준이고 "height"(원래 높이 축)도 됨
 string grip_axis_in_box                       # "x" | "y": 상자 안에서 손가락이 닫히는 방향
 float32 gripper_open_width_mm                 # 벌림 폭 = 파지 폭 + 20 (최대 110)
 float32 gripper_grip_width_mm                 # 파지 폭
 float32 weight_g                              # 쥐는 힘 참고 (Phase 1 은 0 일 수 있음)
-# ---- 밀어서 눕히기 (기본 off). 자세는 제어가 계산
+# ---- 밀어서 세우기 · 눕히기 (기본 on, 2026-11-27). 보통 자세로 안 들어갈 때만 계획이 쓴다
+#   제어 순서: pick_pose 에서 tip_axis 쪽을 쥐고 멈춤턱으로 옮김 → tip_axis 방향으로 밀어 넘어뜨림
+#             → 다시 인식 → grip_axis_on_object 쪽을 쥐고 place_center_mm 에 놓기 (자세 · 밀기 거리는 제어가 계산)
 bool tipped
-string tip_axis                               # "length" | "width": 넘어진 뒤 위를 향하는 로컬 축 (tipped=false 면 "")
+string tip_axis                               # "length" | "width": 넘어진 뒤 위를 향하는 로컬 축 = 미는 축 (tipped=false 면 "")

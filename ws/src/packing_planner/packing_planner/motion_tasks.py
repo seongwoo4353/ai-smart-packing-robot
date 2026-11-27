@@ -72,6 +72,12 @@ def _grip_yaw_on_object(obj_yaw: float, axis: str) -> float:
     return normalize_grip_yaw(obj_yaw + (0.0 if axis == "length" else math.pi / 2))
 
 
+def _pick_axis(tipped: bool, grip_axis: str, tip_axis: str) -> str:
+    """처음 집을 때 쥐는 변. 밀어서 방향을 바꾸는 물건은 미는 축(tip_axis) 쪽을 쥐고 멈춤턱으로 옮긴다.
+    밀고 나서 다시 잡을 때는 grip_axis_on_object (이때 "height" = 원래 높이 축도 될 수 있음)."""
+    return (tip_axis or "width") if tipped else grip_axis
+
+
 def _grip_yaw_in_box(box_yaw: float, axis: str) -> float:
     return normalize_grip_yaw(box_yaw + (0.0 if axis == "x" else math.pi / 2))
 
@@ -85,11 +91,13 @@ def tasks_from_plan(res, box_pose: BoxPose) -> list[PickPlaceTask]:
             raise ValueError(f"{it.instance_id}: 집을 물체 정보(pick_obj) 없음")
         quat = obj.quat or quat_from_yaw(obj.yaw_rad)
         axis_obj = AXIS_ON_OBJECT.get(p.grip_axis_local, "")
+        tip_axis = AXIS_ON_OBJECT.get(p.axes[2], "") if p.tipped else ""
         axis_box = "xy"[p.grip_axis_box] if p.grip_axis_box in (0, 1) else ""
         center = (p.pos_mm[0] + p.size_mm[0] / 2.0, p.pos_mm[1] + p.size_mm[1] / 2.0, p.pos_mm[2])
         out.append(PickPlaceTask(
             it.sequence, it.instance_id, it.product_id,
-            (obj.x_m, obj.y_m, obj.z_m), tuple(quat), _grip_yaw_on_object(obj.yaw_rad, axis_obj), axis_obj,
+            (obj.x_m, obj.y_m, obj.z_m), tuple(quat),
+            _grip_yaw_on_object(obj.yaw_rad, _pick_axis(p.tipped, axis_obj, tip_axis)), axis_obj,
             center, box_to_shelf(box_pose, center), _grip_yaw_in_box(box_pose.yaw, axis_box), axis_box,
             tuple(p.size_mm), float(it.open_width_mm), float(it.grip_width_mm),
             float(p.item.weight_g or 0.0), bool(p.tipped)))
@@ -111,7 +119,9 @@ def tasks_from_msg(plan) -> list[PickPlaceTask]:
         s = it.placed_size_mm
         out.append(PickPlaceTask(
             int(it.sequence), it.instance_id, it.product_id,
-            (pos.x, pos.y, pos.z), quat, _grip_yaw_on_object(yaw_from_quat(quat), it.grip_axis_on_object),
+            (pos.x, pos.y, pos.z), quat,
+            _grip_yaw_on_object(yaw_from_quat(quat), _pick_axis(bool(it.tipped), it.grip_axis_on_object,
+                                                                 getattr(it, "tip_axis", ""))),
             it.grip_axis_on_object, center, box_to_shelf(box_pose, center),
             _grip_yaw_in_box(box_yaw, it.grip_axis_in_box), it.grip_axis_in_box, (s.x, s.y, s.z),
             float(it.gripper_open_width_mm), float(it.gripper_grip_width_mm), float(it.weight_g), bool(it.tipped)))
@@ -142,7 +152,8 @@ def check_tasks(tasks: list[PickPlaceTask], box_inner_mm: tuple[float, float, fl
     placed = [] if fixed is None else list(fixed)
     for t in tasks:
         tag = f"#{t.sequence} {t.instance_id}"
-        if t.grip_axis_on_object not in ("length", "width"):
+        allowed = ("length", "width", "height") if t.tipped else ("length", "width")
+        if t.grip_axis_on_object not in allowed:
             errs.append(f"{tag}: grip_axis_on_object={t.grip_axis_on_object!r}")
         if t.grip_axis_in_box not in ("x", "y"):
             errs.append(f"{tag}: grip_axis_in_box={t.grip_axis_in_box!r}")

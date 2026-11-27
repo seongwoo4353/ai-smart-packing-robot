@@ -81,7 +81,7 @@ DEFAULTS = {
     "perception.class_values": list(CLASS_TO_PRODUCT_DEFAULT.values()), # → product_id
     "perception.fp_reject_mm": 40.0,                                    # 크기 차이로 오검출 제외 [제안]
     "ui_box.topic": "/ui/box_select",                       # UI 화면 상자 선택 (latched)
-    "ui_box.priority": "ui",                                # "ui": 화면 선택 우선, "order": 음성 JSON box 우선 [제안]
+    "ui_box.priority": "order",   # "order": 주문 JSON box_id 우선 (음성 노드가 '말로 지정 > UI' 로 정해 넣음, 2026-11-27 통합)
     "box_pose.x": 0.45, "box_pose.y": -0.30, "box_pose.z": 0.0, "box_pose.yaw_deg": 0.0,
     "gripper.max_open_mm": 110.0, "gripper.min_grip_mm": 5.0, "gripper.open_margin_mm": 20.0,
     "gripper.finger_clearance_mm": 10.0, "gripper.finger_width_mm": 30.0, "gripper.grasp_depth_mm": 20.0,
@@ -90,7 +90,7 @@ DEFAULTS = {
     "motion.table_z_m": 0.034, "motion.transit_clearance_mm": 80.0, "motion.release_gap_mm": 2.0,
     "motion.finger_axis": "y", "motion.robot_base_in_shelf_m": [0.0, 0.0, 0.0],
     "motion.reach_max_mm": 724.0, "motion.reach_min_mm": 200.0, "motion.enforce_negative_y": True,
-    "tipping.enabled": False, "tipping.station": [0.35, -0.62, 0.0], "tipping.stopper_height_mm": 8.0,
+    "tipping.enabled": True, "tipping.station": [0.40, -0.05, 0.0], "tipping.stopper_height_mm": 8.0,
     "tipping.push_height_ratio": 0.8, "tipping.push_margin_mm": 15.0,
     "icepack.enabled": True, "icepack.product_id": "icepack", "icepack.dims_mm": [150.0, 100.0, 20.0],
     "icepack.weight_g": 300.0, "icepack.count": 1, "icepack.pick_pose": [0.20, -0.60, 0.0, 0.0],
@@ -177,7 +177,8 @@ class PlannerNode(Node):
         self.get_logger().info(f"UI 상자 선택: {box_id or '자동'}")
 
     def _preferred_box(self, order_hint: str, warnings: list) -> str:
-        """우선 상자 결정. 선호일 뿐이며, 물건이 안 들어가면 planner 가 더 큰 상자로 바꾸고 경고를 남긴다."""
+        """고른 상자 (box_id). 계획은 이 상자 하나에만 배치하고 바꾸지 않는다 (결정사항 2026-11-27).
+        주문 JSON 에 상자가 없을 때만 planner 가 직접 받은 UI 선택을 쓴다."""
         order_box = self._box_alias.get(order_hint, order_hint) if order_hint else ""
         ui_first = self._p("ui_box.priority") == "ui"
         first, second = (self._ui_box, order_box) if ui_first else (order_box, self._ui_box)
@@ -242,7 +243,9 @@ class PlannerNode(Node):
             while True:
                 self._check_abort(order_id)
                 if not res.success:
-                    self._alert(order_id, f"계획 실패: {res.message}", res.error_code)
+                    # 상자 문제는 사용자가 할 일을 그대로 보여 준다 ("더 큰 상자로 바꾸세요" / "상자를 골라 주세요")
+                    text = res.message if res.error_code in self.ALERT_KIND else f"계획 실패: {res.message}"
+                    self._alert(order_id, text, res.error_code)
                     return
                 if self._cfg.phase >= 2 and not self._wait_confirm(order_id):
                     self.get_logger().info(f"[{order_id}] 사용자 취소 또는 확인 시간 초과")
@@ -360,11 +363,15 @@ class PlannerNode(Node):
         self.get_logger().warn(f"{why} → config 시드 사용 ({len(self._seed_products)}종)")
         return dict(self._seed_products)
 
+    ALERT_KIND = {"BOX_TOO_SMALL": "box_too_small", "BOX_NOT_SELECTED": "box_not_selected",
+                  "UNKNOWN_BOX": "box_not_selected"}
+
     def _alert(self, order_id: str, text: str, code: str = "") -> None:
-        """예외 알림: 로그 + /alert (UI 화면). UI 가 문자열을 그대로 보여 주므로 사람이 읽을 문장으로 보낸다."""
-        line = f"[계획] {f'[{order_id}] ' if order_id else ''}{text}{f' ({code})' if code else ''}"
-        self.get_logger().error(line)
-        self._alert_pub.publish(String(data=line))
+        """예외 알림 → UI. std_msgs/String JSON {"kind", "text", "order_id", "code"} (docs/인터페이스.md, 2026-11-27 통합).
+        kind: box_too_small (더 큰 상자로 바꾸세요) / box_not_selected (상자를 고르세요) / plan_failed. UI 는 text 를 표시."""
+        msg = {"kind": self.ALERT_KIND.get(code, "plan_failed"), "text": text, "order_id": order_id, "code": code}
+        self.get_logger().error(f"/alert {msg}")
+        self._alert_pub.publish(String(data=json.dumps(msg, ensure_ascii=False)))
 
     def _get_boxes(self) -> list:
         try:

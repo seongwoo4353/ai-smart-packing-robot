@@ -60,17 +60,17 @@ planner:
       enforce_negative_y: true
 
     perception:                   # 인지 파트 YOLO (train_peppero_v1: YOLOv8n-seg, 클래스 peppero_almond 1개)
-      class_keys:   [peppero_almond, pepero_almond, oreo, monshell, mychew, mychew_grape]
-      class_values: [pepero_box,     pepero_box,    oreo_box, monshell_box, mychew, mychew]   # 빼빼로 외 [미정]
+      class_keys:   [peppero_almond, pepero_almond, oreo, OREO_original, monshell, pie, mychew, mychew_grape, jelly_red]
+      class_values: [pepero_almond, pepero_almond, OREO_original, OREO_original, pie, pie, jelly_red, jelly_red, jelly_red]   # 상품 DB명 (2026-11-27). 빼빼로 외 YOLO 클래스 [미정]
       fp_reject_mm: 40.0          # 측정 크기가 DB와 40mm 넘게 다르면 오검출로 제외 (배경 오검출 24건 대응) [제안]
 
     ui_box:                       # UI 화면 상자 선택 (ros2 run ui web_ui --port 8080)
       topic: /ui/box_select       # std_msgs/String, latched [확인 필요: 메시지 타입]
-      priority: ui                # ui: 화면 선택 우선 / order: 음성 JSON box 우선 [제안]
+      priority: order             # order: 주문 JSON box_id 우선 (음성 노드가 '말로 지정 > UI' 로 정함, 2026-11-27 통합)
 
-    tipping:                      # 밀어서 눕히기 (비파지 조작). 기본 off (팀 결정 17:17)
-      enabled: false              # true 면 눕혔을 때 더 작은 상자가 되는 경우에만 밀기 동작 추가
-      station: [0.35, -0.62, 0.0] # [확인 필요] 멈춤턱 중심 x, y (m), 미는 방향 yaw (deg)
+    tipping:                      # 밀어서 세우기 · 눕히기 (비파지 조작). 기본 on (2026-11-27 계획): 보통 자세로 실패하면 방향을 바꿔 다시
+      enabled: true               # 보통 자세로 고른 상자에 안 들어갈 때 물건 방향(가로 · 세로 · 높이)을 바꿔 다시 계획
+      station: [0.40, -0.05, 0.0] # [확인 필요] 멈춤턱 중심 x, y (m), 미는 방향 yaw (deg). 도달 724mm 안 가정값
       stopper_height_mm: 8.0      # [확인 필요] 멈춤턱 높이
       push_height_ratio: 0.8      # 미는 높이 = 물건 높이 × 0.8
       push_margin_mm: 15.0        # 무게중심이 축을 넘은 뒤 더 미는 거리

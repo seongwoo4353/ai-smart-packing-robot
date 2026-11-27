@@ -48,18 +48,26 @@ class Order:
     items: tuple[OrderItem, ...] = ()
     conditions: tuple[str, ...] = ()
     raw_text: str = ""                             # STT 원문
+    box: str | None = None                         # small | medium | large (2026-11-27 통합)
+    box_id: str | None = None                      # [FK → Box] "1" | "2" | "2-1"
+    box_source: str | None = None                  # voice | ui
 
     @classmethod
     def from_doc(cls, d: dict) -> "Order":
         return cls(str(d["order_id"]), d.get("order_status", ""), d.get("mode", "simple") or "simple",
                    tuple(OrderItem(i.get("name", ""), int(i.get("count", 1)), i.get("product_id", "") or "")
                          for i in d.get("items", [])),
-                   tuple(d.get("conditions", []) or []), d.get("raw_text", ""))
+                   tuple(d.get("conditions", []) or []), d.get("raw_text", ""),
+                   d.get("box"), d.get("box_id"), d.get("box_source"))
 
     def to_doc(self) -> dict:
-        return {"order_id": self.order_id, "order_status": self.order_status, "mode": self.mode,
-                "items": [i.to_doc() for i in self.items], "conditions": list(self.conditions),
-                "raw_text": self.raw_text}
+        doc = {"order_id": self.order_id, "order_status": self.order_status, "mode": self.mode,
+               "items": [i.to_doc() for i in self.items], "conditions": list(self.conditions),
+               "raw_text": self.raw_text}
+        # 음성 /db/order 가 먼저 넣은 상자 정보를 계획 저장(upsert)이 None 으로 덮지 않게, 값이 있을 때만 넣는다
+        doc.update({k: v for k, v in (("box", self.box), ("box_id", self.box_id), ("box_source", self.box_source))
+                    if v is not None})
+        return doc
 
 
 # --------------------------------------------------------------------------- 2. Product · 3. Box
@@ -180,6 +188,8 @@ def check_references(*, product_ids=(), box_ids=(), order_ids=(), instance_ids=(
         for it in order.items:
             if it.product_id and it.product_id not in P:
                 errs.append(f"Order.items[{it.name}].product_id={it.product_id} 가 Product 에 없음")
+        if B and order.box_id and order.box_id not in B:
+            errs.append(f"Order.box_id={order.box_id} 가 Box 에 없음")
     for ins in instances:
         if ins.product_id not in P:
             errs.append(f"ProductInstance {ins.instance_id}.product_id={ins.product_id} 가 Product 에 없음")

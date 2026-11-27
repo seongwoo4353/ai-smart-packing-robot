@@ -4,7 +4,7 @@ import os
 
 from packing_planner.grasp import SceneObj
 from packing_planner.ontology import load_box_seed, load_product_seed, seed_paths
-from packing_planner.planner import PlannerConfig, create_plan, replan_remaining
+from packing_planner.planner import PlannerConfig, create_plan, plan_in_boxes, replan_remaining
 from packing_planner.sim_scene import inventory_to_scene, resolve_name, simulate_pack
 
 MONGO, ONTO = seed_paths()
@@ -22,9 +22,9 @@ def test_seed_paths_found_without_ros():
 
 
 def test_resolve_name_aliases_and_ids():
-    assert resolve_name("빼빼로", PRODUCTS) == "pepero_box"
-    assert resolve_name("빼빼로 아몬드", PRODUCTS) == "pepero_box"
-    assert resolve_name("oreo_box", PRODUCTS) == "oreo_box"
+    assert resolve_name("빼빼로", PRODUCTS) == "pepero_almond"
+    assert resolve_name("빼빼로 아몬드", PRODUCTS) == "pepero_almond"
+    assert resolve_name("OREO_original", PRODUCTS) == "OREO_original"
     assert resolve_name("계란", PRODUCTS) == ""
 
 
@@ -38,9 +38,39 @@ def test_inventory_to_scene_layout():
     assert [(o.x_m, o.y_m) for o in again] == [(o.x_m, o.y_m) for o in objs]   # 재인식해도 같은 위치
 
 
-def test_default_inventory_all_reachable():
-    objs, _ = inventory_to_scene({"빼빼로": 2, "오레오": 1, "마이쮸": 2}, PRODUCTS)
-    assert len(objs) == 5 and all(0.2 < math.dist((o.x_m, o.y_m, 0.25), (0, 0, 0)) < 0.70 for o in objs)
+REAL_SET = {"빼빼로": 1, "오레오": 1, "몽쉘": 1, "마이쮸": 1}     # 실제 선반 위 물건 (2026-11-27)
+
+
+def test_real_set_scene_reachable_and_monshell_standing():
+    objs, warns = inventory_to_scene(REAL_SET, PRODUCTS)
+    assert len(objs) == 4 and all(0.2 < math.dist((o.x_m, o.y_m, 0.25), (0, 0, 0)) < 0.70 for o in objs)
+    mon = next(o for o in objs if o.product_id == "pie")
+    assert mon.quat != (0.0, 0.0, 0.0, 1.0) and any("몽쉘" in w for w in warns)   # 눕히면 RG2 로 못 집어서 세워 둠
+
+
+def _real_plan(inv, box):
+    shelf, _ = _scene(inv)
+    order = {}
+    for o in shelf:
+        order[o.product_id] = order.get(o.product_id, 0) + 1
+    return create_plan(order, shelf, PRODUCTS, BOXES, PlannerConfig(), "simple", box)
+
+
+def test_real_set_fits_box2_by_standing_pepero():
+    """빼빼로 + 몽쉘(세움): 보통 자세로는 안 들어가서, 빼빼로를 밀어서 세워(160×20, 높이 90) 2호에 넣는다."""
+    for inv in ({"빼빼로": 1, "몽쉘": 1}, REAL_SET):
+        res = _real_plan(inv, "2")
+        assert res.success, res.message
+        pep = next(it for it in res.items if it.product_id == "pepero_almond")
+        assert pep.placement.tipped and sorted(pep.placement.size_mm) == [20, 90, 160]
+        assert pep.placement.size_mm[2] == 90 and pep.grip_width_mm == 20
+        assert not next(it for it in res.items if it.product_id == "pie").placement.tipped
+
+
+def test_real_set_too_small_boxes_fail_without_switching():
+    for box in ("1", "2-1"):                                    # 2-1호 높이 100 < 세운 몽쉘 110
+        res = _real_plan(REAL_SET, box)
+        assert res.error_code == "BOX_TOO_SMALL" and "더 큰 상자로 바꾸세요" in res.message
 
 
 def test_inventory_objects_do_not_overlap():
@@ -69,7 +99,7 @@ def test_sim_flow_plan_fail_replan():
     """가짜 인지 → 계획 → 가짜 /pack 에서 2번째 실패 → 재인식(같은 물체) → 남은 물건 재계획 → 성공."""
     shelf, _ = _scene({"빼빼로": 2, "마이쮸": 2})
     cfg = PlannerConfig()
-    res = create_plan({"pepero_box": 2, "mychew": 2}, shelf, PRODUCTS, BOXES, cfg)
+    res = plan_in_boxes({"pepero_almond": 2, "jelly_red": 2}, shelf, PRODUCTS, BOXES, cfg)
     assert res.success, res.message
     ids = [it.instance_id for it in res.items]
     sim = simulate_pack(ids, [it.placement.pos_mm for it in res.items], 1, "GRASP_FAILED")

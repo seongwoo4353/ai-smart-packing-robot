@@ -32,7 +32,7 @@ class Harness:
     """노드 묶음 + 주문 보내기 + 결과 모으기."""
 
     def __init__(self, fail_at=-1, fail_reason="GRASP_FAILED", inventory=None, box_pose=None):
-        inv = json.dumps(inventory or {"빼빼로": 2, "오레오": 1, "마이쮸": 3}, ensure_ascii=False)
+        inv = json.dumps(inventory or {"빼빼로": 1, "오레오": 1, "몽쉘": 1, "마이쮸": 1}, ensure_ascii=False)   # 실제 물건
         over = [Parameter("service_timeout_s", value=0.5), Parameter("pack_timeout_s", value=30.0)]
         if box_pose:                                        # 상자 위치는 실측 전 가정값이라 시험마다 바꿔 볼 수 있게
             over += [Parameter("box_pose.x", value=box_pose[0]), Parameter("box_pose.y", value=box_pose[1])]
@@ -45,7 +45,7 @@ class Harness:
         self.order_pub = self.client.create_publisher(String, "/order", 10)
         self.previews, self.alerts = [], []
         self.client.create_subscription(PackingPlan, "/plan/preview", self.previews.append, LATCHED)
-        self.client.create_subscription(String, "/alert", lambda m: self.alerts.append(m.data), 10)
+        self.client.create_subscription(String, "/alert", lambda m: self.alerts.append(json.loads(m.data)), 10)
         self.executor = MultiThreadedExecutor(num_threads=6)
         for n in (self.planner, self.perception, self.pack, self.client):
             self.executor.add_node(n)
@@ -53,11 +53,14 @@ class Harness:
         self.thread.start()
         self._wait(lambda: self.order_pub.get_subscription_count() > 0, 5, "/order 구독 연결")
 
-    def order(self, items, order_id="T-1", box=None):
+    BOX_ID = {"small": "1", "medium": "2", "large": "2-1"}
+
+    def order(self, items, order_id="T-1", box="medium"):
+        """음성 노드와 같은 형식. box: small | medium | large (None = 상자 안 고름)."""
         msg = {"order_id": order_id, "order_status": "ok", "mode": "simple", "raw_text": "시험 주문",
                "items": [{"name": n, "count": c} for n, c in items.items()], "conditions": [], "question": ""}
         if box:
-            msg["box"] = box
+            msg.update(box=box, box_id=self.BOX_ID[box], box_source="ui")
         self.order_pub.publish(String(data=json.dumps(msg, ensure_ascii=False)))
 
     def _wait(self, cond, timeout, what):
@@ -86,6 +89,8 @@ class Harness:
 def ros_context():
     os.environ["ROS_DOMAIN_ID"] = str(random.randint(150, 200))   # 다른 ROS 프로그램과 분리
     os.environ.pop("CYCLONEDDS_URI", None)                        # 64MB 버퍼 설정 없이 기본값으로
+    os.environ["PACKING_PLANNER_CONFIG"] = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                                        "config")  # 소스의 시드 (설치본이 예전 것일 수 있음)
     rclpy.init()
     yield
     rclpy.shutdown()
@@ -99,10 +104,10 @@ def harness(request):
 
 
 def test_order_to_pack_success(harness):
-    harness.order({"빼빼로": 2, "마이쮸": 1})
+    harness.order({"빼빼로": 1, "마이쮸": 1})
     harness.wait_pack_success()
     plan, result = harness.pack.history[-1]
-    assert result.success and len(plan.items) == 3 and plan.box_id in ("1", "2", "2-1")
+    assert result.success and len(plan.items) == 2 and plan.box_id in ("1", "2", "2-1")
     for it in plan.items:                                   # TCP 자세 대신 집기 위치 · 놓을 자리 · 쥐는 방향
         assert it.pick_pose.header.frame_id == "shelf" and it.pick_pose.pose.position.y < 0
         assert it.grip_axis_on_object in ("length", "width") and it.grip_axis_in_box in ("x", "y")
@@ -113,17 +118,43 @@ def test_order_to_pack_success(harness):
     assert harness.pack.violations == []                     # 제어 쪽 check_tasks 로 본 goal 도 약속에 맞음
 
 
-def test_ui_box_choice_is_used(harness):
-    harness.order({"빼빼로": 1}, box="medium")
+def test_real_set_all_four_in_box2(harness):
+    """실제 4종 1개씩: 몽쉘은 세워 둔 채로, 빼빼로는 밀어서 세워 2호에 (2026-11-27)."""
+    harness.order({"빼빼로": 1, "오레오": 1, "몽쉘": 1, "마이쮸": 1}, box="medium")
     harness.wait_pack_success()
-    assert harness.pack.history[-1][0].box_id == "2"
+    plan, result = harness.pack.history[-1]
+    assert result.success and plan.box_id == "2" and len(plan.items) == 4
+    tipped = [it for it in plan.items if it.tipped]
+    assert [it.product_id for it in tipped] == ["pepero_almond"] and tipped[0].tip_axis in ("length", "width")
+    assert harness.pack.violations == [] and harness.alerts == []
+
+
+def test_ui_box_choice_is_used(harness):
+    harness.order({"빼빼로": 1}, box="small")
+    harness.wait_pack_success()
+    assert harness.pack.history[-1][0].box_id == "1"
+
+
+def test_box_too_small_alert_and_no_switch(harness):
+    """결정사항 2026-11-27: 고른 상자에 안 들어가면 바꾸지 않고 /alert box_too_small, 주문 중단."""
+    harness.order({"오레오": 1}, box="small")
+    harness.wait_alert()
+    a = harness.alerts[0]
+    assert a["kind"] == "box_too_small" and a["code"] == "BOX_TOO_SMALL" and a["order_id"] == "T-1"
+    assert "더 큰 상자로 바꾸세요" in a["text"] and harness.pack.history == []
+
+
+def test_box_not_selected_alert(harness):
+    harness.order({"빼빼로": 1}, box=None)
+    harness.wait_alert()
+    assert harness.alerts[0]["kind"] == "box_not_selected" and harness.pack.history == []
 
 
 @pytest.mark.parametrize("harness,items", [
-    ({"fail_at": 1, "fail_reason": "GRASP_FAILED"}, {"빼빼로": 1, "마이쮸": 2}),
+    ({"fail_at": 1, "fail_reason": "GRASP_FAILED"}, {"빼빼로": 1, "오레오": 1, "마이쮸": 1}),
     # 막은 자리 말고 다른 자리로 옮겨야 하므로 상자 전체가 도달 범위 안에 있도록 상자를 가깝게 둔다.
     # 기본 가정값 (0.45, -0.30) 이면 2호 먼 쪽 절반이 724mm 밖이라 INVALID_PLAN 이 된다 (box_pose 실측 필요)
-    ({"fail_at": 0, "fail_reason": "IK_FAILED", "box_pose": (0.25, -0.20)}, {"마이쮸": 3}),
+    ({"fail_at": 0, "fail_reason": "IK_FAILED", "box_pose": (0.25, -0.20)}, {"마이쮸": 1, "빼빼로": 1}),
 ], indirect=["harness"])
 def test_pack_failure_then_replan(harness, items):
     # 2호(UI 선택). 막은 자리 때문에 남은 자리가 없으면 REPLAN_NO_SPACE → /alert 로 멈춘다 (아래 시험)
@@ -138,13 +169,14 @@ def test_pack_failure_then_replan(harness, items):
 
 @pytest.mark.parametrize("harness", [{"fail_at": 0, "fail_reason": "IK_FAILED"}], indirect=True)
 def test_replan_no_space_in_small_box_sends_alert(harness):
-    harness.order({"빼빼로": 1, "마이쮸": 2}, box="small")
+    harness.order({"빼빼로": 1, "마이쮸": 1}, box="small")
     harness.wait_alert(timeout=30)
-    assert "REPLAN_NO_SPACE" in harness.alerts[0] and len(harness.pack.history) == 1
+    assert harness.alerts[0]["code"] == "REPLAN_NO_SPACE" and harness.alerts[0]["kind"] == "plan_failed"
+    assert len(harness.pack.history) == 1
 
 
 def test_unknown_item_sends_alert(harness):
     harness.order({"계란": 2})
     harness.wait_alert()
-    assert harness.alerts[0].startswith("[계획] [T-1]")
+    assert harness.alerts[0]["order_id"] == "T-1" and harness.alerts[0]["code"] == "UNKNOWN_PRODUCT"
     assert harness.pack.history == []

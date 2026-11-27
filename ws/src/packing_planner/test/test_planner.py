@@ -1,10 +1,11 @@
 """ROS 없이 실행되는 계획 파트 테스트: python3 -m pytest test/ -q
 
 데이터: config/mongo_seed.json (MongoDB ERD 필드) + config/ontology_seed.json (온톨로지 속성). 치수는 가정값.
-물건은 4종(18:25 팀 결정): 빼빼로(pepero_box) · 오레오(oreo_box) · 몽쉘(monshell_box) · 마이쮸(mychew).
+물건은 4종(18:25 팀 결정): 빼빼로(pepero_almond) · 오레오(OREO_original) · 몽쉘(pie) · 마이쮸(jelly_red).
 Phase 2·3 속성(귀중품·취급주의·온도)이 필요한 테스트는 이 4종에 속성만 바꿔서 쓴다 (snack()).
 """
 import json
+from dataclasses import replace
 import math
 import os
 
@@ -18,7 +19,7 @@ from packing_planner.db_schema import BoxSpec, Order, PerceptionResult, Product,
 from packing_planner.grasp import SceneObj
 from packing_planner.ontology import PlanningError, ProductInfo, load_box_seed, load_product_seed
 from packing_planner.order_json import parse_voice_order
-from packing_planner.planner import IcePackConfig, PlannerConfig, _phase_mask, create_plan, to_packing_result
+from packing_planner.planner import IcePackConfig, PlannerConfig, _phase_mask, create_plan, plan_in_boxes, to_packing_result
 from packing_planner.transforms import BoxPose, matrix_to_zyz_deg, quat_from_yaw, quat_to_matrix, tool_down_quat
 
 CDIR = os.path.join(os.path.dirname(__file__), "..", "config")
@@ -29,8 +30,8 @@ GRIP, CFG = GripperSpec(), PackingConfig()
 # 알고리즘 자체 검증용: 17:28 이전 그리퍼 여유(벌림 +10, 손가락 공간 0). 실제 설정 결과는 test_gripper_* 참고
 GRIP_ALG = GripperSpec(open_margin_mm=10.0, finger_clearance_mm=0.0)
 SPOTS = [(0.20, -0.45), (0.32, -0.45), (0.44, -0.45), (0.20, -0.35), (0.32, -0.35)]
-SNACKS = ["pepero_box", "oreo_box", "monshell_box", "mychew"]
-GRIPPABLE = ["pepero_box", "oreo_box", "mychew"]        # 몽쉘은 눕힌 자세 짧은 변 110 + 20 > 110 → 위에서 못 집음
+SNACKS = ["pepero_almond", "OREO_original", "pie", "jelly_red"]
+GRIPPABLE = ["pepero_almond", "OREO_original", "jelly_red"]        # 몽쉘은 눕힌 자세 짧은 변 110 + 20 > 110 → 위에서 못 집음
 
 
 def snack(pid, new_id=None, **props):
@@ -57,7 +58,7 @@ def plan(ids, cfg=PlannerConfig(), products=PRODUCTS, conf=0.9, mode="simple"):
     order = {}
     for i in ids:
         order[i] = order.get(i, 0) + 1
-    return create_plan(order, scene_for(ids, conf, products), products, BOXES, cfg, mode)
+    return plan_in_boxes(order, scene_for(ids, conf, products), products, BOXES, cfg, mode)
 
 
 def no_stack_violations(items):
@@ -85,8 +86,8 @@ def test_seed_is_four_snacks():
 
 def test_ontology_valuable_flag():
     assert not any(p.is_valuable for p in PRODUCTS.values())          # Phase 1 과자 4종은 일반 물건
-    valuable = snack("mychew", is_valuable=True)                      # Phase 3 가정: 마이쮸를 귀중품으로
-    item = Item("x", "mychew", valuable.local_dims(), is_valuable=True)
+    valuable = snack("jelly_red", is_valuable=True)                      # Phase 3 가정: 마이쮸를 귀중품으로
+    item = Item("x", "jelly_red", valuable.local_dims(), is_valuable=True)
     assert item.no_stack_reason(CFG) == "귀중품"
 
 
@@ -99,8 +100,8 @@ INSTANCE_FIELDS = {"instance_id", "product_id", "perception_result_id", "instanc
 def test_order_doc_matches_atlas_schema():
     o = Order.from_doc({"order_id": "ORD001", "order_status": "ok", "mode": "simple", "conditions": [],
                         "raw_text": "빼빼로 두 개 포장해 줘",
-                        "items": [{"name": "빼빼로", "count": 2, "product_id": "pepero_box"}]})
-    assert o.items[0].product_id == "pepero_box" and o.items[0].count == 2
+                        "items": [{"name": "빼빼로", "count": 2, "product_id": "pepero_almond"}]})
+    assert o.items[0].product_id == "pepero_almond" and o.items[0].count == 2
     assert set(o.to_doc()) == ORDER_FIELDS and set(o.to_doc()["items"][0]) == {"name", "count", "product_id"}
 
 
@@ -109,15 +110,16 @@ def test_order_items_product_id_filled_by_planner():
     from packing_planner.order_json import order_document
     parsed = parse_order(NEW_ORDER)
     links: dict = {}
-    resolve_order(parsed, scene_for(["pepero_box", "pepero_box"]), {k: v.product_name for k, v in PRODUCTS.items()},
+    resolve_order(parsed, scene_for(["pepero_almond", "pepero_almond"]), {k: v.product_name for k, v in PRODUCTS.items()},
                   links=links)
     doc = order_document(parsed, links).to_doc()
-    assert set(doc) == ORDER_FIELDS
-    assert doc["items"] == [{"name": "빼빼로", "count": 2, "product_id": "pepero_box"}]
+    # 실제 스키마 + 상자 정보(box · box_id · box_source, 2026-11-27 통합: DB Order 에 추가 필요). 값이 있을 때만 들어감
+    assert ORDER_FIELDS <= set(doc) <= ORDER_FIELDS | {"box", "box_id", "box_source"}
+    assert doc["items"] == [{"name": "빼빼로", "count": 2, "product_id": "pepero_almond"}]
 
 
 def test_packing_result_matches_atlas_schema():
-    res = plan(["mychew", "oreo_box"])
+    res = plan(["jelly_red", "OREO_original"])
     doc = to_packing_result(res, "ORD001", "PK001", "completed").to_doc()
     assert set(doc) == PACKING_FIELDS and doc["box_id"] == res.box.box_id and doc["packing_status"] == "completed"
     assert [p["instance_id"] for p in doc["placements"]] == [it.instance_id for it in res.items]   # 적재 순서
@@ -125,13 +127,13 @@ def test_packing_result_matches_atlas_schema():
     assert set(pl) == {"instance_id", "position", "rotation"}
     assert set(pl["position"]) == set(pl["rotation"]) == {"x", "y", "z"}
     assert pl["rotation"]["x"] == pl["rotation"]["y"] == 0.0                     # 세운 그대로 (z축 회전만)
-    assert to_packing_result(plan(["monshell_box"]), "ORD001", "PK001").to_doc()["packing_status"] == "failed"
+    assert to_packing_result(plan(["pie"]), "ORD001", "PK001").to_doc()["packing_status"] == "failed"
 
 
 def test_perception_result_doc_reads_detections():
     d = {"perception_result_id": "PR001", "order_id": "ORD001", "original_image_path": "a.jpg",
          "cropped_image_path": "b.jpg",
-         "detections": [{"product_id": "pepero_box", "class_name": "peppero_almond", "confidence": 0.92,
+         "detections": [{"product_id": "pepero_almond", "class_name": "peppero_almond", "confidence": 0.92,
                          "pose": {"position": {"x": 0.2, "y": -0.45, "z": 0.0},
                                   "orientation": {"x": 0, "y": 0, "z": 0, "w": 1}, "frame_id": "shelf"}}]}
     r = PerceptionResult.from_doc(d)
@@ -141,9 +143,9 @@ def test_perception_result_doc_reads_detections():
 def test_foreign_key_check():
     """FK 는 MongoDB 가 강제하지 않으므로 계획이 저장 전에 검사한다."""
     from packing_planner.planner import product_instances
-    res = plan(["mychew", "oreo_box"])
+    res = plan(["jelly_red", "OREO_original"])
     pr = to_packing_result(res, "ORD001", "PK001", "completed")
-    inst = product_instances(scene_for(["mychew", "oreo_box"]))
+    inst = product_instances(scene_for(["jelly_red", "OREO_original"]))
     ok = check_references(product_ids=PRODUCTS, box_ids=[b.box_id for b in BOXES], instances=inst, packing=pr)
     assert ok == []
     bad = check_references(product_ids=PRODUCTS, box_ids=["B001"], instances=inst[:1], packing=pr)
@@ -156,16 +158,16 @@ VOICE = {"run_id": "2026-11-26_001", "raw_text": "포장해줘", "status": "ok",
 
 
 def test_voice_empty_items_means_all_detected():
-    objs = scene_for(["oreo_box", "mychew", "pepero_box"])
+    objs = scene_for(["OREO_original", "jelly_red", "pepero_almond"])
     run_id, order, warns = parse_voice_order(VOICE, objs)
     assert run_id == "2026-11-26_001"
-    assert order == {"oreo_box": 1, "mychew": 1, "pepero_box": 1}
+    assert order == {"OREO_original": 1, "jelly_red": 1, "pepero_almond": 1}
     assert any("전부 적재" in w for w in warns)
 
 
 def test_voice_items_and_status():
-    _, order, _ = parse_voice_order({**VOICE, "items": [{"product_id": "mychew", "quantity": 2}, "oreo_box"]}, [])
-    assert order == {"mychew": 2, "oreo_box": 1}
+    _, order, _ = parse_voice_order({**VOICE, "items": [{"product_id": "jelly_red", "quantity": 2}, "OREO_original"]}, [])
+    assert order == {"jelly_red": 2, "OREO_original": 1}
     with pytest.raises(PlanningError) as e:
         parse_voice_order({**VOICE, "status": "need_clarification", "question": "어떤 과자요?"}, [])
     assert e.value.code == "ORDER_NOT_READY" and "과자" in e.value.message
@@ -230,7 +232,7 @@ def test_rule4_photo_stack():
 
 
 def test_rule_mode_end_to_end_records_traces():
-    res = plan(["oreo_box", "pepero_box", "mychew"], cfg=PlannerConfig(mode="rule"))
+    res = plan(["OREO_original", "pepero_almond", "jelly_red"], cfg=PlannerConfig(mode="rule"))
     assert res.success and res.box_traces
     assert res.method in ("rule", "search")
 
@@ -238,22 +240,22 @@ def test_rule_mode_end_to_end_records_traces():
 # ---------------------------------------------------------------- Phase 01 · 02 · 예외
 def test_monshell_too_wide_for_rg2():
     """몽쉘 230×110×60 을 눕혀 두면 짧은 변 110 + 여유 20 = 130 > RG2 110 → 위에서 못 집음."""
-    res = plan(["monshell_box", "oreo_box"])
-    assert res.error_code == "GRIP_WIDTH_EXCEEDED" and "monshell_box(110mm)" in res.message
+    res = plan(["pie", "OREO_original"])
+    assert res.error_code == "GRIP_WIDTH_EXCEEDED" and "pie(110mm)" in res.message
 
 
 def test_monshell_standing_on_side_is_grippable():
     """옆으로 세워 두면(높이 110, 짧은 변 60) 60 + 20 = 80 ≤ 110 → 집을 수 있음. 높이 110 이라 2호."""
     q = (math.sin(math.pi / 4), 0.0, 0.0, math.cos(math.pi / 4))       # 상품 y축(110)이 위로
-    obj = [SceneObj("INST-1", "monshell_box", 0.9, 0.3, -0.4, 0.0, 0.0, (0.0, 0.0, 0.0), q)]
-    res = create_plan({"monshell_box": 1}, obj, PRODUCTS, BOXES, PlannerConfig())
+    obj = [SceneObj("INST-1", "pie", 0.9, 0.3, -0.4, 0.0, 0.0, (0.0, 0.0, 0.0), q)]
+    res = plan_in_boxes({"pie": 1}, obj, PRODUCTS, BOXES, PlannerConfig())
     assert res.success and res.box.box_id == "2" and res.items[0].grip_width_mm == pytest.approx(60)
 
 
 def _p3_products():
     """Phase 3 가정: 마이쮸 = 귀중품, 빼빼로 = 취급주의(부서지기 쉬움 0.8). 크기는 그대로."""
-    return {**PRODUCTS, "mychew": snack("mychew", is_valuable=True),
-            "pepero_box": snack("pepero_box", fragility=0.8)}
+    return {**PRODUCTS, "jelly_red": snack("jelly_red", is_valuable=True),
+            "pepero_almond": snack("pepero_almond", fragility=0.8)}
 
 
 def test_phase03_combinations_are_valid_when_planned():
@@ -270,21 +272,21 @@ def test_phase03_combinations_are_valid_when_planned():
 
 def _temp_products():
     """온도 층 테스트 가정: 같은 과자를 냉장·냉동 보관했다고 보고 온도 속성만 바꾼다."""
-    return {"pepero_cold": snack("pepero_box", "pepero_cold", temperature="cold"),
-            "mychew_frozen": snack("mychew", "mychew_frozen", temperature="frozen"),
-            "oreo_room": snack("oreo_box", "oreo_room"),
-            "mychew_room": snack("mychew", "mychew_room")}
+    return {"pepero_cold": snack("pepero_almond", "pepero_cold", temperature="cold"),
+            "mychew_frozen": snack("jelly_red", "mychew_frozen", temperature="frozen"),
+            "oreo_room": snack("OREO_original", "oreo_room"),
+            "mychew_room": snack("jelly_red", "mychew_room")}
 
 
 def test_cold_not_on_room_item():
     # 상온 빼빼로(160×90×20) 위에 냉장 마이쮸(120×30×10)를 올리면 안 됨, 상온 마이쮸는 됨
-    room = Placement(Item("R", "pepero_box", (160, 90, 20), temperature="room"), (16, 50, 0), (160, 90, 20),
+    room = Placement(Item("R", "pepero_almond", (160, 90, 20), temperature="room"), (16, 50, 0), (160, 90, 20),
                      (0, 1, 2), 1, 1, 90, 15)
-    cold = Item("C", "mychew", (120, 30, 10), temperature="cold")
+    cold = Item("C", "jelly_red", (120, 30, 10), temperature="cold")
     box = Box("b", (220, 190, 90))
     assert check_placement((30, 80, 20), (120, 30, 10), 1, box, [room], GRIP, CFG, cold) is None
     assert check_placement((30, 80, 20), (120, 30, 10), 1, box, [room], GRIP, CFG,
-                           Item("R2", "mychew", (120, 30, 10))) is not None
+                           Item("R2", "jelly_red", (120, 30, 10))) is not None
 
 
 def test_phase1_cold_bottom_room_top():
@@ -303,17 +305,17 @@ def test_phase1_cold_bottom_room_top():
 
 
 def test_same_kind_mode_groups_items():
-    ids = ["pepero_box", "mychew", "pepero_box", "mychew"]
+    ids = ["pepero_almond", "jelly_red", "pepero_almond", "jelly_red"]
     res = plan(ids, mode="same_kind")
     assert res.success
     seq = [it.product_id for it in res.items]
-    assert seq in (["pepero_box", "pepero_box", "mychew", "mychew"], ["mychew", "mychew", "pepero_box", "pepero_box"])
+    assert seq in (["pepero_almond", "pepero_almond", "jelly_red", "jelly_red"], ["jelly_red", "jelly_red", "pepero_almond", "pepero_almond"])
 
 
 def test_phase_mask():
-    valuable = snack("mychew", is_valuable=True)
+    valuable = snack("jelly_red", is_valuable=True)
     assert _phase_mask(valuable, 1).is_valuable is False and _phase_mask(valuable, 3).is_valuable is True
-    round_ = snack("oreo_box", shape="cylinder")                     # Phase 2 형태 규칙 확인용 가정
+    round_ = snack("OREO_original", shape="cylinder")                     # Phase 2 형태 규칙 확인용 가정
     assert _phase_mask(round_, 1).shape == "box" and _phase_mask(round_, 2).shape == "cylinder"
 
 
@@ -326,18 +328,18 @@ def test_icepack_contact_ratio():
 
 
 def test_error_codes():
-    six = {"pepero_box": 3, "oreo_box": 2, "mychew": 1}
-    assert create_plan(six, [], PRODUCTS, BOXES, PlannerConfig()).error_code == "TOO_MANY_ITEMS"
-    assert create_plan({"mychew": 2}, scene_for(["mychew"]), PRODUCTS, BOXES, PlannerConfig()).error_code == "ORDER_MISMATCH"
-    assert plan(["mychew"], conf=0.3).error_code == "ORDER_MISMATCH"
-    assert create_plan({"tofu": 1}, [], PRODUCTS, BOXES, PlannerConfig()).error_code == "UNKNOWN_PRODUCT"
+    six = {"pepero_almond": 3, "OREO_original": 2, "jelly_red": 1}
+    assert plan_in_boxes(six, [], PRODUCTS, BOXES, PlannerConfig()).error_code == "TOO_MANY_ITEMS"
+    assert plan_in_boxes({"jelly_red": 2}, scene_for(["jelly_red"]), PRODUCTS, BOXES, PlannerConfig()).error_code == "ORDER_MISMATCH"
+    assert plan(["jelly_red"], conf=0.3).error_code == "ORDER_MISMATCH"
+    assert plan_in_boxes({"tofu": 1}, [], PRODUCTS, BOXES, PlannerConfig()).error_code == "UNKNOWN_PRODUCT"
 
 
 def test_negative_y_and_reach():
-    res = plan(["oreo_box", "mychew"])
+    res = plan(["OREO_original", "jelly_red"])
     assert all(p.position[1] <= 0 for it in res.items for p in it.poses.values())
-    assert plan(["oreo_box", "mychew"], cfg=PlannerConfig(box_pose=BoxPose(0.45, 0.05, 0, 0))).error_code == "INVALID_PLAN"
-    assert plan(["oreo_box", "mychew"], cfg=PlannerConfig(box_pose=BoxPose(1.5, -0.3, 0, 0))).error_code in (
+    assert plan(["OREO_original", "jelly_red"], cfg=PlannerConfig(box_pose=BoxPose(0.45, 0.05, 0, 0))).error_code == "INVALID_PLAN"
+    assert plan(["OREO_original", "jelly_red"], cfg=PlannerConfig(box_pose=BoxPose(1.5, -0.3, 0, 0))).error_code in (
         "UNREACHABLE", "INVALID_PLAN")
 
 
@@ -392,12 +394,12 @@ def snack_items(ids):
 
 
 def test_ems_largest_first_order():
-    items = snack_items(["mychew", "oreo_box", "pepero_box"])          # 부피 14 / 550 / 288 cm³
-    assert [i.product_id for i in size_order(items, CFG)] == ["oreo_box", "pepero_box", "mychew"]
+    items = snack_items(["jelly_red", "OREO_original", "pepero_almond"])          # 부피 14 / 550 / 288 cm³
+    assert [i.product_id for i in size_order(items, CFG)] == ["OREO_original", "pepero_almond", "jelly_red"]
 
 
 def test_ems_no_overlap_with_rg2_clearance():
-    items = snack_items(["oreo_box", "pepero_box", "pepero_box", "mychew", "mychew"])
+    items = snack_items(["OREO_original", "pepero_almond", "pepero_almond", "jelly_red", "jelly_red"])
     r, traces = select_box_ems(items, _boxes(), GRIP, CFG)
     assert r is not None and r.complete
     for k, p in enumerate(r.placements):
@@ -406,7 +408,7 @@ def test_ems_no_overlap_with_rg2_clearance():
 
 
 def test_ems_preferred_box_first():
-    items = snack_items(["pepero_box"])
+    items = snack_items(["pepero_almond"])
     r, traces = select_box_ems(items, _boxes(), GRIP, CFG, "2-1")
     assert r.box.box_id == "2-1"
     r, _ = select_box_ems(items, _boxes(), GRIP, CFG)
@@ -414,7 +416,7 @@ def test_ems_preferred_box_first():
 
 
 def test_ems_execution_order_largest_first():
-    res = plan(["oreo_box", "pepero_box", "mychew"])
+    res = plan(["OREO_original", "pepero_almond", "jelly_red"])
     assert res.method in ("ems", "exact")
     floor = [it for it in res.items if it.placement.pos_mm[2] < 1]
     vols = [it.placement.item.volume for it in floor]
@@ -436,10 +438,10 @@ def test_parse_new_order_format():
 
 
 def test_resolve_names():
-    objs = scene_for(["pepero_box", "pepero_box", "oreo_box"])
+    objs = scene_for(["pepero_almond", "pepero_almond", "OREO_original"])
     names = {k: v.product_name for k, v in PRODUCTS.items()}
     order, warns = resolve_order(parse_order(NEW_ORDER), objs, names)
-    assert order == {"pepero_box": 2}
+    assert order == {"pepero_almond": 2}
     with pytest.raises(PlanningError) as e:
         resolve_order(parse_order({**NEW_ORDER, "items": [{"name": "두부", "count": 1}]}), objs, names)
     assert e.value.code == "UNKNOWN_PRODUCT"
@@ -452,9 +454,9 @@ def test_resolve_names():
 
 def test_pepero_order_end_to_end_large_box():
     """'빼빼로 두 개 포장해 줘' + box large → 2-1호. 빼빼로 짧은 변 90 + 여유 20 = 110 = RG2 최대 (딱 맞음)."""
-    objs = scene_for(["pepero_box", "pepero_box", "oreo_box"])
+    objs = scene_for(["pepero_almond", "pepero_almond", "OREO_original"])
     order, _ = resolve_order(parse_order(NEW_ORDER), objs, {k: v.product_name for k, v in PRODUCTS.items()})
-    res = create_plan(order, objs, PRODUCTS, BOXES, PlannerConfig(), "simple", "2-1")
+    res = plan_in_boxes(order, objs, PRODUCTS, BOXES, PlannerConfig(), "simple", "2-1")
     assert res.success and res.box.box_id == "2-1" and len(res.items) == 2
     assert all(it.open_width_mm == pytest.approx(110) for it in res.items)
     assert res.free_spaces                                     # 남은 빈 공간 보고
@@ -462,7 +464,7 @@ def test_pepero_order_end_to_end_large_box():
 
 def test_measured_instance_doc():
     """ProductInstance 문서: 실제 스키마 필드만 (측정 크기는 DB 에 필드가 없어 저장하지 않음)."""
-    d = [m.to_doc() for m in measured_instances(scene_for(["pepero_box"]))][0]
+    d = [m.to_doc() for m in measured_instances(scene_for(["pepero_almond"]))][0]
     assert set(d) == INSTANCE_FIELDS and d["perception_result_id"] == "PER-1"
     assert set(d["instance_pose"]) == {"position", "orientation", "frame_id"}
     assert set(d["instance_pose"]["orientation"]) == {"x", "y", "z", "w"}
@@ -485,7 +487,7 @@ def test_quick_reject():
 
 def test_bnb_finds_smaller_box_than_ems():
     """빼빼로 1 + 오레오 3: EMS 는 2-1호가 필요했지만 분기 한정은 2호 배치를 찾는다 (현재 그리퍼 여유 20/10)."""
-    items = snack_items(["pepero_box", "oreo_box", "oreo_box", "oreo_box"])
+    items = snack_items(["pepero_almond", "OREO_original", "OREO_original", "OREO_original"])
     ems, _ = select_box_ems(items, _boxes(), GRIP, CFG)
     ex, traces = select_box_exact(items, _boxes(), GRIP, CFG)
     assert ems.box.box_id == "2-1" and ex.box.box_id == "2" and ex.optimal
@@ -495,7 +497,7 @@ def test_bnb_finds_smaller_box_than_ems():
 
 
 def test_bnb_never_worse_than_ems():
-    items = snack_items(["oreo_box", "pepero_box", "pepero_box", "mychew", "mychew"])
+    items = snack_items(["OREO_original", "pepero_almond", "pepero_almond", "jelly_red", "jelly_red"])
     box = Box("2", (270, 180, 150))
     ems = ems_pack_best(items, box, GRIP, CFG)
     ex = exact_pack(items, box, GRIP, CFG, ems)
@@ -504,13 +506,13 @@ def test_bnb_never_worse_than_ems():
 
 def test_bnb_proves_infeasible():
     # 몽쉘 5개: 부피로는 2-1호(8.33L)에 7.6L 라 빠른 탈락이 안 되지만, 실제 배치는 어느 상자에도 불가
-    shells = snack_items(["monshell_box"] * 5)
+    shells = snack_items(["pie"] * 5)
     r, traces = select_box_exact(shells, _boxes(), GRIP_ALG, CFG)
     assert r is None and len(traces) == 3
 
 
 def test_planner_default_is_exact():
-    res = plan(["oreo_box", "pepero_box", "mychew"])
+    res = plan(["OREO_original", "pepero_almond", "jelly_red"])
     # 오레오 긴 변 220 + 벽 간격 6×2 > 1호 211 → 2호
     assert res.success and res.method == "exact" and res.box.box_id == "2"
 
@@ -520,12 +522,16 @@ def test_quaternion_only_uses_db_size():
     """CV 가 치수 없이 쿼터니언만 줄 때: DB 크기(오레오 220×50×50)를 쿼터니언으로 돌려 높이를 찾는다."""
     import math as m
     up = (0.0, m.sin(-m.pi / 4), 0.0, m.cos(m.pi / 4))           # 상품 x축(길이 220)이 위를 향하도록 세움
-    standing = [SceneObj("INST-1", "oreo_box", 0.9, 0.3, -0.4, 0.0, 0.0, (0.0, 0.0, 0.0), up)]
-    res = create_plan({"oreo_box": 1}, standing, PRODUCTS, BOXES, PlannerConfig())
+    standing = [SceneObj("INST-1", "OREO_original", 0.9, 0.25, -0.20, 0.0, 0.0, (0.0, 0.0, 0.0), up)]
+    no_tip = replace(PlannerConfig(), tipping=replace(PlannerConfig().tipping, enabled=False))
+    res = plan_in_boxes({"OREO_original": 1}, standing, PRODUCTS, BOXES, no_tip)
     assert res.error_code == "NO_FEASIBLE_BOX"                   # 세운 높이 220 > 모든 상자 (2호도 150-6=144)
     assert all("크기 초과" in t for t in res.box_traces)
-    lying = [SceneObj("INST-1", "oreo_box", 0.9, 0.3, -0.4, 0.0, 0.0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0))]
-    res = create_plan({"oreo_box": 1}, lying, PRODUCTS, BOXES, PlannerConfig())
+    # 밀어서 눕히기(기본 on): 높이 220 → 눕혀서 높이 50 → 2호 (2026-11-27)
+    res = create_plan({"OREO_original": 1}, standing, PRODUCTS, BOXES, PlannerConfig(), "simple", "2")
+    assert res.success and res.items[0].placement.tipped and res.items[0].placement.size_mm[2] == pytest.approx(50)
+    lying = [SceneObj("INST-1", "OREO_original", 0.9, 0.3, -0.4, 0.0, 0.0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0))]
+    res = plan_in_boxes({"OREO_original": 1}, lying, PRODUCTS, BOXES, PlannerConfig())
     assert res.success and res.box.box_id == "2"             # 눕히면 높이 50, 긴 변 220+12 > 1호 → 2호
 
 
@@ -540,14 +546,15 @@ TALL_OBJ = [SceneObj("INST-1", "tall", 0.9, 0.25, -0.45, 0, 0, (0.15, 0.07, 0.08
 TIP_ON = PlannerConfig(tipping=TippingConfig(enabled=True, station=(0.35, -0.45, 0.0)))
 
 
-def test_tipping_off_by_default():
-    assert PlannerConfig().tipping.enabled is False
-    res = create_plan({"tall": 1}, TALL_OBJ, TALL, BOXES, PlannerConfig())
-    assert res.box.box_id == "2" and not any(it.placement.tipped for it in res.items)
+def test_tipping_on_by_default_but_not_used_when_normal_pose_fits():
+    """기본 on (2026-11-27). 고른 상자에 보통 자세로 들어가면 밀지 않는다."""
+    assert PlannerConfig().tipping.enabled is True
+    res = create_plan({"tall": 1}, TALL_OBJ, TALL, BOXES, PlannerConfig(), "simple", "2")
+    assert res.success and not any(it.placement.tipped for it in res.items)
 
 
 def test_tipping_on_gives_smaller_box_with_push_steps():
-    res = create_plan({"tall": 1}, TALL_OBJ, TALL, BOXES, TIP_ON)
+    res = plan_in_boxes({"tall": 1}, TALL_OBJ, TALL, BOXES, TIP_ON)
     assert res.success and res.box.box_id == "1"
     it = res.items[0]
     assert it.placement.tipped and it.placement.size_mm[2] == 70
@@ -559,14 +566,14 @@ def test_tipping_on_gives_smaller_box_with_push_steps():
 
 
 def test_tipping_not_used_when_box_is_same():
-    res = create_plan({"oreo_box": 1}, scene_for(["oreo_box"]), PRODUCTS, BOXES, TIP_ON)
+    res = plan_in_boxes({"OREO_original": 1}, scene_for(["OREO_original"]), PRODUCTS, BOXES, TIP_ON)
     assert res.success and not any(it.placement.tipped for it in res.items)
 
 
 def test_tipping_excludes_fragile_valuable_round():
     assert not tip_eligible(Item("a", "cup", (85, 85, 100), fragility=0.8), CFG)
-    assert not tip_eligible(Item("b", "mychew", (120, 30, 10), is_valuable=True), CFG)
-    assert not tip_eligible(Item("c", "oreo_box", (220, 50, 50), shape="sphere"), CFG)
+    assert not tip_eligible(Item("b", "jelly_red", (120, 30, 10), is_valuable=True), CFG)
+    assert not tip_eligible(Item("c", "OREO_original", (220, 50, 50), shape="sphere"), CFG)
     assert tip_eligible(Item("d", "box", (150, 70, 100)), CFG)
 
 
@@ -603,7 +610,7 @@ def test_gripper_margins_default():
 
 
 def test_gripper_finger_gap_10mm_each_side():
-    items = snack_items(["oreo_box", "pepero_box", "pepero_box", "mychew", "mychew"])
+    items = snack_items(["OREO_original", "pepero_almond", "pepero_almond", "jelly_red", "jelly_red"])
     ex, _ = select_box_exact(items, _boxes(), GRIP, CFG)
     assert ex.box.box_id == "2"
     for k, p in enumerate(ex.placements):
@@ -620,7 +627,7 @@ VOICE_ROWS = [json.loads(l) for l in open(os.path.join(os.path.dirname(__file__)
 # 음성 파트 테스트 문장은 아직 기본 물건 목록(계란·우유) 기준이라, 계획 쪽 테스트에서는 과자 이름으로 바꿔 넣는다
 # [요청] 음성 파트 DEFAULT_ITEM_NAMES 를 ["빼빼로", "오레오", "몽쉘", "마이쮸"] 로 바꾸기
 VOICE_NAME = {"계란": "빼빼로", "우유": "오레오"}
-VOICE_PID = {"빼빼로": "pepero_box", "오레오": "oreo_box"}
+VOICE_PID = {"빼빼로": "pepero_almond", "오레오": "OREO_original"}
 
 
 def voice_publish(expected, box="large"):
@@ -646,11 +653,11 @@ def test_voice_phase1_sentences(row):
     assert parsed.mode == exp["mode"]
     assert parsed.names == {VOICE_NAME[i["name"]]: i["count"] for i in exp["items"]}
     shelf = [VOICE_PID[n] for n, c in parsed.names.items() for _ in range(c)] if parsed.names \
-        else ["pepero_box", "oreo_box", "mychew"]
+        else ["pepero_almond", "OREO_original", "jelly_red"]
     objs = scene_for(shelf)
     order, _ = resolve_order(parsed, objs, {k: v.product_name for k, v in PRODUCTS.items()})
     want = {VOICE_PID[n]: c for n, c in parsed.names.items()}
-    assert order == (want or {"pepero_box": 1, "oreo_box": 1, "mychew": 1})
+    assert order == (want or {"pepero_almond": 1, "OREO_original": 1, "jelly_red": 1})
 
 
 @pytest.mark.parametrize("said,name", [("몽셀", "몽쉘"), ("몽쉘통통", "몽쉘"), ("빼빼로 아몬드", "빼빼로"),
@@ -675,9 +682,9 @@ def test_voice_snack_plan_end_to_end():
     """'오레오 하나랑 빼빼로 세 개 넣어 줘' → 계획 성공. 오레오 긴 변 220 이라 2호 이상."""
     parsed = parse_order(voice_publish(VOICE_ROWS[12]["expected"], box=None))
     assert parsed.names == {"오레오": 1, "빼빼로": 3}
-    objs = scene_for(["oreo_box", "pepero_box", "pepero_box", "pepero_box"])
+    objs = scene_for(["OREO_original", "pepero_almond", "pepero_almond", "pepero_almond"])
     order, _ = resolve_order(parsed, objs, {k: v.product_name for k, v in PRODUCTS.items()})
-    res = create_plan(order, objs, PRODUCTS, BOXES, PlannerConfig(), parsed.mode)
+    res = plan_in_boxes(order, objs, PRODUCTS, BOXES, PlannerConfig(), parsed.mode)
     assert res.success and res.box.box_id != "1" and len(res.items) == 4
 
 
@@ -687,14 +694,14 @@ from dataclasses import replace as _rp
 from packing_planner.planner import replan_remaining
 from packing_planner.validator import validate_plan
 
-RP_IDS = ["oreo_box", "pepero_box", "mychew", "mychew", "pepero_box"]
-RP_ORDER = {"oreo_box": 1, "pepero_box": 2, "mychew": 2}
+RP_IDS = ["OREO_original", "pepero_almond", "jelly_red", "jelly_red", "pepero_almond"]
+RP_ORDER = {"OREO_original": 1, "pepero_almond": 2, "jelly_red": 2}
 RP_CFG = PlannerConfig()
 
 
 def _first_plan():
     objs = scene_for(RP_IDS)
-    res = create_plan(RP_ORDER, objs, PRODUCTS, BOXES, RP_CFG)
+    res = plan_in_boxes(RP_ORDER, objs, PRODUCTS, BOXES, RP_CFG)
     assert res.success and len(res.items) == 5
     return objs, res
 
@@ -735,9 +742,14 @@ def test_replan_no_space_when_placed_item_drifted():
     first = res.items[0]
     actual = {first.instance_id: (60.0, 60.0, 0.0)}                              # 상자 가운데로 크게 밀림
     shelf = [o for o in objs if o.instance_id != first.instance_id]
-    r = replan_remaining(res, 1, res.items[1].instance_id, "GRASP_FAILED", shelf, PRODUCTS, RP_CFG,
+    no_tip = replace(RP_CFG, tipping=replace(RP_CFG.tipping, enabled=False))
+    r = replan_remaining(res, 1, res.items[1].instance_id, "GRASP_FAILED", shelf, PRODUCTS, no_tip,
                          placed_actual=actual)
     assert not r.success and r.error_code == "REPLAN_NO_SPACE" and r.box.box_id == res.box.box_id
+    # 방향 바꾸기(기본 on)면 남은 물건을 세우거나 눕혀서 같은 상자에 넣는다 (2026-11-27)
+    r = replan_remaining(res, 1, res.items[1].instance_id, "GRASP_FAILED", shelf, PRODUCTS, RP_CFG,
+                         placed_actual=actual)
+    assert r.success and r.box.box_id == res.box.box_id and any(it.placement.tipped for it in r.items)
 
 
 def test_replan_bad_completed_count():
@@ -778,10 +790,10 @@ from packing_planner.perception_map import filter_false_positives, map_class, ma
 
 
 def test_yolo_class_to_product():
-    assert map_class("peppero_almond") == "pepero_box"            # 학습된 클래스 (best.pt names)
-    assert map_class("pepero_box") == "pepero_box"                # 이미 product_id 면 그대로
+    assert map_class("peppero_almond") == "pepero_almond"            # 학습된 클래스 (best.pt names)
+    assert map_class("pepero_almond") == "pepero_almond"                # 이미 product_id 면 그대로
     objs = map_objects([SceneObj("I1", "peppero_almond", 0.9, 0.2, -0.4, 0, 0, (0.16, 0.09, 0.02), (0, 0, 0, 1))])
-    assert objs[0].product_id == "pepero_box"
+    assert objs[0].product_id == "pepero_almond"
 
 
 def test_yolo_false_positive_filtered_by_size():
@@ -791,11 +803,11 @@ def test_yolo_false_positive_filtered_by_size():
     kept, warn = filter_false_positives(map_objects([real, arm]), PRODUCTS, 40.0)
     assert [o.instance_id for o in kept] == ["I1"] and "오검출" in warn[0]
     # 계획 전체: 빼빼로 1개 주문 → 팔은 빠지고 진짜 빼빼로만 계획
-    res = create_plan({"pepero_box": 1}, [real, arm], PRODUCTS, BOXES, PlannerConfig())
+    res = plan_in_boxes({"pepero_almond": 1}, [real, arm], PRODUCTS, BOXES, PlannerConfig())
     assert res.success and [it.instance_id for it in res.items] == ["I1"]
     assert any("오검출" in w for w in res.warnings)
     # 빼빼로 2개 주문인데 진짜는 1개 → 팔을 세지 않으므로 ORDER_MISMATCH
-    assert create_plan({"pepero_box": 2}, [real, arm], PRODUCTS, BOXES, PlannerConfig()).error_code == "ORDER_MISMATCH"
+    assert plan_in_boxes({"pepero_almond": 2}, [real, arm], PRODUCTS, BOXES, PlannerConfig()).error_code == "ORDER_MISMATCH"
 
 
 # ---------------------------------------------------------------- 제어가 그 자리에 못 놓음 (IK_FAILED · OUT_OF_REACH)
@@ -810,9 +822,9 @@ BLOCK_CFG = PlannerConfig(motion=_MC(reach_max_mm=10_000.0))
 
 def _roomy_plan():
     """빈 자리가 남는 주문: 마이쮸 3개를 2호에."""
-    ids = ["mychew"] * 3
+    ids = ["jelly_red"] * 3
     objs = scene_for(ids)
-    res = create_plan({"mychew": 3}, objs, PRODUCTS, BOXES, BLOCK_CFG, "simple", "2")
+    res = plan_in_boxes({"jelly_red": 3}, objs, PRODUCTS, BOXES, BLOCK_CFG, "simple", "2")
     assert res.success and res.box.box_id == "2"
     return objs, res
 
@@ -852,3 +864,42 @@ def test_replan_no_space_message_mentions_blocked_spot():
     objs, res = _first_plan()                                                    # 2호에 5개, 빈 자리 거의 없음
     r = replan_remaining(res, 0, res.items[0].instance_id, "IK_FAILED", objs, PRODUCTS, RP_CFG)
     assert r.error_code == "REPLAN_NO_SPACE" and "못 놓는 자리 1곳" in r.message
+
+
+
+# ---------------------------------------------------------------- 고른 상자에만 계획 (결정사항 2026-11-27 공통)
+from packing_planner.order_json import order_document
+
+
+def _scene_plan(ids, box):
+    order = {}
+    for i in ids:
+        order[i] = order.get(i, 0) + 1
+    return create_plan(order, scene_for(ids), PRODUCTS, BOXES, PlannerConfig(), "simple", box)
+
+
+def test_create_plan_uses_only_chosen_box():
+    res = _scene_plan(["jelly_red", "jelly_red"], "2")
+    assert res.success and res.box.box_id == "2"            # 1호에 들어가도 고른 2호에 계획
+
+
+def test_create_plan_box_too_small_does_not_switch():
+    res = _scene_plan(["OREO_original"], "1")                       # 오레오 220 + 간격 12 > 1호 211
+    assert not res.success and res.error_code == "BOX_TOO_SMALL" and res.box is None
+    assert res.message == "물건이 소(1호) 상자에 다 들어가지 않습니다. 더 큰 상자로 바꾸세요."
+
+
+def test_create_plan_box_not_selected_and_unknown():
+    assert _scene_plan(["jelly_red"], "").error_code == "BOX_NOT_SELECTED"
+    assert _scene_plan(["jelly_red"], "box_3").error_code == "UNKNOWN_BOX"
+
+
+def test_order_box_id_priority_and_document():
+    """음성 노드가 box_id(말로 지정 > UI) 를 넣으면 그것을 쓴다. Order 문서에도 상자 정보가 남는다."""
+    o = parse_order({"order_id": "T", "order_status": "ok", "items": [{"name": "빼빼로", "count": 1}],
+                     "box": "small", "box_id": "1", "box_source": "voice"})
+    assert o.box_hint == "1" and o.box_source == "voice"
+    doc = order_document(o).to_doc()
+    assert (doc["box"], doc["box_id"], doc["box_source"]) == ("small", "1", "voice")
+    old = parse_order({"order_id": "T", "order_status": "ok", "items": [], "box": "medium"})
+    assert old.box_hint == "medium" and "box_id" not in order_document(old).to_doc()

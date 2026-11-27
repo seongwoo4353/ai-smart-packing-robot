@@ -36,7 +36,7 @@ class FakePerception(Node):
     def __init__(self, **kwargs) -> None:
         super().__init__("fake_perception", **kwargs)
         self.declare_parameter("plan_frame", "shelf")
-        self.declare_parameter("default_inventory", '{"빼빼로": 2, "오레오": 1, "마이쮸": 2}')
+        self.declare_parameter("default_inventory", '{"빼빼로": 1, "오레오": 1, "몽쉘": 1, "마이쮸": 1}')   # 실제 물건 1개씩
         self.declare_parameter("origin_m", [0.15, -0.18])
         self.declare_parameter("table_z_m", 0.034)
         self._products = load_product_seed(*seed_paths())
