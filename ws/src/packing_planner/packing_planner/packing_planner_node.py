@@ -3,19 +3,19 @@
 통신 (이름은 흐름도 '노드 사이 통신 방식' 표의 [제안] 그대로)
   Subscribe : /order                 std_msgs/String       ① 음성·LLM 주문 JSON
   Client    : /perception/objects    PerceptionObjects     ② 인지 (요청 → 개별 상품 인식 결과)
-              /ontology/dict         OntologyDict          ③ 물성 딕셔너리 JSON (인식 결과 키 → 크기 · 온도, 결정 2026-11-27)
-              /db/box                DbBox                 ③ MongoDB Box (상자 1 · 2 · 2-1호, 항상 들어가는 가장 작은 상자 자동 선택)
+              /ontology/dict         OntologyDict          ③ 물성 딕셔너리 JSON (인식 결과 키 → 크기 · 온도, 결정 2026-11-27). 없으면 ↓
+              /ontology/query        OntologyQuery         ③ MongoDB Product 크기 + 온톨로지 물품 속성. 없으면 config 시드
+              /db/box                DbBox                 ③ MongoDB Box (상자 1 · 2 · 2-1호. box.auto_select 면 다 들어가는 가장 작은 상자 자동)
               /db/save_run           SaveRun               ③ 회차 기록 (Packing Result)
               /db/save_instances     SaveInstances         ③ 개별 상품 측정 크기 + 쿼터니언 저장 [제안, 16:44 결정]
   Publish   : /plan/preview          PackingPlan           ⑥ UI 미리 보기 (Phase 2~), 로그
-              /alert                 std_msgs/String       ⑥ UI 알림 JSON {kind, text, order_id, code} (box_selected / plan_failed)
               /plan/markers          MarkerArray           RViz 확인용
   Server    : /plan/confirm          PlanConfirm           ⑥ UI 확인·취소 (Phase 2~)
   Action    : /pack                  Pack                  ⑤ 제어 (goal: 계획 + 상자)
 
 처리 순서
   /order 수신(16:44 형식: order_id·order_status·items[name,count]·mode·box)
-  → /perception/objects → /db/save_instances(측정값) → /ontology/dict(인식된 상품) → 이름→product_id
+  → /perception/objects → /db/save_instances(측정값) → /ontology/query(인식된 상품) → 이름→product_id
   → /db/box → create_plan(D1~D5, 기본 EMS: 큰 것부터 + 빈 공간 채우기)
   → /plan/preview → (Phase 1: 바로, Phase 2~: /plan/confirm 후) /pack goal
   → result 성공: /db/save_run / 실패: 재인식·재계획 (retry_max 회까지) → 그래도 실패면 중단
@@ -42,19 +42,20 @@ from visualization_msgs.msg import Marker, MarkerArray
 
 from packing_interfaces.action import Pack
 from packing_interfaces.msg import PackingItem, PackingPlan
-from packing_interfaces.srv import DbBox, OntologyDict, PerceptionObjects, PlanConfirm, SaveInstances, SaveRun
+from packing_interfaces.srv import DbBox, OntologyDict, OntologyQuery, PerceptionObjects, PlanConfirm, SaveInstances, SaveRun
 
 from .bin_packing import Box, GripperSpec, PackingConfig
 from .box_selector import RuleConfig
 from .db_schema import BoxSpec
 from .grasp import MotionConfig, SceneObj, TippingConfig
-from .ontology import PlanningError, ProductInfo, products_from_dict
+from .ontology import PlanningError, ProductInfo, load_product_seed, products_from_dict, seed_paths
 from .order_json import (BOX_ALIAS_DEFAULT, VOICE_STOP, parse_order, parse_ui_box_select,
                          parse_voice_command, resolve_order)
+from .motion_tasks import check_tasks, interpret_result, tasks_from_plan
 from .perception_map import CLASS_TO_PRODUCT_DEFAULT, map_class
 from .db_schema import check_references
 from .order_json import order_document
-from .planner import (REASONS_BLOCK_SPOT, IcePackConfig, PlannerConfig, PlanResult, create_plan, product_instances,
+from .planner import (IcePackConfig, PlannerConfig, PlanResult, create_plan, plan_in_boxes, product_instances,
                       replan_remaining, to_packing_result)
 from .transforms import BoxPose, box_to_shelf, quat_from_yaw, yaw_from_quat
 
@@ -67,6 +68,7 @@ DEFAULTS = {
     "service_timeout_s": 3.0,
     "confirm_timeout_s": 60.0,             # Phase 2~: UI 확인 대기
     "pack_timeout_s": 300.0,
+    "ontology.seed_fallback": True,   # /ontology/query 가 없으면 config 시드(mongo_seed · ontology_seed)로 계산 (db_server 전까지)
     "retry_max": 3,                        # [미정] 재시도 횟수 N
     "min_confidence": 0.6,
     "dim_tolerance_mm": 10.0,
@@ -80,8 +82,10 @@ DEFAULTS = {
     "perception.class_values": list(CLASS_TO_PRODUCT_DEFAULT.values()), # → product_id
     "perception.fp_reject_mm": 40.0,                                    # 크기 차이로 오검출 제외 [제안]
     "ui_box.topic": "/ui/box_select",                       # UI 화면 상자 선택 (latched)
-    "ui_box.priority": "ui",                                # "ui": 화면 선택 우선, "order": 음성 JSON box 우선 (box.auto_select 가 false 일 때만)
-    "box.auto_select": True,                                # 결정 2026-11-27: 항상 들어가는 가장 작은 상자 자동 선택, 사용자 지정은 쓰지 않음
+    "ui_box.priority": "order",   # "order": 주문 JSON box_id 우선 (음성 노드가 '말로 지정 > UI' 로 정해 넣음, 2026-11-27 통합)
+    # 결정 2026-11-27 오후 (HT): 항상 다 들어가는 가장 작은 상자 자동 선택, 사용자 지정 안 씀 (UI · 음성 상자 지정 삭제됨).
+    # false 면 위 규칙(고른 상자 하나에만, BOX_TOO_SMALL / BOX_NOT_SELECTED)으로 동작. TODO: 로봇이 상자 가져오기
+    "box.auto_select": True,
     "box_pose.x": 0.45, "box_pose.y": -0.30, "box_pose.z": 0.0, "box_pose.yaw_deg": 0.0,
     "gripper.max_open_mm": 110.0, "gripper.min_grip_mm": 5.0, "gripper.open_margin_mm": 20.0,
     "gripper.finger_clearance_mm": 10.0, "gripper.finger_width_mm": 30.0, "gripper.grasp_depth_mm": 20.0,
@@ -90,7 +94,7 @@ DEFAULTS = {
     "motion.table_z_m": 0.034, "motion.transit_clearance_mm": 80.0, "motion.release_gap_mm": 2.0,
     "motion.finger_axis": "y", "motion.robot_base_in_shelf_m": [0.0, 0.0, 0.0],
     "motion.reach_max_mm": 724.0, "motion.reach_min_mm": 200.0, "motion.enforce_negative_y": True,
-    "tipping.enabled": False, "tipping.station": [0.35, -0.62, 0.0], "tipping.stopper_height_mm": 8.0,
+    "tipping.enabled": True, "tipping.station": [0.40, -0.05, 0.0], "tipping.stopper_height_mm": 8.0,
     "tipping.push_height_ratio": 0.8, "tipping.push_margin_mm": 15.0,
     "icepack.enabled": True, "icepack.product_id": "icepack", "icepack.dims_mm": [150.0, 100.0, 20.0],
     "icepack.weight_g": 300.0, "icepack.count": 1, "icepack.pick_pose": [0.20, -0.60, 0.0, 0.0],
@@ -107,8 +111,8 @@ def _wait(future, timeout_s: float, what: str):
 
 
 class PlannerNode(Node):
-    def __init__(self) -> None:
-        super().__init__("planner")
+    def __init__(self, **kwargs) -> None:
+        super().__init__("planner", **kwargs)
         self._cb = ReentrantCallbackGroup()
         for name, value in DEFAULTS.items():
             self.declare_parameter(name, value)
@@ -131,10 +135,12 @@ class PlannerNode(Node):
         self._ui_box = ""
         self.create_subscription(String, self._p("ui_box.topic"), self._on_ui_box, latched, callback_group=self._cb)
         self._preview_pub = self.create_publisher(PackingPlan, "/plan/preview", latched)
+        self._alert_pub = self.create_publisher(String, "/alert", 10)   # UI web_ui 가 받아 화면에 표시
+        self._seed_products: dict[str, ProductInfo] | None = None
         self._marker_pub = self.create_publisher(MarkerArray, "/plan/markers", latched)
-        self._alert_pub = self.create_publisher(String, "/alert", 10)   # UI(web_ui)가 text 를 표시
         self._perc_cli = self.create_client(PerceptionObjects, "/perception/objects", callback_group=self._cb)
-        self._onto_cli = self.create_client(OntologyDict, "/ontology/dict", callback_group=self._cb)
+        self._dict_cli = self.create_client(OntologyDict, "/ontology/dict", callback_group=self._cb)
+        self._onto_cli = self.create_client(OntologyQuery, "/ontology/query", callback_group=self._cb)
         self._box_cli = self.create_client(DbBox, "/db/box", callback_group=self._cb)
         self._save_cli = self.create_client(SaveRun, "/db/save_run", callback_group=self._cb)
         self._inst_cli = self.create_client(SaveInstances, "/db/save_instances", callback_group=self._cb)
@@ -163,11 +169,6 @@ class PlannerNode(Node):
         self.get_logger().warn(f"음성 {'정지' if cmd == VOICE_STOP else '취소'} 명령 → 진행 중 주문 중단"
                                f"{' (/pack goal 취소 요청)' if handle is not None else ''}")
 
-    def _alert(self, kind: str, text: str, order_id: str, code: str = "") -> None:
-        """UI 알림 (docs/인터페이스.md /alert). web_ui 는 text 를 화면에 띄운다."""
-        self._alert_pub.publish(String(data=json.dumps(
-            {"kind": kind, "text": text, "order_id": order_id, "code": code}, ensure_ascii=False)))
-
     def _check_abort(self, order_id: str) -> None:
         if self._abort.is_set():
             raise PlanningError("ORDER_CANCELLED", f"[{order_id}] 음성 정지·취소로 중단")
@@ -181,11 +182,8 @@ class PlannerNode(Node):
         self.get_logger().info(f"UI 상자 선택: {box_id or '자동'}")
 
     def _preferred_box(self, order_hint: str, warnings: list) -> str:
-        """우선 상자 결정. 선호일 뿐이며, 물건이 안 들어가면 planner 가 더 큰 상자로 바꾸고 경고를 남긴다.
-
-        box.auto_select(기본 true, 결정 2026-11-27): 사용자 지정(UI · 음성)은 쓰지 않고 "" 를 돌려준다
-        → create_plan 이 부피가 작은 상자부터 시도해 다 들어가는 가장 작은 상자를 고른다.
-        """
+        """고른 상자 (box_id). 계획은 이 상자 하나에만 배치하고 바꾸지 않는다 (결정사항 2026-11-27).
+        주문 JSON 에 상자가 없을 때만 planner 가 직접 받은 UI 선택을 쓴다."""
         order_box = self._box_alias.get(order_hint, order_hint) if order_hint else ""
         if self._p("box.auto_select"):
             if order_box or self._ui_box:
@@ -244,6 +242,7 @@ class PlannerNode(Node):
         threading.Thread(target=self._run_order, args=(msg.data,), daemon=True).start()
 
     def _run_order(self, order_json: str) -> None:
+        order_id = ""
         try:
             self._abort.clear()                       # 새 주문마다 이전 정지·취소 상태를 지운다
             parsed = parse_order(order_json)
@@ -253,46 +252,53 @@ class PlannerNode(Node):
             while True:
                 self._check_abort(order_id)
                 if not res.success:
-                    self.get_logger().error(f"[{order_id}] 계획 실패 {res.error_code}: {res.message} (⑤ /alert)")
-                    self._alert("plan_failed", f"계획 실패: {res.message}", order_id, res.error_code)
+                    # 상자 문제는 사용자가 할 일을 그대로 보여 준다 ("더 큰 상자로 바꾸세요" / "상자를 골라 주세요")
+                    text = res.message if res.error_code in self.ALERT_KIND else f"계획 실패: {res.message}"
+                    self._alert(order_id, text, res.error_code)
                     return
-                if replans == 0 and res.box is not None:
-                    # TODO(상자 가져오기): 지금은 사람이 고른 상자를 작업 위치(box_pose)에 놓는다.
-                    #       나중에 로봇이 상자 보관 위치에서 res.box.box_id 상자를 가져오는 단계를 /pack 앞에 넣는다.
-                    self._alert("box_selected", f"{res.box.box_id}호 상자를 사용합니다. 작업 위치에 놓아 주세요.",
-                                order_id, res.box.box_id)
+                if replans == 0 and res.box is not None and self._p("box.auto_select"):
+                    # TODO(상자 가져오기): 지금은 사람이 계획이 고른 상자를 작업 위치(box_pose)에 놓는다
+                    self._alert(order_id, f"{res.box.box_id}호 상자를 사용합니다. 작업 위치에 놓아 주세요.", "BOX_SELECTED")
                 if self._cfg.phase >= 2 and not self._wait_confirm(order_id):
                     self.get_logger().info(f"[{order_id}] 사용자 취소 또는 확인 시간 초과")
                     return
                 self._check_abort(order_id)
+                # 보내기 전 약속 검사 (제어도 같은 check_tasks 로 받는다: motion_tasks.py)
+                tasks = tasks_from_plan(res, self._cfg.box_pose)
+                errs = check_tasks(tasks, res.box.inner_mm, self._cfg.gripper,
+                                   [(it.placement.pos_mm, it.placement.size_mm) for it in res.fixed_items])
+                if errs:
+                    self._alert(order_id, f"보낼 계획이 /pack 약속에 맞지 않아 중단: {'; '.join(errs[:3])}",
+                                "INVALID_GOAL")
+                    return
                 result = self._send_pack(plan_msg)
                 self._check_abort(order_id)
-                if result.success:
+                out = interpret_result(result, [t.instance_id for t in tasks], len(res.fixed_items))
+                for w in out.warnings:
+                    self.get_logger().warn(f"[{order_id}] /pack result: {w}")
+                if out.action == "DONE":
                     self._save_run(order_id, res)
                     self.get_logger().info(f"[{order_id}] 적재 완료 (재계획 {replans}회)")
                     return
                 replans += 1
-                cc, fid, why = self._completed_count(res, result), result.failed_item_id, result.reason_code
+                cc, fid, why = out.completed_count, out.failed_item_id, out.reason_code
                 self.get_logger().warn(f"[{order_id}] 적재 실패: {cc}/{len(res.items)}개 성공 후 {fid or '?'} "
                                        f"{result.failed_stage or ''} {why or result.message} "
                                        f"→ 재계획 {replans}/{self._p('retry_max')}")
-                if result.holding_item:
-                    self.get_logger().warn(f"[{order_id}] 제어가 {fid} 를 쥔 상태로 보고함 → 재인식에서 다시 찾음")
-                if replans > self._p("retry_max"):
-                    self.get_logger().error(f"[{order_id}] 재계획 {self._p('retry_max')}회 초과 → 중단 (⑤ /alert)")
-                    self._alert("plan_failed", f"적재 실패: 재시도 {self._p('retry_max')}회 초과로 중단합니다.",
-                                order_id, why or "RETRY_EXCEEDED")
+                if out.action == "STOP":
+                    self._alert(order_id, f"재계획 불가: {out.warnings[-1] if out.warnings else why}", why)
                     return
-                in_box = len(res.fixed_items) + cc
-                if in_box == 0 and why != "PLACE_OFFSET" and why not in REASONS_BLOCK_SPOT:
+                if replans > self._p("retry_max"):
+                    self._alert(order_id, f"재계획 {self._p('retry_max')}회 넘게 실패해서 중단 "
+                                          f"(마지막 실패: {fid or '?'} {why or result.message})", "RETRY_EXCEEDED")
+                    return
+                if out.action == "REPLAN_FULL":
                     # 상자가 비어 있으면 처음부터 다시 (상자 선택까지 다시 함)
                     res, plan_msg = self._plan_once(parsed)
                     continue
                 # 부분 재계획: 상자 안 물건은 고정, 남은 물건만 같은 상자에서 다시 계획
                 objects, products = self._perceive(order_id)
-                actual = {i: (pt.x, pt.y, pt.z) for i, pt in
-                          zip(result.placed_actual_ids, result.placed_actual_min_corner_mm)}
-                res = replan_remaining(res, cc, fid, why, objects, products, self._cfg, mode, actual)
+                res = replan_remaining(res, cc, fid, why, objects, products, self._cfg, mode, out.placed_actual)
                 res.warnings = parsed.warnings + res.warnings
                 plan_msg = self._to_plan_msg(res, order_id, mode, replans)
                 self._preview_pub.publish(plan_msg)
@@ -300,10 +306,12 @@ class PlannerNode(Node):
                     self._marker_pub.publish(self._to_markers(res))
                 self.get_logger().info(f"[{order_id}] {res.error_code}: {res.message} ({res.compute_ms:.0f} ms)")
         except PlanningError as e:
-            self.get_logger().error(f"{e.code}: {e.message}")
-            self._alert("plan_failed", f"계획 실패: {e.message}", "", e.code)
+            if e.code == "ORDER_CANCELLED":
+                self.get_logger().warn(e.message)
+            else:
+                self._alert(order_id, e.message, e.code)
         except Exception as e:
-            self.get_logger().error(f"planner exception: {e!r}")
+            self._alert(order_id, f"계획 노드 오류: {e!r}", "PLANNER_EXCEPTION")
         finally:
             self._busy.release()
 
@@ -318,7 +326,11 @@ class PlannerNode(Node):
         self._known = {"product_ids": set(products), "instance_ids": {o.instance_id for o in objects}}
         preferred = self._preferred_box(parsed.box_hint, parsed.warnings)
         # D1~D5
-        res = create_plan(order, objects, products, self._get_boxes(), self._cfg, mode, preferred)
+        if self._p("box.auto_select"):
+            # 상자 전부를 넘기면 plan_in_boxes 가 다 들어가는 가장 작은 상자를 고른다
+            res = plan_in_boxes(order, objects, products, self._get_boxes(), self._cfg, mode, "")
+        else:
+            res = create_plan(order, objects, products, self._get_boxes(), self._cfg, mode, preferred)
         res.warnings = parsed.warnings + warn + res.warnings
         plan_msg = self._to_plan_msg(res, order_id, mode)
         self._preview_pub.publish(plan_msg)
@@ -343,15 +355,47 @@ class PlannerNode(Node):
         objects = [self._to_scene_obj(o, pres.header.frame_id) for o in pres.objects]
         self._save_instances(order_id, objects)
         # ③ 물성 딕셔너리 (결정 2026-11-27: 카메라는 인식만, 물성은 DB). 인식 결과(클래스 이름)를 키로 요청
+        if self._dict_cli.wait_for_service(timeout_sec=timeout):
+            dreq = OntologyDict.Request()
+            dreq.keys = sorted({(o.class_name or o.product_id) for o in pres.objects})
+            dres = _wait(self._dict_cli.call_async(dreq), timeout, "/ontology/dict")
+            if dres.success:
+                return objects, products_from_dict(dres.dict_json, self._class_map)
+            self.get_logger().warn(f"/ontology/dict 실패: {dres.message} → /ontology/query")
+        # ③ 온톨로지 (작업대에서 인식된 상품 전부 → 이름으로 주문 해석)
         if not self._onto_cli.wait_for_service(timeout_sec=timeout):
-            raise PlanningError("ONTOLOGY_UNAVAILABLE", "/ontology/dict 응답 없음")
-        oreq = OntologyDict.Request()
-        oreq.keys = sorted({(o.class_name or o.product_id) for o in pres.objects})
-        ores = _wait(self._onto_cli.call_async(oreq), timeout, "/ontology/dict")
+            return objects, self._ontology_fallback("/ontology/query 응답 없음")
+        oreq = OntologyQuery.Request()
+        oreq.product_ids = sorted({o.product_id for o in objects})
+        ores = _wait(self._onto_cli.call_async(oreq), timeout, "/ontology/query")
         if not ores.success:
-            raise PlanningError("ONTOLOGY_UNAVAILABLE", ores.message)
-        products = products_from_dict(ores.dict_json, self._class_map)
+            return objects, self._ontology_fallback(ores.message)
+        products = {o.product_id: ProductInfo(o.product_id, o.product_name, o.width, o.length, o.height,
+                                              o.weight_g, o.is_valuable, o.fragility, o.temperature or "room",
+                                              o.shape or "box", o.grip_width_mm) for o in ores.products}
         return objects, products
+
+    def _ontology_fallback(self, why: str) -> dict[str, ProductInfo]:
+        """db_server 가 없을 때: 패키지 config 의 시드 파일로 물건 크기 · 온톨로지를 쓴다."""
+        if not self._p("ontology.seed_fallback"):
+            raise PlanningError("ONTOLOGY_UNAVAILABLE", why)
+        if self._seed_products is None:
+            try:
+                self._seed_products = load_product_seed(*seed_paths())
+            except (OSError, ValueError, KeyError) as e:
+                raise PlanningError("ONTOLOGY_UNAVAILABLE", f"{why}, 시드 파일도 읽지 못함: {e}") from e
+        self.get_logger().warn(f"{why} → config 시드 사용 ({len(self._seed_products)}종)")
+        return dict(self._seed_products)
+
+    ALERT_KIND = {"BOX_TOO_SMALL": "box_too_small", "BOX_NOT_SELECTED": "box_not_selected",
+                  "UNKNOWN_BOX": "box_not_selected", "BOX_SELECTED": "box_selected"}
+
+    def _alert(self, order_id: str, text: str, code: str = "") -> None:
+        """예외 알림 → UI. std_msgs/String JSON {"kind", "text", "order_id", "code"} (docs/인터페이스.md, 2026-11-27 통합).
+        kind: box_too_small (더 큰 상자로 바꾸세요) / box_not_selected (상자를 고르세요) / plan_failed. UI 는 text 를 표시."""
+        msg = {"kind": self.ALERT_KIND.get(code, "plan_failed"), "text": text, "order_id": order_id, "code": code}
+        (self.get_logger().info if code == "BOX_SELECTED" else self.get_logger().error)(f"/alert {msg}")
+        self._alert_pub.publish(String(data=json.dumps(msg, ensure_ascii=False)))
 
     def _get_boxes(self) -> list:
         try:
@@ -412,18 +456,6 @@ class PlannerNode(Node):
         finally:
             self._goal_handle = None
         return result
-
-    def _completed_count(self, res: PlanResult, result) -> int:
-        """성공 개수. 제어가 completed_instance_ids 를 주면 그 목록을 우선 쓴다 (계획 순서 앞부분과 맞는지 확인)."""
-        ids = list(result.completed_instance_ids)
-        if not ids:
-            return int(result.completed_count)
-        planned = [it.instance_id for it in res.items]
-        if ids != planned[:len(ids)]:
-            self.get_logger().warn(f"completed_instance_ids {ids} 가 계획 순서 {planned} 앞부분과 다름 "
-                                   f"→ completed_count {result.completed_count} 사용")
-            return int(result.completed_count)
-        return len(ids)
 
     def _save_run(self, order_id: str, res: PlanResult, status: str = "completed") -> None:
         """MongoDB PackingResult 저장 (실제 스키마). 부분 재계획이면 이미 놓인 물건까지 placements 에 포함.

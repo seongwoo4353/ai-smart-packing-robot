@@ -20,6 +20,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "srv/PlanConfirm.srv"
   "srv/SaveRun.srv"
   "srv/SaveInstances.srv"
+  "srv/PerceptionCheck.srv"
   "action/Pack.action"
   DEPENDENCIES std_msgs geometry_msgs
 )

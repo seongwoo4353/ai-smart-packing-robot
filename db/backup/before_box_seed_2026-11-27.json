@@ -1,0 +1,33 @@
+{
+ "Box": [
+  {
+   "_id": {
+    "$oid": "6b07e744fb1e477d2ff74113"
+   },
+   "box_id": "B001",
+   "box_name": "Large Box",
+   "width": 40,
+   "length": 50,
+   "height": 30
+  }
+ ],
+ "Order": [
+  {
+   "_id": {
+    "$oid": "6b07e60dfb1e477d2ff74104"
+   },
+   "order_id": "ORD001",
+   "order_status": "ok",
+   "mode": "simple",
+   "items": [
+    {
+     "name": "계란",
+     "count": 2,
+     "product_id": "P001"
+    }
+   ],
+   "conditions": [],
+   "raw_text": "계란 두 개 적재해 줘"
+  }
+ ]
+}

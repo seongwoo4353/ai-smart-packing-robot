@@ -7,7 +7,7 @@ import math
 from integration_mock.fake_order import build_order
 import json
 
-from integration_mock.seed import inventory, load_seed, ontology_dict, table_objects
+from integration_mock.seed import find_boxes, inventory, load_seed, ontology_dict, table_objects
 from integration_mock.store import JsonStore
 from voice_processing.order_record import to_db_record
 
@@ -16,8 +16,9 @@ SEED = load_seed()
 
 # ---------------------------------------------------------------- 가짜 데이터
 def test_boxes_are_post_office_ids_with_measured_inner():
-    assert [(b["box_id"], b["length"], b["width"], b["height"]) for b in SEED["boxes"]] == [
-        ("1", 211, 180, 90), ("2", 260, 170, 150), ("2-1", 340, 245, 100)]
+    assert [(b["box_id"], b["size"], b["length"], b["width"], b["height"]) for b in SEED["boxes"]] == [
+        ("1", "small", 211, 180, 90), ("2", "medium", 260, 170, 150), ("2-1", "large", 340, 245, 100)]
+    assert [b["box_id"] for b in find_boxes(SEED, "large")] == ["2-1"] and len(find_boxes(SEED, "")) == 3
 
 
 def test_boxes_match_planner_fallback_config():
@@ -50,8 +51,8 @@ def test_ontology_dict_keys_size_order_and_temperature():
 def test_planner_reads_dict_into_product_ids():
     from packing_planner.ontology import products_from_dict
     products = products_from_dict(json.dumps(ontology_dict(SEED)[0], ensure_ascii=False))
-    assert set(products) == {"pepero_box", "oreo_box", "monshell_box", "mychew"}   # 키 → product_id (perception_map)
-    p = products["pepero_box"]
+    assert set(products) == {"pepero_almond", "OREO_original", "pie", "jelly_red"}   # 키 = product_id (계획 develop)
+    p = products["pepero_almond"]
     assert (p.product_name, p.length_mm, p.width_mm, p.height_mm, p.temperature) == ("빼빼로", 160, 90, 20, "room")
     assert products_from_dict(json.dumps({"x": {"size": [1, 1, 1], "temperature": "cool"}}))["x"].temperature == "cold"
 
@@ -76,11 +77,11 @@ def test_order_upsert_keeps_voice_fields_when_planner_sends_none(tmp_path):
     voice = to_db_record(build_order(["빼빼로:2"], text="빼빼로 두 개"))
     assert "box_id" not in voice                                     # 상자는 계획이 고름 (PackingResult.box_id)
     assert db.upsert("Order", "order_id", voice) == "inserted"
-    planner_doc = {"order_id": voice["order_id"], "items": [{"name": "빼빼로", "count": 2, "product_id": "pepero_box"}],
+    planner_doc = {"order_id": voice["order_id"], "items": [{"name": "빼빼로", "count": 2, "product_id": "pepero_almond"}],
                    "raw_text": None}
     assert db.upsert("Order", "order_id", planner_doc) == "updated"
     [saved] = db.all("Order")
-    assert saved["raw_text"] == "빼빼로 두 개" and saved["items"][0]["product_id"] == "pepero_box"
+    assert saved["raw_text"] == "빼빼로 두 개" and saved["items"][0]["product_id"] == "pepero_almond"
 
 
 def test_save_run_before_voice_record_still_creates_order(tmp_path):
@@ -90,20 +91,20 @@ def test_save_run_before_voice_record_still_creates_order(tmp_path):
 
 # ---------------------------------------------------------------- 주문 → 계획 (노드 안 _plan_once 와 같은 순서)
 def _plan(order):
-    """box.auto_select(기본 true): 지정 상자를 넘기지 않는다 → 다 들어가는 가장 작은 상자."""
+    """노드 box.auto_select(기본 true)와 같은 길: 상자 전부를 plan_in_boxes 에 넘김 → 다 들어가는 가장 작은 상자."""
     from packing_planner.grasp import SceneObj
     from packing_planner.ontology import products_from_dict
     from packing_planner.order_json import parse_order, resolve_order
     from packing_planner.db_schema import BoxSpec
     from packing_planner.perception_map import map_class
-    from packing_planner.planner import PlannerConfig, create_plan
+    from packing_planner.planner import PlannerConfig, plan_in_boxes
     products = products_from_dict(json.dumps(ontology_dict(SEED)[0], ensure_ascii=False))
     boxes = [BoxSpec(b["box_id"], b["box_name"], b["width"], b["length"], b["height"]) for b in SEED["boxes"]]
     objs = [SceneObj(o["instance_id"], map_class(o["class_name"]), o["confidence"], *o["position"],
                      2 * math.atan2(o["quat"][2], o["quat"][3]), o["dims_m"], o["quat"]) for o in table_objects(SEED)]
     parsed = parse_order(order)
     want, _ = resolve_order(parsed, objs, {k: v.product_name for k, v in products.items()})
-    return create_plan(want, objs, products, boxes, PlannerConfig(), parsed.mode, "")
+    return plan_in_boxes(want, objs, products, boxes, PlannerConfig(), parsed.mode, "")
 
 
 def test_flow_small_items_get_box_1():
@@ -122,3 +123,10 @@ def test_flow_all_items():
     res = _plan(build_order([], text="적재 진행해 줘"))
     assert res.success and len(res.items) == 5
     assert res.box.box_id in ("2", "2-1")
+
+
+def test_create_plan_without_box_is_blocked_so_node_uses_auto_path():
+    """계획 develop 의 create_plan 은 상자를 안 고르면 BOX_NOT_SELECTED (오전 규칙).
+    UI · 음성 상자 지정을 지웠으므로 노드는 box.auto_select 일 때 plan_in_boxes 를 써야 한다."""
+    from packing_planner.planner import PlannerConfig, create_plan
+    assert create_plan({}, [], {}, [], PlannerConfig(), "simple", "").error_code == "BOX_NOT_SELECTED"

@@ -32,6 +32,11 @@ from .validator import validate_plan
 OK = "OK"
 NO_FEASIBLE_BOX = "NO_FEASIBLE_BOX"   # 예외 정책: 상자 용량 초과
 UNREACHABLE = "UNREACHABLE"
+# 상자는 사용자가 고른다 (결정사항 2026-11-27 공통): 알고리즘이 고르거나 바꾸지 않는다
+BOX_NOT_SELECTED = "BOX_NOT_SELECTED"   # 상자를 안 고름 → /alert "상자를 고르세요"
+BOX_TOO_SMALL = "BOX_TOO_SMALL"         # 고른 상자에 다 안 들어감 → /alert "더 큰 상자로 바꾸세요", 주문 중단
+UNKNOWN_BOX = "UNKNOWN_BOX"             # 고른 box_id 가 상자 목록에 없음
+BOX_LABELS = {"1": "소(1호)", "2": "중(2호)", "2-1": "대(2-1호)"}
 INVALID_PLAN = "INVALID_PLAN"
 GRIP_WIDTH_EXCEEDED = "GRIP_WIDTH_EXCEEDED"
 TOO_MANY_ITEMS = "TOO_MANY_ITEMS"
@@ -72,7 +77,7 @@ class PlannerConfig:
     max_items: int = 5                 # 한 주문의 물건 수 상한 (아이스팩 제외)
     phase: int = 1                     # 1: 크기·온도 / 2: +무게·형태 / 3: +귀중품·파손·아이스팩 / 4: +귀중품 포장
     mode: str = "exact"                # exact: [3]~[6] EMS 첫 답 + 분기 한정(기본, Phase 1) / ems: EMS 만 / rule: 규칙 2~4 / search: 3D 탐색
-    tipping: TippingConfig = TippingConfig()   # 밀어서 눕히기. 기본 off (팀 결정 17:17)
+    tipping: TippingConfig = TippingConfig()   # 밀어서 세우기 · 눕히기. 기본 on (2026-11-27 계획, 이전: off 17:17)
     exact_max_items: int = 5           # 이보다 물건이 많으면 exact 대신 ems
     exact_time_budget_s: float = 2.0   # 상자 하나당 분기 한정 시간 상한
     rule: RuleConfig = RuleConfig()
@@ -279,7 +284,37 @@ def _prepare_items(order: dict[str, int], objects: list[SceneObj], products: dic
 def create_plan(order: dict[str, int], objects: list[SceneObj], products: dict[str, ProductInfo],
                 boxes: list[Box], cfg: PlannerConfig, pack_mode: str = "simple",
                 preferred_box: str = "") -> PlanResult:
-    """pack_mode: simple(그냥 적재) | same_kind(같은 물체끼리). preferred_box: 주문 JSON box 를 바꾼 box_id."""
+    """사용자가 고른 상자(preferred_box = box_id "1" | "2" | "2-1") 하나에만 계획한다.
+
+    결정사항 (2026-11-27 공통): 상자는 UI 또는 음성으로 고르고, 알고리즘이 고르거나 바꾸지 않는다.
+      - 안 골랐으면 BOX_NOT_SELECTED, 목록에 없으면 UNKNOWN_BOX
+      - 고른 상자에 다 안 들어가면 BOX_TOO_SMALL (노드가 /alert "더 큰 상자로 바꾸세요" 후 주문 중단)
+
+    TODO(계획 · 통합): 상자 자동 선택 · 자동 변경. 팀 결정 전까지 만들지 않는다.
+      필요해지면 plan_in_boxes(boxes 전체) 결과 상자가 preferred_box 와 다를 때 /plan/confirm 으로 사용자 확인.
+    """
+    box_list = [to_box(b) for b in boxes]
+    if not preferred_box:
+        return PlanResult(False, BOX_NOT_SELECTED, "상자를 고르지 않았습니다. UI 또는 음성으로 상자를 골라 주세요.")
+    chosen = [b for b in box_list if b.box_id == preferred_box]
+    if not chosen:
+        return PlanResult(False, UNKNOWN_BOX, f"상자 {preferred_box!r} 가 상자 목록"
+                                              f"({', '.join(b.box_id for b in box_list)})에 없습니다.")
+    res = plan_in_boxes(order, objects, products, chosen, cfg, pack_mode, preferred_box)
+    if not res.success and res.error_code == NO_FEASIBLE_BOX:
+        res.box_traces = [f"원래 결과: {res.message}"] + list(res.box_traces)
+        res.error_code = BOX_TOO_SMALL
+        res.message = (f"물건이 {BOX_LABELS.get(preferred_box, preferred_box + '호')} 상자에 다 들어가지 않습니다. "
+                       f"더 큰 상자로 바꾸세요.")
+    return res
+
+
+def plan_in_boxes(order: dict[str, int], objects: list[SceneObj], products: dict[str, ProductInfo],
+                  boxes: list[Box], cfg: PlannerConfig, pack_mode: str = "simple",
+                  preferred_box: str = "") -> PlanResult:
+    """주어진 상자 목록 안에서 계획 (배치 알고리즘). create_plan 은 고른 상자 하나만 넘긴다.
+    여러 상자를 넘기면 다 들어가는 가장 작은 상자를 고른다 (알고리즘 시험 · 이후 자동 선택용).
+    pack_mode: simple(그냥 적재) | same_kind(같은 물체끼리)."""
     t0 = time.perf_counter()
     boxes = [to_box(b) for b in boxes]
 
@@ -329,17 +364,18 @@ def create_plan(order: dict[str, int], objects: list[SceneObj], products: dict[s
         for its, with_ice in tries:
             r, trs = select(its, cfg.packing)
             traces += trs
-            # ------------------------------------------------------------ [선택] 밀어서 눕히기 (기본 off)
-            # 켜져 있으면 눕힐 수 있는 물건만 6방향을 허용해 다시 풀고, 상자가 '더 작아질 때만' 채택한다
-            # (같은 상자면 밀기·재인식·재파지 동작을 늘릴 이유가 없음)
+            # ------------------------------------------------------------ 밀어서 세우기 · 눕히기 (기본 on)
+            # 물건의 가로 · 세로 · 높이를 바꾼 6방향을 허용해 다시 푼다 (멈춤턱에 대고 밀어 넘어뜨린 뒤 다시 잡음).
+            # 채택: 보통 자세로 안 될 때(고른 상자 하나에 실패 → 자세를 바꿔 다시), 또는 여러 상자 중 더 작은 상자가 될 때.
+            # 보통 자세로 되면 쓰지 않는다 (밀기 · 재인식 · 재파지 동작을 늘릴 이유가 없음)
             if cfg.tipping.enabled:
                 tip_its = [replace(i, allow_tipping=tip_eligible(i, cfg.packing)) for i in its]
                 r2, trs2 = select(tip_its, replace(cfg.packing, allow_tipping=True))
                 if r2 is not None and (r is None or r2.box.volume < r.box.volume - 1e-6):
                     n_tip = sum(1 for p in r2.placements if p.tipped)
-                    warnings.append(f"밀어서 눕히기로 {r2.box.box_id} 사용 (밀기 {n_tip}개, "
-                                    f"눕히지 않으면 {r.box.box_id if r else '맞는 상자 없음'})")
-                    traces += [f"[눕히기 허용] {t}" for t in trs2]
+                    warnings.append(f"물건 방향을 바꿔(밀어서 세우기 · 눕히기 {n_tip}개) {r2.box.box_id} 에 적재 "
+                                    f"(바꾸지 않으면 {r.box.box_id if r else '맞는 자리 없음'})")
+                    traces += [f"[방향 바꾸기 허용] {t}" for t in trs2]
                     r = r2
             if r is None:
                 continue
@@ -514,14 +550,22 @@ def replan_remaining(prev: PlanResult, completed_count: int, failed_item_id: str
     except PlanningError as e:
         return finish(PlanResult(False, e.code, e.message, box=box, fixed_items=in_box, warnings=warnings))
     warnings += w
-    if cfg.tipping.enabled:
-        warnings.append("부분 재계획에서는 밀어서 눕히기를 쓰지 않음")
-
     # (4) 같은 상자 안에서 EMS → 분기 한정 (고정 물건 = 시작 상태)
     use_exact = cfg.mode == "exact" and len(items) <= cfg.exact_max_items and not group
-    ems = ems_pack_best(items, box, cfg.gripper, cfg.packing, group, obstacles)
-    r = exact_pack(items, box, cfg.gripper, cfg.packing, ems if ems.complete else None,
-                   cfg.exact_time_budget_s, obstacles) if use_exact else (ems if ems.complete else None)
+
+    def pack(its, pcfg):
+        ems_ = ems_pack_best(its, box, cfg.gripper, pcfg, group, obstacles)
+        return exact_pack(its, box, cfg.gripper, pcfg, ems_ if ems_.complete else None,
+                          cfg.exact_time_budget_s, obstacles) if use_exact else (ems_ if ems_.complete else None)
+
+    r = pack(items, cfg.packing)
+    if r is None and cfg.tipping.enabled:
+        # 보통 자세로 자리가 없으면 물건 방향(가로 · 세로 · 높이)을 바꿔 다시 (밀어서 세우기 · 눕히기, 2026-11-27)
+        tip_items = [replace(i, allow_tipping=tip_eligible(i, cfg.packing)) for i in items]
+        r = pack(tip_items, replace(cfg.packing, allow_tipping=True))
+        if r is not None:
+            n_tip = sum(1 for p in r.placements[len(obstacles):] if p.tipped)
+            warnings.append(f"재계획: 물건 방향을 바꿔(밀어서 세우기 · 눕히기 {n_tip}개) 남은 자리에 적재")
     if r is None:
         return finish(PlanResult(False, REPLAN_NO_SPACE,
                                  f"{box.box_id} 안에 이미 놓인 {len(fixed)}개"
@@ -565,7 +609,7 @@ def _demo(order_json: dict | None = None, table: list[str] | None = None, phase:
     boxes = load_box_seed(os.path.join(cdir, "mongo_seed.json"))
     order_json = order_json or {"order_id": None, "order_status": "ok", "items": [{"name": "빼빼로", "count": 2}],
                                 "mode": "simple", "raw_text": "빼빼로 두 개 포장해 줘", "box": "large"}
-    table = table or ["pepero_box", "pepero_box", "oreo_box", "mychew"]
+    table = table or ["pepero_almond", "pepero_almond", "OREO_original", "jelly_red"]
     spots = [(0.20, -0.45), (0.32, -0.45), (0.44, -0.45), (0.20, -0.35), (0.32, -0.35)]
     objects = []
     for k, (pid, (x, y)) in enumerate(zip(table, spots)):

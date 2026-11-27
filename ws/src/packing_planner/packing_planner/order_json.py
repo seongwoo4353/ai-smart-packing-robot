@@ -141,11 +141,14 @@ class ParsedOrder:
     order_id: str
     names: dict[str, int]          # 상품 이름(또는 product_id) → 수량. 비어 있으면 인식된 물건 전부
     mode: str
-    box_hint: str                  # 주문 JSON box 원문 (없으면 "")
+    box_hint: str                  # 고른 상자: 주문 JSON box_id 가 있으면 그것, 없으면 box (없으면 "")
     raw_text: str
     warnings: list[str]
     conditions: tuple = ()
     status: str = "ok"
+    box: str | None = None         # 주문 JSON box  small | medium | large
+    box_id: str | None = None      # 주문 JSON box_id "1" | "2" | "2-1" (음성 노드: 말로 지정 > UI 선택, 2026-11-27 통합)
+    box_source: str | None = None  # voice | ui
 
 
 def parse_order(data: dict | str) -> ParsedOrder:
@@ -182,8 +185,10 @@ def parse_order(data: dict | str) -> ParsedOrder:
         names[str(key)] = names.get(str(key), 0) + qty
     if data.get("conditions"):
         warnings.append(f"조건 미반영(계획 규칙 미정): {data['conditions']}")
-    return ParsedOrder(str(order_id), names, str(data.get("mode") or "simple"), str(data.get("box") or ""),
-                       str(data.get("raw_text", "")), warnings, tuple(data.get("conditions") or ()), str(status))
+    box_hint = str(data.get("box_id") or data.get("box") or "")
+    return ParsedOrder(str(order_id), names, str(data.get("mode") or "simple"), box_hint,
+                       str(data.get("raw_text", "")), warnings, tuple(data.get("conditions") or ()), str(status),
+                       data.get("box"), data.get("box_id"), data.get("box_source"))
 
 
 def resolve_order(parsed: ParsedOrder, objects: list[SceneObj], product_names: dict[str, str],
@@ -233,4 +238,4 @@ def order_document(parsed: ParsedOrder, links: dict[str, str] | None = None):
     links = links or {}
     return Order(parsed.order_id, parsed.status, parsed.mode,
                  tuple(OrderItem(n, c, links.get(n, "")) for n, c in parsed.names.items()),
-                 tuple(parsed.conditions), parsed.raw_text)
+                 tuple(parsed.conditions), parsed.raw_text, parsed.box, parsed.box_id, parsed.box_source)

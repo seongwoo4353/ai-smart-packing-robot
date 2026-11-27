@@ -4,7 +4,7 @@ MongoDB 대신 컬렉션별 JSON 파일에 저장한다: <out_dir>/Order.json, P
 
 - Topic   /db/order          std_msgs/String (구독)                 : 음성 노드의 Order 기록 → Order upsert (order_id)
 - Service /ontology/dict     packing_interfaces/srv/OntologyDict     : 물성 딕셔너리 JSON (인식 결과 키 → size [가로, 세로, 깊이] · temperature, 결정 2026-11-27)
-- Service /db/box            packing_interfaces/srv/DbBox            : 상자 1 · 2 · 2-1호 전체 (계획이 들어가는 가장 작은 상자를 고른다)
+- Service /db/box            packing_interfaces/srv/DbBox            : 상자 1 · 2 · 2-1호 (size "" 이면 전체 → 계획이 들어가는 가장 작은 상자를 고른다)
 - Service /db/save_instances packing_interfaces/srv/SaveInstances    : ProductInstance upsert (instance_id)
 - Service /db/save_run       packing_interfaces/srv/SaveRun          : PackingResult upsert + Order 갱신(items[].product_id)
 
@@ -21,7 +21,7 @@ from std_msgs.msg import String
 
 from packing_interfaces.msg import BoxSpec
 from packing_interfaces.srv import DbBox, OntologyDict, SaveInstances, SaveRun
-from integration_mock.seed import default_seed_path, load_seed, ontology_dict
+from integration_mock.seed import default_seed_path, find_boxes, load_seed, ontology_dict
 from integration_mock.store import JsonStore
 
 
@@ -65,14 +65,16 @@ class MockDb(Node):
 
     # ---------- /db/box ----------
     def on_box(self, req, res):
-        for b in self.seed["boxes"]:
+        for b in find_boxes(self.seed, req.size):
             m = BoxSpec()
             m.box_id, m.box_name = b["box_id"], b["box_name"]
             m.width, m.length, m.height = float(b["width"]), float(b["length"]), float(b["height"])
+            m.size, m.label = b["size"], b["label"]
+            m.outer_mm.x, m.outer_mm.y, m.outer_mm.z = (float(v) for v in b["outer_mm"])
             res.boxes.append(m)
         res.success = bool(res.boxes)
         res.message = f"[MOCK] 상자 {[b.box_id for b in res.boxes]}"
-        self.get_logger().info(f"/db/box → {res.message}")
+        self.get_logger().info(f"/db/box size={req.size!r} → {res.message}")
         return res
 
     # ---------- /db/save_instances ----------

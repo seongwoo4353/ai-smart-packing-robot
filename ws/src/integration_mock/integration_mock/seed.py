@@ -24,6 +24,13 @@ def products_by_id(seed):
     return {p["product_id"]: p for p in seed["products"]}
 
 
+def find_boxes(seed, size=""):
+    """size 가 "" 이면 전체. small | medium | large 또는 box_id("1"/"2"/"2-1") 둘 다 받는다."""
+    if not size:
+        return list(seed["boxes"])
+    return [b for b in seed["boxes"] if size in (b["size"], b["box_id"])]
+
+
 def products_by_key(seed):
     """물성 딕셔너리 키(인식 결과 영어 이름) → 상품."""
     return {p["key"]: p for p in seed["products"]}

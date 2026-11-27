@@ -1,0 +1,44 @@
+[
+ {
+  "_id": {
+   "$oid": "6b07e744fb1e477d2ff74113"
+  },
+  "box_id": "B001",
+  "box_name": "box_1",
+  "size": "small",
+  "post_no": "1",
+  "length": 211,
+  "width": 180,
+  "height": 90,
+  "thickness": 3,
+  "unit": "mm"
+ },
+ {
+  "_id": {
+   "$oid": "6b08eaf9a7d72119faa07419"
+  },
+  "box_id": "B002",
+  "box_name": "box_2",
+  "size": "medium",
+  "post_no": "2",
+  "length": 260,
+  "width": 170,
+  "height": 150,
+  "thickness": 3,
+  "unit": "mm"
+ },
+ {
+  "_id": {
+   "$oid": "6b08eaf9a7d72119faa0741a"
+  },
+  "box_id": "B003",
+  "box_name": "box_2-1",
+  "size": "large",
+  "post_no": "2-1",
+  "length": 340,
+  "width": 245,
+  "height": 100,
+  "thickness": 3,
+  "unit": "mm"
+ }
+]
