@@ -109,3 +109,20 @@ def load_product_seed(mongo_path: str, ontology_path: str) -> dict[str, ProductI
 def load_box_seed(mongo_path: str) -> list[BoxSpec]:
     with open(mongo_path, encoding="utf-8") as f:
         return [BoxSpec.from_doc(d) for d in json.load(f)["boxes"]]
+
+
+def seed_paths() -> tuple[str, str]:
+    """시드 파일 경로. 순서: 환경 변수 PACKING_PLANNER_CONFIG 폴더 → 설치된 share/packing_planner/config → 소스 폴더.
+    (소스에서 시험할 때 예전에 빌드한 설치본 시드가 먼저 읽히지 않게 환경 변수로 고를 수 있다)"""
+    import os
+    env = os.environ.get("PACKING_PLANNER_CONFIG", "")
+    if env and os.path.exists(os.path.join(env, "mongo_seed.json")):
+        return os.path.join(env, "mongo_seed.json"), os.path.join(env, "ontology_seed.json")
+    try:
+        from ament_index_python.packages import get_package_share_directory
+        base = os.path.join(get_package_share_directory("packing_planner"), "config")
+    except Exception:
+        base = ""
+    if not base or not os.path.exists(os.path.join(base, "mongo_seed.json")):
+        base = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config")
+    return os.path.join(base, "mongo_seed.json"), os.path.join(base, "ontology_seed.json")

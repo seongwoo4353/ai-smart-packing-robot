@@ -36,12 +36,12 @@
 
 | 물건 | product_id | 크기 (mm, 추정) | 위에서 집기 |
 |---|---|---|---|
-| 빼빼로 | `pepero_box` | 160 × 90 × 20 | 가능 (벌림 110 = RG2 최대) |
-| 오레오 | `oreo_box` | 220 × 50 × 50 | 가능. 항상 2호 이상 |
-| 몽쉘 | `monshell_box` | 230 × 110 × 60 | 눕힌 자세 불가, 옆으로 세우면 가능 |
-| 마이쮸 | `mychew` | 120 × 30 × 10 | 가능 |
+| 빼빼로 | `pepero_almond` | 160 × 90 × 20 | 가능 (벌림 110 = RG2 최대) |
+| 오레오 | `OREO_original` | 220 × 50 × 50 | 가능. 항상 2호 이상 |
+| 몽쉘 | `pie` | 230 × 110 × 60 | 눕힌 자세 불가, 옆으로 세우면 가능 |
+| 마이쮸 | `jelly_red` | 120 × 30 × 10 | 가능 |
 
-- 인지 파트 YOLOv8n-seg(`train_peppero_v1`)는 클래스 `peppero_almond` 1개입니다. `perception_map.py`가 이 이름을 `pepero_box`로 바꿉니다.
+- 인지 파트 YOLOv8n-seg(`train_peppero_v1`)는 클래스 `peppero_almond` 1개입니다. `perception_map.py`가 이 이름을 `pepero_almond`로 바꿉니다.
 - 학습 검증에서 배경 오검출이 24건(사람 팔 신뢰도 0.9 등) 나와서, 측정 크기가 DB와 40mm 넘게 다른 검출은 계획에서 뺍니다(`perception.fp_reject_mm`).
 
 ## 부분 재계획 (적재 도중 실패)

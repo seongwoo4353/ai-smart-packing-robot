@@ -137,9 +137,9 @@ def plan_item_motion(sequence: int, pl: Placement, obj: SceneObj, box: Box, box_
 # =============================================================================================
 @dataclass(frozen=True)
 class TippingConfig:
-    enabled: bool = False                                   # 기본: 눕히기 기능 사용 안 함 (팀 결정 17:17)
+    enabled: bool = True                                    # 기본 on (2026-11-27 계획): 보통 자세로 실패하면 밀어서 세우기 · 눕히기
     method: str = "push"                                    # 밀어서 넘어뜨리기
-    station: tuple[float, float, float] = (0.35, -0.62, 0.0)  # 멈춤턱 중심 x, y (m), 미는 방향 yaw (deg) [확인 필요]
+    station: tuple[float, float, float] = (0.40, -0.05, 0.0)  # 멈춤턱 중심 x, y (m), 미는 방향 yaw (deg). 도달 724mm 안 가정값 [확인 필요]
     stopper_height_mm: float = 8.0                          # 멈춤턱 높이 [확인 필요]
     push_height_ratio: float = 0.8                          # 미는 높이 = 물건 높이 × 0.8
     push_margin_mm: float = 15.0                            # 무게중심이 축을 넘은 뒤 더 미는 거리
