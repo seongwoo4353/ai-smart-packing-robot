@@ -98,3 +98,34 @@ def test_live_db_order_to_plan():
     assert small.error_code == "BOX_TOO_SMALL" and "소(1호)" in small.message
     pie = _plan_from_voice(cat, {"몽쉘": 1}, "2-1")
     assert not pie.success                                        # pie 202mm: RG2 로 다룰 수 없음
+
+
+# ------------------------------------------------------------------------------------------- YOLO 클래스 → DB 상품
+from packing_planner.perception_map import resolve_class   # noqa: E402
+
+YOLO_REAL = {"peppero_almond": "P001", "jelly_red": "P003"}   # train_v2/best.pt names (인지 2026-11-26)
+
+
+@pytest.mark.parametrize("label,pid", [
+    ("P001", "P001"), ("pepero_almond", "P001"), ("peppero_almond", "P001"),   # 철자 다름 (p 두 번)
+    ("jelly_red", "P003"), ("OREO_original", "P002"), ("oreo_original", "P002"), ("pie", "P004"),
+    ("oreo", "P002"), ("monshell", "P004"), ("mychew_grape", "P003"),          # 예전 클래스 이름: 고정 표
+])
+def test_resolve_yolo_class_to_db_product(label, pid):
+    cat = load_catalog(MONGO_SEED, ONTO_SEED, uri="")
+    got, name, _ = resolve_class(label, cat.products)
+    assert got == pid and name == cat.products[pid].product_name
+
+
+def test_resolve_unknown_class():
+    cat = load_catalog(MONGO_SEED, ONTO_SEED, uri="")
+    assert resolve_class("egg", cat.products)[0] == "" and resolve_class("", cat.products)[0] == ""
+
+
+def test_live_db_resolves_real_yolo_classes():
+    """실제 MongoDB Product 로 실제 YOLO 클래스 이름을 찾는다."""
+    cat = load_catalog(MONGO_SEED, ONTO_SEED, uri=_live_uri())
+    assert cat.source == "mongo"
+    for cls, pid in YOLO_REAL.items():
+        got, name, _ = resolve_class(cls, cat.products)
+        assert got == pid and name == cat.products[pid].product_name

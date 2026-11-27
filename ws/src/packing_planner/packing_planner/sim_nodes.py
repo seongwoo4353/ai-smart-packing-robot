@@ -39,6 +39,8 @@ class FakePerception(Node):
         self.declare_parameter("default_inventory", '{"빼빼로": 1, "오레오": 1, "몽쉘": 1, "마이쮸": 1}')   # 실제 물건 1개씩
         self.declare_parameter("origin_m", [0.15, -0.18])
         self.declare_parameter("table_z_m", 0.034)
+        # 실제 YOLO 처럼 클래스 이름만 보내기: {"P001": "peppero_almond", ...} (JSON). 비어 있으면 product_id 를 보냄
+        self.declare_parameter("class_names", "")
         self._products = load_product_seed(*seed_paths())
         self._inventory = json.loads(self.get_parameter("default_inventory").value)
         self.create_subscription(String, "/perception/inventory", self._on_inventory, LATCHED)
@@ -62,7 +64,11 @@ class FakePerception(Node):
         res.header.stamp = self.get_clock().now().to_msg()
         for o in objs:
             m = SceneObject()
-            m.instance_id, m.product_id, m.class_name = o.instance_id, o.product_id, o.class_name
+            cls = json.loads(self.get_parameter("class_names").value or "{}")
+            if cls:                                      # YOLO 흉내: product_id 없이 클래스 이름만
+                m.instance_id, m.product_id, m.class_name = o.instance_id, "", cls.get(o.product_id, o.product_id)
+            else:
+                m.instance_id, m.product_id, m.class_name = o.instance_id, o.product_id, o.class_name
             m.perception_result_id = f"PR-SIM-{req.order_id}"
             m.confidence = 0.95
             m.frame_id = res.header.frame_id

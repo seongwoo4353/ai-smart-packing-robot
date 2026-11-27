@@ -60,7 +60,7 @@ def _real_plan(inv, box):
 def test_db_seed_is_real_measurement():
     """config 시드 = MongoDB 내보내기 (P00x · B00x · 실측 mm)."""
     assert sorted(PRODUCTS) == ["P001", "P002", "P003", "P004"]
-    assert PRODUCTS["P001"].product_name == "pepero_almond" and PRODUCTS["P001"].local_dims() == (164, 88, 25)
+    assert PRODUCTS["P001"].product_name == "peppero_almond" and PRODUCTS["P001"].local_dims() == (164, 88, 25)
     assert [b.box_id for b in BOXES] == ["B001", "B002", "B003"]
 
 

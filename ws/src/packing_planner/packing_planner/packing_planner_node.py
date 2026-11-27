@@ -52,7 +52,7 @@ from .ontology import PlanningError, ProductInfo, load_product_seed, seed_paths
 from .order_json import (BOX_ALIAS_DEFAULT, VOICE_STOP, parse_order, parse_ui_box_select,
                          parse_voice_command, resolve_order)
 from .motion_tasks import check_tasks, interpret_result, tasks_from_plan
-from .perception_map import CLASS_TO_PRODUCT_DEFAULT, map_class
+from .perception_map import CLASS_TO_PRODUCT_DEFAULT, map_class, resolve_class
 from .db_schema import check_references
 from .order_json import order_document
 from .planner import (IcePackConfig, PlannerConfig, PlanResult, create_plan, product_instances,
@@ -343,10 +343,12 @@ class PlannerNode(Node):
         pres = _wait(self._perc_cli.call_async(preq), timeout, "/perception/objects")
         if not pres.success:
             raise PlanningError("PERCEPTION_FAILED", pres.message)
-        objects = [self._to_scene_obj(o, pres.header.frame_id) for o in pres.objects]
+        # MongoDB 상품 목록을 먼저 읽어 YOLO 클래스 이름 → product_id · product_name 을 DB 에서 찾는다 (2026-11-27)
+        products = self._load_catalog().products if self._p("db.source") != "service" else None
+        objects = [self._to_scene_obj(o, pres.header.frame_id, products) for o in pres.objects]
         self._save_instances(order_id, objects)
-        if self._p("db.source") != "service":
-            return objects, self._load_catalog().products
+        if products is not None:
+            return objects, products
         # ③ 온톨로지 (작업대에서 인식된 상품 전부 → 이름으로 주문 해석)
         if not self._onto_cli.wait_for_service(timeout_sec=timeout):
             return objects, self._ontology_fallback("/ontology/query 응답 없음")
@@ -482,7 +484,7 @@ class PlannerNode(Node):
         self._save_cli.call_async(req)
 
     # ------------------------------------------------------------------ 변환
-    def _to_scene_obj(self, o, header_frame: str) -> SceneObj:
+    def _to_scene_obj(self, o, header_frame: str, products: dict | None = None) -> SceneObj:
         frame = o.frame_id or header_frame or self._frame
         pose = o.pose
         if frame != self._frame:
@@ -493,9 +495,19 @@ class PlannerNode(Node):
                 raise PlanningError("TF_FAILED", f"{frame} -> {self._frame}: {e}") from e
         q = (pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w)
         d = o.dimensions_m
-        # YOLO 클래스 이름(예: peppero_almond)이 그대로 오면 product_id 로 바꾼다 (perception_map.py)
-        # detections[].product_id 가 비어 있거나 클래스 이름이면 class_name 으로 product_id 를 찾는다
-        pid = map_class(o.product_id or o.class_name, self._class_map)
+        # 상품 찾기: product_id(P001 …)가 DB 에 있으면 그대로, 아니면 YOLO 클래스 이름으로 MongoDB Product 에서
+        #   product_id · product_name 을 찾는다 (철자가 조금 달라도: peppero_almond → P001 pepero_almond)
+        if products is not None:
+            label = o.product_id if o.product_id in products else (o.class_name or o.product_id)
+            pid, name, note = resolve_class(label, products, self._class_map)
+            if note:
+                self.get_logger().warn(f"{o.instance_id}: {note}")
+            if not pid:
+                pid = label                                  # 모르는 물건: 주문 매칭에서 UNKNOWN_PRODUCT
+            else:
+                self.get_logger().info(f"{o.instance_id}: 클래스 '{o.class_name or o.product_id}' → {pid} ({name})")
+        else:
+            pid = map_class(o.product_id or o.class_name, self._class_map)   # db.source=service: 고정 표
         return SceneObj(o.instance_id, pid, float(o.confidence), pose.position.x, pose.position.y,
                         pose.position.z, yaw_from_quat(q), (d.x, d.y, d.z), q, o.perception_result_id)
 

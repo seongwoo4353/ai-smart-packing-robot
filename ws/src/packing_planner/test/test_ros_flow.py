@@ -31,14 +31,17 @@ LATCHED = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE, durability
 class Harness:
     """노드 묶음 + 주문 보내기 + 결과 모으기."""
 
-    def __init__(self, fail_at=-1, fail_reason="GRASP_FAILED", inventory=None, box_pose=None, db_source="seed"):
+    def __init__(self, fail_at=-1, fail_reason="GRASP_FAILED", inventory=None, box_pose=None, db_source="seed",
+                 class_names=None):
         inv = json.dumps(inventory or {"빼빼로": 1, "오레오": 1, "몽쉘": 1, "마이쮸": 1}, ensure_ascii=False)   # 실제 물건
         over = [Parameter("service_timeout_s", value=0.5), Parameter("pack_timeout_s", value=30.0),
                 Parameter("db.source", value=db_source)]   # 네트워크와 무관하게: config 시드 = MongoDB 내보내기 (실제 DB 는 test_mongo_source)
         if box_pose:                                        # 상자 위치는 실측 전 가정값이라 시험마다 바꿔 볼 수 있게
             over += [Parameter("box_pose.x", value=box_pose[0]), Parameter("box_pose.y", value=box_pose[1])]
         self.planner = PlannerNode(parameter_overrides=over)
-        self.perception = FakePerception(parameter_overrides=[Parameter("default_inventory", value=inv)])
+        self.perception = FakePerception(parameter_overrides=[
+            Parameter("default_inventory", value=inv),
+            Parameter("class_names", value=json.dumps(class_names or {}, ensure_ascii=False))])
         self.pack = FakePack(parameter_overrides=[Parameter("step_s", value=0.05),
                                                   Parameter("fail_at", value=fail_at),
                                                   Parameter("fail_reason", value=fail_reason)])
@@ -149,6 +152,16 @@ def test_planner_reads_live_mongodb(harness):
     plan, result = harness.pack.history[-1]
     assert result.success and plan.box_id == "B001"
     assert harness.planner._catalog is not None and harness.planner._catalog.source == "mongo"
+
+
+@pytest.mark.parametrize("harness", [{"class_names": {"P001": "peppero_almond", "P002": "OREO_original",
+                                                     "P003": "jelly_red", "P004": "pie"}}], indirect=True)
+def test_yolo_class_names_resolved_from_db(harness):
+    """인지가 product_id 없이 YOLO 클래스 이름만 보내도 (peppero_almond 철자 포함) DB 상품으로 찾아 계획."""
+    harness.order({"빼빼로": 1, "오레오": 1, "마이쮸": 1}, box="medium")
+    harness.wait_pack_success()
+    plan, result = harness.pack.history[-1]
+    assert result.success and sorted(it.product_id for it in plan.items) == ["P001", "P002", "P003"]
 
 
 def test_pie_order_sends_alert(harness):

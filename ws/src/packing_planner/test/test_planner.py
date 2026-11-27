@@ -83,7 +83,7 @@ def test_seed_uses_erd_fields():
 
 def test_seed_is_four_snacks():
     assert set(PRODUCTS) == set(SNACKS)
-    assert {p.product_name for p in PRODUCTS.values()} == {"pepero_almond", "OREO_original", "pie", "jelly_red"}
+    assert {p.product_name for p in PRODUCTS.values()} == {"peppero_almond", "OREO_original", "pie", "jelly_red"}
 
 
 def test_ontology_valuable_flag():
@@ -117,7 +117,7 @@ def test_order_items_product_id_filled_by_planner():
     doc = order_document(parsed, links).to_doc()
     # 실제 스키마 + 상자 정보(box · box_id · box_source, 2026-11-27 통합: DB Order 에 추가 필요). 값이 있을 때만 들어감
     assert ORDER_FIELDS <= set(doc) <= ORDER_FIELDS | {"box", "box_id", "box_source"}
-    assert doc["items"] == [{"name": "pepero_almond", "count": 2, "product_id": "P001"}]
+    assert doc["items"] == [{"name": "peppero_almond", "count": 2, "product_id": "P001"}]
 
 
 def test_packing_result_matches_atlas_schema():
@@ -432,7 +432,7 @@ NEW_ORDER = {"order_id": None, "order_status": "ok", "items": [{"name": "빼빼�
 
 def test_parse_new_order_format():
     p = parse_order(NEW_ORDER)
-    assert p.names == {"pepero_almond": 2} and p.box_hint == "large" and p.mode == "simple"   # 한국어 → DB product_name
+    assert p.names == {"peppero_almond": 2} and p.box_hint == "large" and p.mode == "simple"   # 한국어 → DB product_name
     assert p.order_id.startswith("ORD-") and any("order_id" in w for w in p.warnings)
     with pytest.raises(PlanningError) as e:
         parse_order({**NEW_ORDER, "order_status": "need_clarification"})
@@ -629,7 +629,7 @@ VOICE_ROWS = [json.loads(l) for l in open(os.path.join(os.path.dirname(__file__)
 # 음성 파트 테스트 문장은 아직 기본 물건 목록(계란·우유) 기준이라, 계획 쪽 테스트에서는 과자 이름으로 바꿔 넣는다
 # [요청] 음성 파트 DEFAULT_ITEM_NAMES 를 ["빼빼로", "오레오", "몽쉘", "마이쮸"] 로 바꾸기
 VOICE_NAME = {"계란": "빼빼로", "우유": "오레오"}
-VOICE_PID = {"pepero_almond": "P001", "OREO_original": "P002"}   # 계획 안 이름 = DB product_name
+VOICE_PID = {"peppero_almond": "P001", "OREO_original": "P002"}   # 계획 안 이름 = DB product_name
 
 
 def db_name(n):
@@ -667,9 +667,9 @@ def test_voice_phase1_sentences(row):
     assert order == (want or {"P001": 1, "P002": 1, "P003": 1})
 
 
-@pytest.mark.parametrize("said,name", [("몽셀", "pie"), ("몽쉘통통", "pie"), ("빼빼로 아몬드", "pepero_almond"),
+@pytest.mark.parametrize("said,name", [("몽셀", "pie"), ("몽쉘통통", "pie"), ("빼빼로 아몬드", "peppero_almond"),
                                        ("마이쮸 포도", "jelly_red"), ("마이츄", "jelly_red"), ("오레오", "OREO_original"),
-                                       ("빼빼로", "pepero_almond"), ("몽쉘", "pie"), ("파이", "pie")])
+                                       ("빼빼로", "peppero_almond"), ("몽쉘", "pie"), ("파이", "pie")])
 def test_voice_snack_alias(said, name):
     p = parse_order({"order_status": "ok", "items": [{"name": said, "count": 2}], "mode": "simple"})
     assert p.names == {name: 2}
@@ -689,7 +689,7 @@ def test_voice_command(payload, cmd):
 def test_voice_snack_plan_end_to_end():
     """'오레오 하나랑 빼빼로 세 개 넣어 줘' → 계획 성공. 오레오 긴 변 220 이라 2호 이상."""
     parsed = parse_order(voice_publish(VOICE_ROWS[12]["expected"], box=None))
-    assert parsed.names == {"OREO_original": 1, "pepero_almond": 3}
+    assert parsed.names == {"OREO_original": 1, "peppero_almond": 3}
     objs = scene_for(["P002", "P001", "P001", "P001"])
     order, _ = resolve_order(parsed, objs, {k: v.product_name for k, v in PRODUCTS.items()})
     res = plan_in_boxes(order, objs, PRODUCTS, BOXES, PlannerConfig(), parsed.mode)

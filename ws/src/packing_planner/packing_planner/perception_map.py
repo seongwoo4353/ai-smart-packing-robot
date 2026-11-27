@@ -36,6 +36,47 @@ def map_class(label: str, class_map: dict[str, str] | None = None) -> str:
     return m.get(key, m.get(key.lower(), key))
 
 
+def _norm(name: str) -> str:
+    """비교용: 소문자, 영문 · 숫자만 ("OREO_original" → "oreooriginal")."""
+    return "".join(ch for ch in (name or "").lower() if ch.isalnum())
+
+
+def resolve_class(label: str, products: dict[str, ProductInfo], class_map: dict[str, str] | None = None,
+                  fuzzy_cutoff: float = 0.85) -> tuple[str, str, str]:
+    """YOLO 클래스 이름 → MongoDB Product 에서 (product_id, product_name, 메모). 2026-11-27.
+
+    찾는 순서
+      1) 이미 product_id 면 그대로                 "P001"
+      2) product_name 과 같음                     "jelly_red" → P003
+      3) 대소문자 · 밑줄 무시하고 같음              "oreo_original" → P002
+      4) 철자가 거의 같음 (difflib ≥ fuzzy_cutoff) "peppero_almond" → P001 (pepero_almond), 메모에 남김
+      5) 고정 표(class_map, 예전 클래스 이름)      "monshell" → P004
+    못 찾으면 ("", "", 메모) — 주문 매칭에서 UNKNOWN_PRODUCT 로 처리된다.
+    """
+    import difflib
+    key = (label or "").strip()
+    if not key:
+        return "", "", "클래스 이름 없음"
+    if key in products:
+        return key, products[key].product_name, ""
+    by_name = {p.product_name: pid for pid, p in products.items()}
+    if key in by_name:
+        return by_name[key], key, ""
+    by_norm = {_norm(n): pid for n, pid in by_name.items()}
+    if _norm(key) in by_norm:
+        pid = by_norm[_norm(key)]
+        return pid, products[pid].product_name, ""
+    close = difflib.get_close_matches(_norm(key), list(by_norm), n=1, cutoff=fuzzy_cutoff)
+    if close:
+        pid = by_norm[close[0]]
+        name = products[pid].product_name
+        return pid, name, f"클래스 '{key}' ≈ DB '{name}' ({pid}) 로 봄 (철자 다름)"
+    pid = map_class(key, class_map)
+    if pid in products:
+        return pid, products[pid].product_name, f"클래스 '{key}' → 고정 표로 {pid}"
+    return "", "", f"클래스 '{key}' 에 맞는 상품이 DB 에 없음"
+
+
 def map_objects(objects: list[SceneObj], class_map: dict[str, str] | None = None) -> list[SceneObj]:
     return [replace(o, product_id=map_class(o.product_id, class_map)) for o in objects]
 

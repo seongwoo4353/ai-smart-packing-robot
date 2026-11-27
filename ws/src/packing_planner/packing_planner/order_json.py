@@ -94,7 +94,7 @@ VOICE_STOP, VOICE_CANCEL = "stop", "cancel"
 # 물건 4종(18:25 결정): 빼빼로 · 오레오 · 몽쉘 · 마이쮸. STT 오인식·제품 정식 이름을 DB 이름으로 맞춘다
 # 주문 물건 이름(음성 · 한국어) → MongoDB Product.product_name (DB 기준, 2026-11-27)
 NAME_ALIAS_DEFAULT = {
-    "빼빼로": "pepero_almond", "빼빼로 아몬드": "pepero_almond", "아몬드 빼빼로": "pepero_almond",
+    "빼빼로": "peppero_almond", "빼빼로 아몬드": "peppero_almond", "아몬드 빼빼로": "peppero_almond",   # DB 2026-11-27 갱신
     "오레오": "OREO_original", "오레오 오리지널": "OREO_original",
     "마이쮸": "jelly_red", "마이쮸 포도": "jelly_red", "포도 마이쮸": "jelly_red", "마이츄": "jelly_red", "젤리": "jelly_red",
     "몽쉘": "pie", "몽셀": "pie", "몽쉘통통": "pie", "파이": "pie",
@@ -226,6 +226,15 @@ def resolve_order(parsed: ParsedOrder, objects: list[SceneObj], product_names: d
             exact = [p for p, n in product_names.items() if n == name]
             part = [p for p, n in product_names.items() if name in n or n in name]
             cands = exact or part
+            if not cands:
+                # DB product_name 철자가 조금 달라도 (pepero_almond ↔ peppero_almond, 대소문자 · 밑줄) 같은 상품으로 본다
+                import difflib
+                norm = lambda t: "".join(ch for ch in t.lower() if ch.isalnum())
+                by_norm = {norm(n): p for p, n in product_names.items()}
+                close = difflib.get_close_matches(norm(name), list(by_norm), n=1, cutoff=0.85)
+                if close:
+                    cands = [by_norm[close[0]]]
+                    warnings.append(f"'{name}' ≈ DB '{product_names[cands[0]]}' 로 봄 (철자 다름)")
             if not cands:
                 raise PlanningError("UNKNOWN_PRODUCT", f"'{name}' 에 해당하는 상품이 작업대에 없음")
             if len(cands) > 1:
