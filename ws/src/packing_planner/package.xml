@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>packing_planner</name>
+  <version>0.1.0</version>
+  <description>음성 기반 협동로봇 포장 시스템 계획 파트: 주문↔물건 매칭, 온톨로지 기반 적재 순서, 3D 적재 계획, 아이스팩 배치, 유효성 검사</description>
+  <maintainer email="team@example.com">packing-team</maintainer>
+  <license>Apache-2.0</license>
+
+  <depend>rclpy</depend>
+  <depend>packing_interfaces</depend>
+  <depend>geometry_msgs</depend>
+  <depend>visualization_msgs</depend>
+  <depend>tf2_ros</depend>
+  <depend>tf2_geometry_msgs</depend>
+  <depend>std_msgs</depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+
+  <test_depend>python3-pytest</test_depend>
+
+  <export><build_type>ament_python</build_type></export>
+</package>

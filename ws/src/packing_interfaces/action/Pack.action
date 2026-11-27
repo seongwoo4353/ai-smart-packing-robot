@@ -1,0 +1,23 @@
+# [제안] 계획 파트 초안 (docs/Phase별 흐름도 통신 표 기준). 확정은 통합 파트 docs/인터페이스.md
+# /pack  ④ 계획 → ⑤ 제어. goal: 적재 계획 + 상자 / feedback: 진행 / result: 성공·실패
+#
+# 실패 시 부분 재계획 (제어 파트 문서 7장 흐름 반영):
+#   제어는 plan.items 를 배열 순서대로 실행하다 실패하면 멈추고 아래 result 를 채워 돌려준다.
+#   계획은 앞 completed_count 개를 '상자 안 고정 물건'으로 두고 남은 물건만 다시 계획해 새 goal 을 보낸다.
+PackingPlan plan
+---
+bool success
+string message
+string[] failed_instance_ids        # (이전 필드, 호환용) 실패한 물건들
+uint32 completed_count               # plan.items 중 앞에서부터 놓기까지 성공한 개수
+string failed_item_id                # 실패한 물건 instance_id (성공이면 "")
+string reason_code                   # GRASP_FAILED | PLACE_OFFSET | COLLISION | TIMEOUT | ABORTED [제안]
+                                     #   GRASP_FAILED: 물건이 상자 밖에 있음 / PLACE_OFFSET: 상자 안에서 틀어짐
+string[] placed_actual_ids           # (선택) 놓은 직후 실제 위치를 잰 물건
+geometry_msgs/Point[] placed_actual_min_corner_mm   # (선택) 위와 같은 순서. 상자 좌표계 최소 모서리 (mm)
+                                     #   PLACE_OFFSET 이면 failed_item_id 의 실제 위치가 반드시 있어야 재계획 가능
+---
+string current_instance_id
+uint32 completed_items
+uint32 total_items
+string stage

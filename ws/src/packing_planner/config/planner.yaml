@@ -1,0 +1,83 @@
+# 계획 파트 파라미터. [확인 필요] = 실측·보정 후 교체, [제안] = 다른 파트와 합의 필요
+planner:
+  ros__parameters:
+    phase: 1                      # 1: 크기·온도 / 2: +무게·형태 / 3: +귀중품·파손·아이스팩 / 4: +귀중품 포장
+    confirm_timeout_s: 60.0       # Phase 2~ /plan/confirm 대기
+    pack_timeout_s: 300.0
+    retry_max: 3                  # [미정] 재시도 횟수 N
+    plan_frame: shelf             # [제안] 선반 기준 좌표계 frame_id (결정사항: Y− 방향 사용)
+    service_timeout_s: 3.0
+    min_confidence: 0.6
+    dim_tolerance_mm: 10.0
+    max_items: 5                  # 한 주문 물건 수 상한 (아이스팩 제외)
+
+    boxes:                        # MongoDB Box 조회 실패 시 사용. 1호 22×19×9, 2호 27×18×15, 3호 35×25×10 cm
+      ids: ["box_1", "box_2", "box_3"]
+      inner_mm: [220.0, 190.0, 90.0, 270.0, 180.0, 150.0, 350.0, 250.0, 100.0]   # 길이·너비·높이 [확인 필요: 내부 치수인지]
+
+    planner:
+      mode: "exact"               # exact: EMS 첫 답 + 분기 한정(기본, Phase 1) / ems / rule / search
+      exact_max_items: 5
+      exact_time_budget_s: 2.0
+      overflow: "layer"           # layer: 넘치면 2층(규칙 4 그대로) / row_then_layer: 옆줄 먼저(사진 방식)
+      fallback_search: true       # ems·rule 배치가 실패하면 3D 탐색으로 재계획
+
+    box_alias:                    # 주문 JSON "box" 값 → MongoDB Box.box_id [확인 필요: large 가 3호인지 2호인지]
+      keys: ["small", "medium", "large", "소", "중", "대", "1호", "2호", "3호"]
+      values: ["box_1", "box_2", "box_3", "box_1", "box_2", "box_3", "box_1", "box_2", "box_3"]
+
+    box_pose:                     # [확인 필요] 선반 좌표계 기준 상자 내부 바닥 모서리. 인지의 상자 측정값으로 대체 예정
+      x: 0.45
+      y: -0.30
+      z: 0.0
+      yaw_deg: 0.0
+
+    gripper:                      # OnRobot RG2
+      max_open_mm: 110.0
+      min_grip_mm: 5.0
+      open_margin_mm: 20.0        # 팀 결정(17:28): 그리퍼 여유 가로폭 20mm
+      finger_clearance_mm: 10.0   # 팀 결정(17:28): 손가락 여유 양쪽 각각 10mm
+      finger_width_mm: 30.0       # [확인 필요]
+      grasp_depth_mm: 20.0
+
+    packing:
+      tolerance_mm: 6.0           # 팀 결정(17:01): 측정 오차 6mm (물건·벽 간격)
+      height_margin_mm: 6.0       # 측정 오차 6mm (쌓은 높이 ≤ 상자 높이 - 6)
+      min_support_ratio: 0.7
+      fragile_threshold: 0.7      # [제안] 취급주의: 이 값 이상이면 위 적재 금지
+      branch_limit: 6
+
+    motion:
+      table_z_m: 0.0              # [확인 필요]
+      transit_clearance_mm: 80.0
+      release_gap_mm: 2.0
+      finger_axis: "y"            # [확인 필요]
+      robot_base_in_shelf_m: [0.0, 0.0, 0.0]   # [확인 필요] 선반 좌표계에서 로봇 베이스 위치 (통합: 좌표계 통일)
+      reach_max_mm: 800.0
+      reach_min_mm: 200.0
+      enforce_negative_y: true
+
+    perception:                   # 인지 파트 YOLO (train_peppero_v1: YOLOv8n-seg, 클래스 peppero_almond 1개)
+      class_keys:   [peppero_almond, pepero_almond, oreo, monshell, mychew, mychew_grape]
+      class_values: [pepero_box,     pepero_box,    oreo_box, monshell_box, mychew, mychew]   # 빼빼로 외 [미정]
+      fp_reject_mm: 40.0          # 측정 크기가 DB와 40mm 넘게 다르면 오검출로 제외 (배경 오검출 24건 대응) [제안]
+
+    ui_box:                       # UI 화면 상자 선택 (ros2 run ui web_ui --port 8080)
+      topic: /ui/box_select       # std_msgs/String, latched [확인 필요: 메시지 타입]
+      index_values: [box_1, box_2, box_3]   # UI 소 0호 · 중 1호 · 대 2호 → DB box_id
+      priority: ui                # ui: 화면 선택 우선 / order: 음성 JSON box 우선 [제안]
+
+    tipping:                      # 밀어서 눕히기 (비파지 조작). 기본 off (팀 결정 17:17)
+      enabled: false              # true 면 눕혔을 때 더 작은 상자가 되는 경우에만 밀기 동작 추가
+      station: [0.35, -0.62, 0.0] # [확인 필요] 멈춤턱 중심 x, y (m), 미는 방향 yaw (deg)
+      stopper_height_mm: 8.0      # [확인 필요] 멈춤턱 높이
+      push_height_ratio: 0.8      # 미는 높이 = 물건 높이 × 0.8
+      push_margin_mm: 15.0        # 무게중심이 축을 넘은 뒤 더 미는 거리
+
+    icepack:                      # 결정사항 2순위 기능
+      enabled: true
+      product_id: "icepack"
+      dims_mm: [150.0, 100.0, 20.0]   # [확인 필요]
+      weight_g: 300.0                 # [확인 필요]
+      count: 1
+      pick_pose: [0.20, -0.60, 0.0, 0.0]  # [확인 필요] 아이스팩 공급 위치 x,y,z(m),yaw(rad)

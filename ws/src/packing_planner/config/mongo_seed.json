@@ -1,0 +1,56 @@
+{
+  "_note": "[제안] MongoDB ERD 필드 그대로 (Product: product_id, product_name, width, length, height / Box: box_id, box_name, width, length, height). 물건은 팀 결정(2026-11-26 18:25) 4종: 빼빼로·오레오·몽쉘·마이쮸. 치수는 제어 파트 문서(AI Hub 상품 정보 기준 추정)와 같은 값, 실측 필요 [확인 필요]. width = 짧은 변, length = 긴 변, height = 눕힌 자세 높이 (mm).",
+  "products": [
+    {
+      "product_id": "pepero_box",
+      "product_name": "빼빼로",
+      "width": 90,
+      "length": 160,
+      "height": 20
+    },
+    {
+      "product_id": "oreo_box",
+      "product_name": "오레오",
+      "width": 50,
+      "length": 220,
+      "height": 50
+    },
+    {
+      "product_id": "monshell_box",
+      "product_name": "몽쉘",
+      "width": 110,
+      "length": 230,
+      "height": 60
+    },
+    {
+      "product_id": "mychew",
+      "product_name": "마이쮸",
+      "width": 30,
+      "length": 120,
+      "height": 10
+    }
+  ],
+  "boxes": [
+    {
+      "box_id": "box_1",
+      "box_name": "상자 1호",
+      "width": 190,
+      "length": 220,
+      "height": 90
+    },
+    {
+      "box_id": "box_2",
+      "box_name": "상자 2호",
+      "width": 180,
+      "length": 270,
+      "height": 150
+    },
+    {
+      "box_id": "box_3",
+      "box_name": "상자 3호",
+      "width": 250,
+      "length": 350,
+      "height": 100
+    }
+  ]
+}

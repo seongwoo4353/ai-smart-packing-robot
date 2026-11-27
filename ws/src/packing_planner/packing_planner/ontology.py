@@ -1,0 +1,111 @@
+"""주문 ↔ 실제 물건(Product Instance) 매칭과 상품 정보 결합.
+
+상품 정보 = MongoDB Product(크기) + 온톨로지(무게·귀중품·파손·온도). 계획 파트는 읽기만 한다.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+
+from .db_schema import BoxSpec, OntologyProps, Product
+from .grasp import SceneObj
+
+
+class PlanningError(Exception):
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+@dataclass(frozen=True)
+class ProductInfo:
+    """계획에 쓰는 상품 정보 (MongoDB Product + 온톨로지 속성)."""
+    product_id: str
+    product_name: str
+    width_mm: float                 # MongoDB Product.width
+    length_mm: float                # MongoDB Product.length
+    height_mm: float                # MongoDB Product.height
+    weight_g: float = 0.0           # 온톨로지
+    is_valuable: bool = False       # 온톨로지: 귀중품 여부
+    fragility: float = 0.0          # 온톨로지: 파손 위험
+    temperature: str = "room"       # 온톨로지: 온도 민감성
+    shape: str = "box"              # [제안]
+    grip_width_mm: float = 0.0      # [제안]
+    allow_tipping: bool = False
+
+    @classmethod
+    def from_db(cls, p: Product, o: OntologyProps) -> "ProductInfo":
+        return cls(p.product_id, p.product_name, p.width, p.length, p.height, o.weight_g, o.is_valuable,
+                   o.fragility, o.temperature, o.shape, o.grip_width_mm)
+
+    def local_dims(self) -> tuple[float, float, float]:
+        """로컬 x = 긴 변. 작업대에 놓인 자세 그대로의 크기 (비정형은 바운딩 박스)."""
+        return (max(self.width_mm, self.length_mm), min(self.width_mm, self.length_mm), self.height_mm)
+
+    def effective_grip_width(self) -> float:
+        return self.grip_width_mm if self.grip_width_mm > 0 else self.local_dims()[1]
+
+
+def match_order(order: dict[str, int], objects: list[SceneObj], products: dict[str, ProductInfo],
+                min_confidence: float, dim_tolerance_mm: float
+                ) -> tuple[list[tuple[SceneObj, ProductInfo]], list[str]]:
+    """주문 수량만큼 인식된 개별 상품(instance)을 고른다. 모자라면 ORDER_MISMATCH."""
+    warnings: list[str] = []
+    pairs: list[tuple[SceneObj, ProductInfo]] = []
+    for pid, qty in order.items():
+        if qty <= 0:
+            continue
+        if pid not in products:
+            raise PlanningError("UNKNOWN_PRODUCT", f"Product 컬렉션에 없는 상품: {pid}")
+        cands = sorted((o for o in objects if o.product_id == pid), key=lambda o: o.confidence, reverse=True)
+        ok = [o for o in cands if o.confidence >= min_confidence]
+        if len(ok) < qty:
+            raise PlanningError(
+                "ORDER_MISMATCH",
+                f"{pid}: 주문 {qty}개, 인식 {len(ok)}개 (신뢰도 {min_confidence} 미만 {len(cands) - len(ok)}개 제외)")
+        if len(ok) > qty:
+            warnings.append(f"{pid}: {len(ok)}개 인식, 신뢰도 상위 {qty}개 사용")
+        for obj in ok[:qty]:
+            pairs.append((obj, products[pid]))
+            warnings.extend(_dimension_warnings(obj, products[pid], dim_tolerance_mm))
+    if not pairs:
+        raise PlanningError("ORDER_MISMATCH", "주문에 적재할 물건이 없음")
+    return pairs, warnings
+
+
+def _dimension_warnings(obj: SceneObj, info: ProductInfo, tol_mm: float) -> list[str]:
+    """인지 측정 치수와 Product 크기가 다르면 경고."""
+    m = [v * 1000.0 for v in obj.dims_m]
+    if min(m) <= 0:
+        return []
+    ref = sorted(info.local_dims())
+    meas = sorted(m)
+    out = []
+    for r, v in zip(ref, meas):
+        if abs(r - v) > tol_mm:
+            out.append(f"{obj.instance_id}({info.product_id}) 측정 {meas} vs Product {ref} (mm)")
+            break
+    return out
+
+
+def load_product_seed(mongo_path: str, ontology_path: str) -> dict[str, ProductInfo]:
+    """시드 파일 2개(MongoDB products + 온톨로지 속성)를 합친다. 데모·테스트용."""
+    with open(mongo_path, encoding="utf-8") as f:
+        mongo = json.load(f)
+    with open(ontology_path, encoding="utf-8") as f:
+        onto = {d["product_id"]: d for d in json.load(f)["products"]}
+    out = {}
+    for d in mongo["products"]:
+        p = Product.from_doc(d)
+        o = onto.get(p.product_id, {})
+        props = OntologyProps(float(o.get("weight_g", 0)), bool(o.get("is_valuable", False)),
+                              float(o.get("fragility", 0)), o.get("temperature", "room"),
+                              o.get("shape", "box"), float(o.get("grip_width_mm", 0)))
+        out[p.product_id] = ProductInfo.from_db(p, props)
+    return out
+
+
+def load_box_seed(mongo_path: str) -> list[BoxSpec]:
+    with open(mongo_path, encoding="utf-8") as f:
+        return [BoxSpec.from_doc(d) for d in json.load(f)["boxes"]]
