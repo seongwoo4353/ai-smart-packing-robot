@@ -1,0 +1,100 @@
+"""MongoDB 연결 (mongo_source): 문서 → 계획 자료, 접속 실패 시 시드, 실제 Atlas 읽기.
+
+실제 DB 시험은 MONGO_URI 환경 변수나 ~/cobot2/db/.env 가 있고 pymongo 가 있을 때만 돈다 (주소는 출력하지 않음)."""
+import os
+
+import pytest
+
+from packing_planner.grasp import SceneObj
+from packing_planner.mongo_source import (box_alias_from_docs, box_labels_from_docs, find_mongo_uri, load_catalog,
+                                          load_ontology, products_from_docs)
+from packing_planner.ontology import seed_paths
+from packing_planner.order_json import parse_order, resolve_order
+from packing_planner.planner import PlannerConfig, create_plan
+from packing_planner.sim_scene import inventory_to_scene
+
+MONGO_SEED, ONTO_SEED = seed_paths()
+BOX_DOCS = [{"box_id": "B001", "box_name": "box_1", "size": "small", "post_no": "1", "length": 211, "width": 180, "height": 90},
+            {"box_id": "B002", "box_name": "box_2", "size": "medium", "post_no": "2", "length": 260, "width": 170, "height": 150},
+            {"box_id": "B003", "box_name": "box_2-1", "size": "large", "post_no": "2-1", "length": 340, "width": 245, "height": 100}]
+ENV_FILE = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "db", ".env")
+
+
+# ------------------------------------------------------------------------------------------- DB 없이
+def test_box_alias_covers_order_ui_and_db_values():
+    a = box_alias_from_docs(BOX_DOCS)
+    for key, bid in [("2-1", "B003"), ("2-1호", "B003"), ("large", "B003"), ("대", "B003"), ("B003", "B003"),
+                     ("1", "B001"), ("small", "B001"), ("소", "B001"), ("2호", "B002"), ("medium", "B002")]:
+        assert a[key] == bid, key
+    assert box_labels_from_docs(BOX_DOCS) == {"B001": "소(1호)", "B002": "중(2호)", "B003": "대(2-1호)"}
+
+
+def test_products_merge_ontology_by_id_or_name():
+    onto = load_ontology(ONTO_SEED)
+    docs = [{"product_id": "P001", "product_name": "pepero_almond", "length": 164, "width": 88, "height": 25},
+            {"product_id": "P009", "product_name": "새상품", "length": 100, "width": 50, "height": 20}]
+    prods, warns = products_from_docs(docs, onto)
+    assert prods["P001"].temperature == "cold" and prods["P001"].local_dims() == (164, 88, 25)   # packing.ttl
+    assert prods["P009"].temperature == "room" and any("P009" in w for w in warns)              # 온톨로지 없음 → 기본값
+
+
+def test_find_uri_env_then_file(tmp_path, monkeypatch):
+    monkeypatch.delenv("MONGO_URI", raising=False)
+    f = tmp_path / ".env"
+    f.write_text("# 주석\nMONGO_URI=mongodb://user:pw@example.invalid/\n", encoding="utf-8")
+    assert find_mongo_uri(str(f)) == "mongodb://user:pw@example.invalid/"
+    monkeypatch.setenv("MONGO_URI", "mongodb://from-env/")
+    assert find_mongo_uri(str(f)) == "mongodb://from-env/"
+    monkeypatch.delenv("MONGO_URI")
+    assert find_mongo_uri(str(tmp_path / "없음.env")) == ""
+
+
+def test_load_catalog_falls_back_to_seed_when_db_unreachable():
+    cat = load_catalog(MONGO_SEED, ONTO_SEED, uri="mongodb://127.0.0.1:1/", timeout_ms=300)
+    assert cat.source == "seed" and any("시드 사용" in w for w in cat.warnings)
+    assert sorted(cat.products) == ["P001", "P002", "P003", "P004"] and cat.box_alias["2-1"] == "B003"
+
+
+def test_load_catalog_without_uri_uses_seed():
+    cat = load_catalog(MONGO_SEED, ONTO_SEED, uri="")
+    assert cat.source == "seed" and cat.warnings == []
+
+
+# ------------------------------------------------------------------------------------------- 실제 Atlas
+def _live_uri():
+    pytest.importorskip("pymongo")
+    uri = find_mongo_uri(ENV_FILE)
+    if not uri:
+        pytest.skip("MONGO_URI 없음 (환경 변수 · db/.env)")
+    return uri
+
+
+def _plan_from_voice(cat, names: dict, box_value: str):
+    """음성 주문(한국어 이름 · 상자 '2-1' 등) → DB 상품 · 상자로 계획."""
+    objs, _ = inventory_to_scene(names, cat.products)
+    shelf = [SceneObj(o.instance_id, o.product_id, 0.95, o.x_m, o.y_m, o.z_m, 0.0, quat=o.quat) for o in objs]
+    parsed = parse_order({"order_id": "T", "order_status": "ok", "mode": "simple",
+                          "items": [{"name": n, "count": c} for n, c in names.items()], "box_id": box_value})
+    order, _ = resolve_order(parsed, shelf, {k: v.product_name for k, v in cat.products.items()})
+    return create_plan(order, shelf, cat.products, cat.boxes, PlannerConfig(), "simple",
+                       cat.box_alias.get(parsed.box_hint, parsed.box_hint))
+
+
+def test_live_db_catalog_matches_seed():
+    cat = load_catalog(MONGO_SEED, ONTO_SEED, uri=_live_uri())
+    assert cat.source == "mongo", cat.warnings
+    seed = load_catalog(MONGO_SEED, ONTO_SEED, uri="")
+    assert {k: v.local_dims() for k, v in cat.products.items()} == {k: v.local_dims() for k, v in seed.products.items()}
+    assert [(b.box_id, b.length, b.width, b.height) for b in cat.boxes] == \
+           [(b.box_id, b.length, b.width, b.height) for b in seed.boxes]
+
+
+def test_live_db_order_to_plan():
+    cat = load_catalog(MONGO_SEED, ONTO_SEED, uri=_live_uri())
+    res = _plan_from_voice(cat, {"빼빼로": 1, "오레오": 1, "마이쮸": 1}, "2")
+    assert res.success and res.box.box_id == "B002"
+    assert sorted(it.product_id for it in res.items) == ["P001", "P002", "P003"]
+    small = _plan_from_voice(cat, {"오레오": 1}, "1")
+    assert small.error_code == "BOX_TOO_SMALL" and "소(1호)" in small.message
+    pie = _plan_from_voice(cat, {"몽쉘": 1}, "2-1")
+    assert not pie.success                                        # pie 202mm: RG2 로 다룰 수 없음

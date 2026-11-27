@@ -21,16 +21,11 @@ from .ontology import ProductInfo
 # YOLO 클래스 이름 → MongoDB Product.product_id
 # 물건 4종(18:25 결정): 빼빼로 · 오레오 · 몽쉘 · 마이쮸. 빼빼로만 학습 확인, 나머지 클래스 이름은 [미정]
 CLASS_TO_PRODUCT_DEFAULT = {
-    # 상품 DB명(product_id, 2026-11-27): pepero_almond · OREO_original · pie(몽쉘) · jelly_red(마이쮸)
-    "peppero_almond": "pepero_almond",   # 확인됨 (best.pt names = {0: 'peppero_almond'})
-    "pepero_almond": "pepero_almond",
-    "oreo": "OREO_original",             # [미정] 인지 파트 클래스 이름 확정 후 수정
-    "OREO_original": "OREO_original",
-    "monshell": "pie",                   # [미정]
-    "pie": "pie",
-    "mychew": "jelly_red",               # [미정] 예: mychew_grape
-    "mychew_grape": "jelly_red",
-    "jelly_red": "jelly_red",
+    # YOLO 클래스 이름 → MongoDB Product.product_id (DB 기준 P001~P004, 2026-11-27). product_id 가 그대로 와도 받음
+    "peppero_almond": "P001", "pepero_almond": "P001",     # 빼빼로 (best.pt names = {0: 'peppero_almond'})
+    "OREO_original": "P002", "oreo": "P002",               # 오레오
+    "jelly_red": "P003", "mychew": "P003", "mychew_grape": "P003",   # 마이쮸
+    "pie": "P004", "monshell": "P004",                     # 몽쉘
 }
 
 

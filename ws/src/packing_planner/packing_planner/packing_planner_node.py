@@ -47,6 +47,7 @@ from .bin_packing import Box, GripperSpec, PackingConfig
 from .box_selector import RuleConfig
 from .db_schema import BoxSpec
 from .grasp import MotionConfig, SceneObj, TippingConfig
+from .mongo_source import find_mongo_uri, load_catalog
 from .ontology import PlanningError, ProductInfo, load_product_seed, seed_paths
 from .order_json import (BOX_ALIAS_DEFAULT, VOICE_STOP, parse_order, parse_ui_box_select,
                          parse_voice_command, resolve_order)
@@ -68,11 +69,16 @@ DEFAULTS = {
     "confirm_timeout_s": 60.0,             # Phase 2~: UI 확인 대기
     "pack_timeout_s": 300.0,
     "ontology.seed_fallback": True,   # /ontology/query 가 없으면 config 시드(mongo_seed · ontology_seed)로 계산 (db_server 전까지)
+    # 상품 · 상자 목록을 어디서 읽을지 (2026-11-27 DB 연결): mongo = MongoDB 직접(읽기 전용, 실패하면 시드)
+    #   service = /ontology/query · /db/box (db_server) / seed = config 시드만
+    "db.source": "mongo",
+    "db.env_file": "~/cobot2/db/.env",   # MONGO_URI 환경 변수가 없을 때 읽는 파일 (커밋 금지, .gitignore)
+    "db.name": "AI_Smart_Packing_Robot",
     "retry_max": 3,                        # [미정] 재시도 횟수 N
     "min_confidence": 0.6,
     "dim_tolerance_mm": 10.0,
     "max_items": 5,
-    "boxes.ids": ["1", "2", "2-1"],
+    "boxes.ids": ["B001", "B002", "B003"],
     "boxes.inner_mm": [211.0, 180.0, 90.0, 260.0, 170.0, 150.0, 340.0, 245.0, 100.0],  # 길이·너비·높이 (DB 실패 시)
     "planner.mode": "exact", "planner.exact_max_items": 5, "planner.exact_time_budget_s": 2.0, "planner.overflow": "layer", "planner.fallback_search": True,
     "box_alias.keys": list(BOX_ALIAS_DEFAULT.keys()),      # 주문 JSON box 값 [확인 필요]
@@ -133,6 +139,7 @@ class PlannerNode(Node):
         self._preview_pub = self.create_publisher(PackingPlan, "/plan/preview", latched)
         self._alert_pub = self.create_publisher(String, "/alert", 10)   # UI web_ui 가 받아 화면에 표시
         self._seed_products: dict[str, ProductInfo] | None = None
+        self._catalog = None                         # MongoDB(또는 시드) 상품 · 상자 목록, 주문마다 다시 읽음
         self._marker_pub = self.create_publisher(MarkerArray, "/plan/markers", latched)
         self._perc_cli = self.create_client(PerceptionObjects, "/perception/objects", callback_group=self._cb)
         self._onto_cli = self.create_client(OntologyQuery, "/ontology/query", callback_group=self._cb)
@@ -338,6 +345,8 @@ class PlannerNode(Node):
             raise PlanningError("PERCEPTION_FAILED", pres.message)
         objects = [self._to_scene_obj(o, pres.header.frame_id) for o in pres.objects]
         self._save_instances(order_id, objects)
+        if self._p("db.source") != "service":
+            return objects, self._load_catalog().products
         # ③ 온톨로지 (작업대에서 인식된 상품 전부 → 이름으로 주문 해석)
         if not self._onto_cli.wait_for_service(timeout_sec=timeout):
             return objects, self._ontology_fallback("/ontology/query 응답 없음")
@@ -373,7 +382,24 @@ class PlannerNode(Node):
         self.get_logger().error(f"/alert {msg}")
         self._alert_pub.publish(String(data=json.dumps(msg, ensure_ascii=False)))
 
+    def _load_catalog(self):
+        """MongoDB 에서 Product · Box 를 읽는다 (db.source=mongo). 실패하면 config 시드. 상자 별칭도 Box 로 다시 만든다."""
+        uri = find_mongo_uri(self._p("db.env_file")) if self._p("db.source") == "mongo" else ""
+        if self._p("db.source") == "mongo" and not uri:
+            self.get_logger().warn("MONGO_URI 없음 (환경 변수 · db.env_file) → config 시드 사용")
+        cat = load_catalog(*seed_paths(), uri=uri, db_name=self._p("db.name"))
+        for w in cat.warnings:
+            self.get_logger().warn(w)
+        if self._catalog is None or self._catalog.source != cat.source:
+            self.get_logger().info(f"상품 · 상자 목록: {cat.source} (상품 {len(cat.products)}종, 상자 "
+                                   f"{', '.join(b.box_id for b in cat.boxes)})")
+        self._catalog = cat
+        self._box_alias = {**self._box_alias, **cat.box_alias}
+        return cat
+
     def _get_boxes(self) -> list:
+        if self._p("db.source") != "service":
+            return (self._catalog or self._load_catalog()).boxes
         try:
             if self._box_cli.wait_for_service(timeout_sec=self._p("service_timeout_s")):
                 b = _wait(self._box_cli.call_async(DbBox.Request()), self._p("service_timeout_s"), "/db/box")

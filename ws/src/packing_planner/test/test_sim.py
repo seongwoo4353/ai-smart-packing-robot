@@ -22,9 +22,9 @@ def test_seed_paths_found_without_ros():
 
 
 def test_resolve_name_aliases_and_ids():
-    assert resolve_name("빼빼로", PRODUCTS) == "pepero_almond"
-    assert resolve_name("빼빼로 아몬드", PRODUCTS) == "pepero_almond"
-    assert resolve_name("OREO_original", PRODUCTS) == "OREO_original"
+    assert resolve_name("빼빼로", PRODUCTS) == "P001"
+    assert resolve_name("빼빼로 아몬드", PRODUCTS) == "P001"
+    assert resolve_name("P002", PRODUCTS) == "P002" and resolve_name("P002", PRODUCTS) == "P002"
     assert resolve_name("계란", PRODUCTS) == ""
 
 
@@ -39,13 +39,14 @@ def test_inventory_to_scene_layout():
 
 
 REAL_SET = {"빼빼로": 1, "오레오": 1, "몽쉘": 1, "마이쮸": 1}     # 실제 선반 위 물건 (2026-11-27)
+PACKABLE = {"빼빼로": 1, "오레오": 1, "마이쮸": 1}               # DB 실측 크기로 RG2 가 다룰 수 있는 것
 
 
-def test_real_set_scene_reachable_and_monshell_standing():
+def test_real_set_scene_reachable_and_pie_standing():
     objs, warns = inventory_to_scene(REAL_SET, PRODUCTS)
     assert len(objs) == 4 and all(0.2 < math.dist((o.x_m, o.y_m, 0.25), (0, 0, 0)) < 0.70 for o in objs)
-    mon = next(o for o in objs if o.product_id == "pie")
-    assert mon.quat != (0.0, 0.0, 0.0, 1.0) and any("몽쉘" in w for w in warns)   # 눕히면 RG2 로 못 집어서 세워 둠
+    pie = next(o for o in objs if o.product_id == "P004")
+    assert pie.quat != (0.0, 0.0, 0.0, 1.0) and any("pie" in w for w in warns)   # 눕히면 폭 202 → 세워 둠
 
 
 def _real_plan(inv, box):
@@ -56,21 +57,29 @@ def _real_plan(inv, box):
     return create_plan(order, shelf, PRODUCTS, BOXES, PlannerConfig(), "simple", box)
 
 
-def test_real_set_fits_box2_by_standing_pepero():
-    """빼빼로 + 몽쉘(세움): 보통 자세로는 안 들어가서, 빼빼로를 밀어서 세워(160×20, 높이 90) 2호에 넣는다."""
-    for inv in ({"빼빼로": 1, "몽쉘": 1}, REAL_SET):
-        res = _real_plan(inv, "2")
-        assert res.success, res.message
-        pep = next(it for it in res.items if it.product_id == "pepero_almond")
-        assert pep.placement.tipped and sorted(pep.placement.size_mm) == [20, 90, 160]
-        assert pep.placement.size_mm[2] == 90 and pep.grip_width_mm == 20
-        assert not next(it for it in res.items if it.product_id == "pie").placement.tipped
+def test_db_seed_is_real_measurement():
+    """config 시드 = MongoDB 내보내기 (P00x · B00x · 실측 mm)."""
+    assert sorted(PRODUCTS) == ["P001", "P002", "P003", "P004"]
+    assert PRODUCTS["P001"].product_name == "pepero_almond" and PRODUCTS["P001"].local_dims() == (164, 88, 25)
+    assert [b.box_id for b in BOXES] == ["B001", "B002", "B003"]
 
 
-def test_real_set_too_small_boxes_fail_without_switching():
-    for box in ("1", "2-1"):                                    # 2-1호 높이 100 < 세운 몽쉘 110
+def test_real_packable_set_fits_box2():
+    res = _real_plan(PACKABLE, "B002")
+    assert res.success, res.message
+    assert sorted(it.product_id for it in res.items) == ["P001", "P002", "P003"]
+
+
+def test_pie_cannot_be_packed_with_rg2():
+    """DB 실측 pie 235×202×58: 눕히면 폭 202 > RG2, 세우면 높이 202 > 모든 상자 → 어느 상자도 실패 (바꾸지 않음)."""
+    for box in ("B001", "B002", "B003"):
         res = _real_plan(REAL_SET, box)
-        assert res.error_code == "BOX_TOO_SMALL" and "더 큰 상자로 바꾸세요" in res.message
+        assert not res.success and res.error_code == "BOX_TOO_SMALL"
+
+
+def test_real_packable_set_too_small_box_fails():
+    res = _real_plan(PACKABLE, "B001")                         # 오레오 222 + 간격 > 1호 211
+    assert res.error_code == "BOX_TOO_SMALL" and "소(1호)" in res.message and "더 큰 상자로 바꾸세요" in res.message
 
 
 def test_inventory_objects_do_not_overlap():
@@ -99,7 +108,7 @@ def test_sim_flow_plan_fail_replan():
     """가짜 인지 → 계획 → 가짜 /pack 에서 2번째 실패 → 재인식(같은 물체) → 남은 물건 재계획 → 성공."""
     shelf, _ = _scene({"빼빼로": 2, "마이쮸": 2})
     cfg = PlannerConfig()
-    res = plan_in_boxes({"pepero_almond": 2, "jelly_red": 2}, shelf, PRODUCTS, BOXES, cfg)
+    res = plan_in_boxes({"P001": 2, "P003": 2}, shelf, PRODUCTS, BOXES, cfg)
     assert res.success, res.message
     ids = [it.instance_id for it in res.items]
     sim = simulate_pack(ids, [it.placement.pos_mm for it in res.items], 1, "GRASP_FAILED")

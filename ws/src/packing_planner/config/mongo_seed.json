@@ -1,57 +1,62 @@
 {
-  "_note": "[제안] MongoDB ERD 필드 그대로 (Product: product_id, product_name, width, length, height / Box: box_id, box_name, width, length, height). 물건은 팀 결정(2026-11-26 18:25) 4종: 빼빼로·오레오·몽쉘·마이쮸. 치수는 제어 파트 문서(AI Hub 상품 정보 기준 추정)와 같은 값, 실측 필요 [확인 필요]. width = 짧은 변, length = 긴 변, height = 눕힌 자세 높이 (mm).",
+  "_note": "MongoDB(AI_Smart_Packing_Robot) Product · Box 내보내기 (2026-11-27, DB 파트 db/seed 와 같음). 계획 노드는 MongoDB 를 먼저 읽고, 접속이 안 되면 이 파일을 쓴다. 단위 mm, 상자는 안쪽 치수. width = 짧은 변, length = 긴 변, height = 높이",
   "products": [
     {
-      "product_id": "pepero_almond",
-      "product_name": "빼빼로",
-      "width": 90,
-      "length": 160,
-      "height": 20
+      "product_id": "P001",
+      "product_name": "pepero_almond",
+      "length": 164,
+      "width": 88,
+      "height": 25
     },
     {
-      "product_id": "OREO_original",
-      "product_name": "오레오",
-      "width": 50,
-      "length": 220,
-      "height": 50
+      "product_id": "P002",
+      "product_name": "OREO_original",
+      "length": 222,
+      "width": 52,
+      "height": 52
     },
     {
-      "product_id": "pie",
-      "product_name": "몽쉘",
-      "width": 110,
-      "length": 230,
-      "height": 60
+      "product_id": "P003",
+      "product_name": "jelly_red",
+      "length": 126,
+      "width": 31,
+      "height": 12
     },
     {
-      "product_id": "jelly_red",
-      "product_name": "마이쮸",
-      "width": 30,
-      "length": 120,
-      "height": 10
+      "product_id": "P004",
+      "product_name": "pie",
+      "length": 235,
+      "width": 202,
+      "height": 58
     }
   ],
   "boxes": [
     {
-      "box_id": "1",
-      "box_name": "상자 1호",
-      "width": 180,
+      "box_id": "B001",
+      "box_name": "box_1",
+      "size": "small",
+      "post_no": "1",
       "length": 211,
+      "width": 180,
       "height": 90
     },
     {
-      "box_id": "2",
-      "box_name": "상자 2호",
-      "width": 170,
+      "box_id": "B002",
+      "box_name": "box_2",
+      "size": "medium",
+      "post_no": "2",
       "length": 260,
+      "width": 170,
       "height": 150
     },
     {
-      "box_id": "2-1",
-      "box_name": "상자 2-1호",
-      "width": 245,
+      "box_id": "B003",
+      "box_name": "box_2-1",
+      "size": "large",
+      "post_no": "2-1",
       "length": 340,
+      "width": 245,
       "height": 100
     }
-  ],
-  "_note_box": "상자: docs/결정사항.md 실측 내부 치수(mm), box_id 는 우체국 호수 문자열 (갱신: 2026-11-27 계획)"
+  ]
 }

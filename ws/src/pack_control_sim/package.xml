@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>pack_control_sim</name>
+  <version>0.1.0</version>
+  <description>계획 → 제어 /pack 시뮬레이션 (RViz · 두산 virtual). 계획 파트가 만든 제어 파트 참고 구현</description>
+  <maintainer email="team@example.com">packing-team</maintainer>
+  <license>Apache-2.0</license>
+
+  <depend>rclpy</depend>
+  <depend>packing_interfaces</depend>
+  <depend>packing_planner</depend>
+  <depend>geometry_msgs</depend>
+  <depend>visualization_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>tf2_ros</depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>rviz2</exec_depend>
+  <!-- backend:=dsr 일 때만 필요 (~/cobot2_ws 의 doosan-robot2). 빌드 의존은 두지 않음 -->
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

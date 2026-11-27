@@ -78,10 +78,13 @@ def pack_mode_of(data: dict | str) -> str:
 # {"order_id": null, "order_status": "ok", "items": [{"name": "빼빼로", "count": 2}],
 #  "mode": "simple", "raw_text": "빼빼로 두 개 포장해 줘", "box": "large"}
 
-BOX_ALIAS_DEFAULT = {   # 주문 JSON box · UI 선택 값 → MongoDB Box.box_id (결정사항: 소 1호 · 중 2호 · 대 2-1호)
-    "small": "1", "medium": "2", "large": "2-1",
-    "소": "1", "중": "2", "대": "2-1",
-    "1호": "1", "2호": "2", "2-1호": "2-1",
+BOX_ALIAS_DEFAULT = {   # 주문 JSON box · box_id · UI 값 → MongoDB Box.box_id (DB 기준 B001 · B002 · B003, 2026-11-27)
+    # 노드는 MongoDB Box(post_no · size)로 이 표를 다시 만든다 (mongo_source.box_alias_from_docs). 이건 접속 안 될 때 기본값
+    "small": "B001", "medium": "B002", "large": "B003",
+    "소": "B001", "중": "B002", "대": "B003",
+    "1": "B001", "2": "B002", "2-1": "B003",
+    "1호": "B001", "2호": "B002", "2-1호": "B003",
+    "B001": "B001", "B002": "B002", "B003": "B003",
 }
 
 
@@ -89,8 +92,13 @@ BOX_ALIAS_DEFAULT = {   # 주문 JSON box · UI 선택 값 → MongoDB Box.box_i
 VOICE_STOP, VOICE_CANCEL = "stop", "cancel"
 # 음성 노드 물건 이름 → DB 상품 이름이 다를 때 쓰는 별칭 [확인 필요: DB product_name 확정 후 정리]
 # 물건 4종(18:25 결정): 빼빼로 · 오레오 · 몽쉘 · 마이쮸. STT 오인식·제품 정식 이름을 DB 이름으로 맞춘다
-NAME_ALIAS_DEFAULT = {"몽셀": "몽쉘", "몽쉘통통": "몽쉘", "빼빼로 아몬드": "빼빼로", "아몬드 빼빼로": "빼빼로",
-                      "마이쮸 포도": "마이쮸", "포도 마이쮸": "마이쮸", "마이츄": "마이쮸"}
+# 주문 물건 이름(음성 · 한국어) → MongoDB Product.product_name (DB 기준, 2026-11-27)
+NAME_ALIAS_DEFAULT = {
+    "빼빼로": "pepero_almond", "빼빼로 아몬드": "pepero_almond", "아몬드 빼빼로": "pepero_almond",
+    "오레오": "OREO_original", "오레오 오리지널": "OREO_original",
+    "마이쮸": "jelly_red", "마이쮸 포도": "jelly_red", "포도 마이쮸": "jelly_red", "마이츄": "jelly_red", "젤리": "jelly_red",
+    "몽쉘": "pie", "몽셀": "pie", "몽쉘통통": "pie", "파이": "pie",
+}
 
 
 def parse_voice_command(payload: str) -> str:
@@ -129,10 +137,11 @@ def parse_ui_box_select(payload: str, alias: dict | None = None) -> tuple[str, s
     key = raw.lower()
     if key in UI_BOX_CLEAR:
         return "", ""
-    if key in alias:
-        return alias[key], ""
-    if key in set(alias.values()):
-        return key, ""
+    for k in (raw, key):                      # box_id "B002" 처럼 대문자가 있는 값도 그대로 받는다
+        if k in alias:
+            return alias[k], ""
+        if k in set(alias.values()):
+            return k, ""
     return "", f"UI 상자 선택 값을 알 수 없음: {raw!r} → 자동 선택"
 
 

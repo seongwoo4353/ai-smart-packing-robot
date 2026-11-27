@@ -36,7 +36,8 @@ UNREACHABLE = "UNREACHABLE"
 BOX_NOT_SELECTED = "BOX_NOT_SELECTED"   # 상자를 안 고름 → /alert "상자를 고르세요"
 BOX_TOO_SMALL = "BOX_TOO_SMALL"         # 고른 상자에 다 안 들어감 → /alert "더 큰 상자로 바꾸세요", 주문 중단
 UNKNOWN_BOX = "UNKNOWN_BOX"             # 고른 box_id 가 상자 목록에 없음
-BOX_LABELS = {"1": "소(1호)", "2": "중(2호)", "2-1": "대(2-1호)"}
+BOX_LABELS = {"B001": "소(1호)", "B002": "중(2호)", "B003": "대(2-1호)",   # DB box_id (2026-11-27)
+              "1": "소(1호)", "2": "중(2호)", "2-1": "대(2-1호)"}
 INVALID_PLAN = "INVALID_PLAN"
 GRIP_WIDTH_EXCEEDED = "GRIP_WIDTH_EXCEEDED"
 TOO_MANY_ITEMS = "TOO_MANY_ITEMS"

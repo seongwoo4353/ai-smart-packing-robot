@@ -31,9 +31,10 @@ LATCHED = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE, durability
 class Harness:
     """노드 묶음 + 주문 보내기 + 결과 모으기."""
 
-    def __init__(self, fail_at=-1, fail_reason="GRASP_FAILED", inventory=None, box_pose=None):
+    def __init__(self, fail_at=-1, fail_reason="GRASP_FAILED", inventory=None, box_pose=None, db_source="seed"):
         inv = json.dumps(inventory or {"빼빼로": 1, "오레오": 1, "몽쉘": 1, "마이쮸": 1}, ensure_ascii=False)   # 실제 물건
-        over = [Parameter("service_timeout_s", value=0.5), Parameter("pack_timeout_s", value=30.0)]
+        over = [Parameter("service_timeout_s", value=0.5), Parameter("pack_timeout_s", value=30.0),
+                Parameter("db.source", value=db_source)]   # 네트워크와 무관하게: config 시드 = MongoDB 내보내기 (실제 DB 는 test_mongo_source)
         if box_pose:                                        # 상자 위치는 실측 전 가정값이라 시험마다 바꿔 볼 수 있게
             over += [Parameter("box_pose.x", value=box_pose[0]), Parameter("box_pose.y", value=box_pose[1])]
         self.planner = PlannerNode(parameter_overrides=over)
@@ -107,7 +108,7 @@ def test_order_to_pack_success(harness):
     harness.order({"빼빼로": 1, "마이쮸": 1})
     harness.wait_pack_success()
     plan, result = harness.pack.history[-1]
-    assert result.success and len(plan.items) == 2 and plan.box_id in ("1", "2", "2-1")
+    assert result.success and len(plan.items) == 2 and plan.box_id in ("B001", "B002", "B003")
     for it in plan.items:                                   # TCP 자세 대신 집기 위치 · 놓을 자리 · 쥐는 방향
         assert it.pick_pose.header.frame_id == "shelf" and it.pick_pose.pose.position.y < 0
         assert it.grip_axis_on_object in ("length", "width") and it.grip_axis_in_box in ("x", "y")
@@ -118,21 +119,49 @@ def test_order_to_pack_success(harness):
     assert harness.pack.violations == []                     # 제어 쪽 check_tasks 로 본 goal 도 약속에 맞음
 
 
-def test_real_set_all_four_in_box2(harness):
-    """실제 4종 1개씩: 몽쉘은 세워 둔 채로, 빼빼로는 밀어서 세워 2호에 (2026-11-27)."""
-    harness.order({"빼빼로": 1, "오레오": 1, "몽쉘": 1, "마이쮸": 1}, box="medium")
+def test_real_packable_set_in_box2(harness):
+    """DB 실측 크기: 빼빼로 · 오레오 · 마이쮸 → 2호 (B002). 상자 ID 는 DB box_id."""
+    harness.order({"빼빼로": 1, "오레오": 1, "마이쮸": 1}, box="medium")
     harness.wait_pack_success()
     plan, result = harness.pack.history[-1]
-    assert result.success and plan.box_id == "2" and len(plan.items) == 4
-    tipped = [it for it in plan.items if it.tipped]
-    assert [it.product_id for it in tipped] == ["pepero_almond"] and tipped[0].tip_axis in ("length", "width")
+    assert result.success and plan.box_id == "B002" and len(plan.items) == 3
+    assert sorted(it.product_id for it in plan.items) == ["P001", "P002", "P003"]
     assert harness.pack.violations == [] and harness.alerts == []
+
+
+def _has_mongo_uri():
+    from packing_planner.mongo_source import find_mongo_uri
+    try:
+        import pymongo  # noqa: F401
+    except ImportError:
+        return False
+    return bool(find_mongo_uri(os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "db", ".env")))
+
+
+@pytest.mark.skipif(not _has_mongo_uri(), reason="MONGO_URI 없음 (db/.env) 또는 pymongo 없음")
+@pytest.mark.parametrize("harness", [{"db_source": "mongo"}], indirect=True)
+def test_planner_reads_live_mongodb(harness):
+    """계획 노드가 MongoDB(Atlas)에서 Product · Box 를 읽어 계획 (db.source = mongo, 기본값)."""
+    harness.planner.set_parameters([__import__("rclpy").parameter.Parameter(
+        "db.env_file", value=os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "db", ".env"))])
+    harness.order({"빼빼로": 1, "마이쮸": 1}, box="small")
+    harness.wait_pack_success(timeout=40)
+    plan, result = harness.pack.history[-1]
+    assert result.success and plan.box_id == "B001"
+    assert harness.planner._catalog is not None and harness.planner._catalog.source == "mongo"
+
+
+def test_pie_order_sends_alert(harness):
+    """pie(몽쉘) 실측 235×202×58: RG2 로 다룰 수 없어 어느 상자에도 계획 실패 → /alert, /pack 안 보냄."""
+    harness.order({"몽쉘": 1}, box="medium")
+    harness.wait_alert()
+    assert harness.alerts[0]["code"] == "BOX_TOO_SMALL" and harness.pack.history == []
 
 
 def test_ui_box_choice_is_used(harness):
     harness.order({"빼빼로": 1}, box="small")
     harness.wait_pack_success()
-    assert harness.pack.history[-1][0].box_id == "1"
+    assert harness.pack.history[-1][0].box_id == "B001"
 
 
 def test_box_too_small_alert_and_no_switch(harness):
