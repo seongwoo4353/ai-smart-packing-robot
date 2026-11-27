@@ -1,0 +1,5 @@
+[
+  {"box_id": "B001", "box_name": "box_1",   "size": "small",  "post_no": "1",   "length": 211, "width": 180, "height": 90},
+  {"box_id": "B002", "box_name": "box_2",   "size": "medium", "post_no": "2",   "length": 260, "width": 170, "height": 150},
+  {"box_id": "B003", "box_name": "box_2-1", "size": "large",  "post_no": "2-1", "length": 340, "width": 245, "height": 100}
+]
