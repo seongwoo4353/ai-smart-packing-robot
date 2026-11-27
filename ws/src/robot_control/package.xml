@@ -13,7 +13,7 @@
   <depend>std_srvs</depend>
   <depend>dsr_msgs2</depend>
   <depend>dsr_common2</depend>
-  <depend>cobot2_interfaces</depend>
+  <depend>packing_interfaces</depend>
 
   <test_depend>ament_copyright</test_depend>
   <test_depend>ament_flake8</test_depend>
