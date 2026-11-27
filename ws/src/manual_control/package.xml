@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>manual_control</name>
+  <version>0.1.0</version>
+  <description>음성 · UI 조작 명령(멈춰 · 취소 · 홈으로 · 직접 교시) → 두산 로봇 서비스 (move_stop · set_robot_mode · move_joint) · /pack 취소</description>
+  <maintainer email="todo@todo.todo">cobot2 team</maintainer>
+  <license>TODO</license>
+
+  <depend>rclpy</depend>
+  <depend>std_msgs</depend>
+  <depend>action_msgs</depend>
+  <!-- dsr_msgs2 는 ~/cobot2_ws (doosan-robot2) 에 있다. 없으면 로봇 동작만 빠지고 /pack 취소는 된다 -->
+  <exec_depend>dsr_msgs2</exec_depend>
+
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
