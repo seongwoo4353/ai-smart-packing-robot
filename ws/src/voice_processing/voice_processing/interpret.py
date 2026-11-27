@@ -10,6 +10,6 @@ def interpret(text, parser, order_id=None):
     if cmd:
         return {
             "order_id": order_id, "raw_text": text, "order_status": cmd, "mode": "simple",
-            "items": [], "conditions": [], "question": "",
+            "items": [], "conditions": [], "question": "", "box_id": None,
         }
     return parser.parse(text, order_id)

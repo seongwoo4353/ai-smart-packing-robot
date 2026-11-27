@@ -22,6 +22,7 @@ ROS 인터페이스 (모두 제안, Phase 1 임시로 std 타입 사용)
 - Topic    /voice/command        std_msgs/String   : "stop" / "cancel"
 - Topic    /perception/inventory std_msgs/String   : (구독) 선반 위 수량 JSON {"계란": 2}
 - Topic    /ui/box_select        std_msgs/String   : (구독) 선택한 상자 "small"/"medium"/"large"
+  상자: 말로 지정("상자 1호에 적재해 줘") > UI 선택 > 없음(None). 주문 JSON 에 box · box_id · box_source 로 넣는다
 """
 import json
 import threading
@@ -41,6 +42,7 @@ from voice_processing.config import (
     DEFAULT_ITEM_NAMES, DEFAULT_LLM_MODEL, DEFAULT_STT_MODEL, DEFAULT_TTS_BACKEND,
     MAX_CLARIFY, RESPONSES, load_api_key,
 )
+from voice_processing.box_select import resolve_box
 from voice_processing.count_check import check_counts, mismatch_message
 from voice_processing.interpret import interpret
 from voice_processing.order_parser import OrderParser
@@ -251,7 +253,9 @@ class VoiceOrderNode(Node):
                     order["count_mismatch"] = short
                     self.respond("count_mismatch", mismatch_message(short), order)
                     continue
-                order["box"] = self.box             # UI 에서 고른 상자
+                # 상자: 말로 지정한 상자 > UI 에서 고른 상자 (없으면 None → 계획이 /alert 로 상자 선택 요청)
+                box_id, size, source = resolve_box(order.get("box_id"), self.box)
+                order["box_id"], order["box"], order["box_source"] = box_id, size, source
                 order["order_id"] = new_order_id()  # 확정된 주문에만 ID 를 붙인다
                 payload = json.dumps(order, ensure_ascii=False)
                 self.order_pub.publish(String(data=payload))

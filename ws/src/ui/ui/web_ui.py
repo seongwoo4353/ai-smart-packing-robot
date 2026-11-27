@@ -89,7 +89,16 @@ class UiBridge(Node):
             self.state["last_stt"] = msg.data
 
     def on_alert(self, msg):
-        self._add_event("alert", msg.data)
+        # 계획 노드는 JSON {"kind", "text", "order_id", "code"} 를 보낸다 (2026-11-27 통합).
+        # 예: kind = box_too_small → "물건이 소(1호) 상자에 다 들어가지 않습니다. 더 큰 상자로 바꾸세요."
+        text = msg.data
+        try:
+            d = json.loads(msg.data)
+            if isinstance(d, dict) and d.get("text"):
+                text = d["text"]
+        except json.JSONDecodeError:
+            pass
+        self._add_event("alert", text)
 
     # ---------- 화면 → ROS ----------
     def select_box(self, size):
