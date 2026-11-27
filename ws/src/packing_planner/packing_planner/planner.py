@@ -13,6 +13,7 @@
 """
 from __future__ import annotations
 
+import math
 import time
 from dataclasses import dataclass, field
 
@@ -106,6 +107,8 @@ class PlanResult:
     is_replan: bool = False
     fixed_items: list[PlannedItem] = field(default_factory=list)
     blocked: list[Placement] = field(default_factory=list)  # 제어가 놓지 못한 자리 (재계획에서 비워 둠)
+    # 한 상자 적재 (2026-11-27): 가장 큰 상자에도 다 안 들어가면 들어가는 만큼만 계획하고 남은 물건 {product_id: 개수}
+    leftover: dict[str, int] = field(default_factory=dict)
 
 
 def to_box(b) -> Box:
@@ -189,6 +192,7 @@ def _try_boxes(items: list[Item], boxes: list[Box], objs: dict[str, SceneObj], c
                 planned.append(pi)
             else:
                 errors = validate_plan(planned, box, cfg.gripper, cfg.packing, cfg.motion)
+                errors += _apply_tool_push(planned, box, cfg)
                 if errors:
                     reason = "; ".join(errors[:3])
                     continue
@@ -209,6 +213,37 @@ def _phase_mask(o: ProductInfo, phase: int) -> ProductInfo:
     if phase < 3:
         o = replace(o, is_valuable=False, fragility=0.0)
     return o
+
+
+def _executable(pls: list[Placement], box: Box, pcfg: PackingConfig, objs: dict[str, SceneObj], cfg: PlannerConfig,
+                table_h: float, fixed: list[Placement] = ()) -> list[str]:
+    """완성된 배치(pls, 앞쪽 len(fixed) 개는 이미 놓인 물건)를 실행할 수 있는지. 반환: 오류 목록."""
+    from .tool_push import assign_tool_push
+    new = list(pls)[len(fixed):]
+    key = lambda p: (round(p.pos_mm[2], 1), TEMP_RANK.get(p.item.temperature, 2), -p.item.volume)
+    ordered = reorder_by_priority(new, box, cfg.gripper, pcfg, key, list(fixed))
+    for k, pl in enumerate(ordered, 1):
+        obj = objs.get(pl.item.instance_id)
+        if obj is None:
+            continue
+        pi = plan_item_motion(k, pl, obj, box, cfg.box_pose, cfg.gripper, cfg.motion, table_h, cfg.tipping)
+        if not pi.reachable:
+            return [f"{pl.item.instance_id}: {pi.unreachable_pose} 도달 불가"]
+    return assign_tool_push(ordered, box, cfg.gripper, pcfg, list(fixed))[1]
+
+
+def _apply_tool_push(planned: list[PlannedItem], box: Box, cfg: PlannerConfig,
+                     fixed: list[Placement] | None = None) -> list[str]:
+    """손가락 여유를 배치 제약에서 뺐으므로(2026-11-27) 넣는 순서대로 손가락 자리를 보고,
+    없으면 도구로 밀어 넣을 '먼저 내려놓을 자리'를 정한다. 반환: 오류 목록."""
+    from .tool_push import assign_tool_push
+    tps, errors = assign_tool_push([it.placement for it in planned], box, cfg.gripper, cfg.packing, fixed or [])
+    for it, tp in zip(planned, tps):
+        it.tool_push = tp
+        if tp is not None:
+            it.warnings.append(f"{it.instance_id}: 손가락 자리가 좁아 {tp.dist_mm:.0f}mm 옆에 내려놓고 도구로 "
+                               f"{'+' if tp.sign > 0 else '−'}{tp.axis_name} 방향으로 밀어 넣음")
+    return errors
 
 
 def tip_eligible(it: Item, pcfg: PackingConfig) -> bool:
@@ -265,6 +300,14 @@ def _prepare_items(order: dict[str, int], objects: list[SceneObj], products: dic
 
     prio = loading_priority(pairs, cfg.packing)
     lim = cfg.gripper.max_open_mm - cfg.gripper.open_margin_mm
+    bp = cfg.box_pose
+    c_, s_ = math.cos(bp.yaw), math.sin(bp.yaw)
+
+    def pick_in_box(obj) -> tuple[float, float]:
+        """집을 자리(선반 좌표계 m) → 상자 좌표계 mm. [5단계] 동작 시간 계산용 (상자 밖 좌표)."""
+        dx, dy = (obj.x_m - bp.x) * 1000.0, (obj.y_m - bp.y) * 1000.0
+        return (c_ * dx + s_ * dy, -s_ * dx + c_ * dy)
+
     items = []
     for obj, o in pairs:
         dims, grip_w, push = dims_of[obj.instance_id], o.grip_width_mm, False
@@ -276,7 +319,7 @@ def _prepare_items(order: dict[str, int], objects: list[SceneObj], products: dic
                             f"(두께 {T:.0f}mm 를 쥐고 세워 넣은 뒤 밀어서 눕힘)")
         items.append(Item(obj.instance_id, o.product_id, dims, o.weight_g, o.fragility, o.temperature,
                           o.allow_tipping, priority=prio[obj.instance_id], is_valuable=o.is_valuable, shape=o.shape,
-                          grip_width_mm=grip_w, push_down=push))
+                          grip_width_mm=grip_w, push_down=push, pick_xy_mm=pick_in_box(obj)))
     objs = {obj.instance_id: obj for obj, _ in pairs}
     # RG2로 집을 수 없는 물건은 계획 전에 거른다. 지금 놓인 방향(측정 크기) 기준으로 본다:
     # 위에서 집으므로 수평 두 변 중 짧은 변(또는 온톨로지 grip_width_mm) + 벌림 여유 ≤ 최대 벌림 폭
@@ -309,7 +352,7 @@ def create_plan(order: dict[str, int], objects: list[SceneObj], products: dict[s
     if not chosen:
         return PlanResult(False, UNKNOWN_BOX, f"상자 {preferred_box!r} 가 상자 목록"
                                               f"({', '.join(b.box_id for b in box_list)})에 없습니다.")
-    res = plan_in_boxes(order, objects, products, chosen, cfg, pack_mode, preferred_box)
+    res = plan_in_boxes(order, objects, products, chosen, cfg, pack_mode, preferred_box, allow_partial=False)
     if not res.success and res.error_code == NO_FEASIBLE_BOX:
         res.box_traces = [f"원래 결과: {res.message}"] + list(res.box_traces)
         res.error_code = BOX_TOO_SMALL
@@ -320,10 +363,62 @@ def create_plan(order: dict[str, int], objects: list[SceneObj], products: dict[s
 
 def plan_in_boxes(order: dict[str, int], objects: list[SceneObj], products: dict[str, ProductInfo],
                   boxes: list[Box], cfg: PlannerConfig, pack_mode: str = "simple",
-                  preferred_box: str = "") -> PlanResult:
+                  preferred_box: str = "", allow_partial: bool = True) -> PlanResult:
     """주어진 상자 목록 안에서 계획 (배치 알고리즘). create_plan 은 고른 상자 하나만 넘긴다.
     여러 상자를 넘기면 다 들어가는 가장 작은 상자를 고른다 (알고리즘 시험 · 이후 자동 선택용).
-    pack_mode: simple(그냥 적재) | same_kind(같은 물체끼리)."""
+    pack_mode: simple(그냥 적재) | same_kind(같은 물체끼리).
+
+    한 상자 적재 (allow_partial, 2026-11-27): 가장 큰 상자에도 다 안 들어가면(NO_FEASIBLE_BOX)
+    가장 큰 상자 하나에 들어가는 만큼만 계획하고 남은 물건을 res.leftover 로 돌려준다 (_plan_partial)."""
+    res = _plan_in_boxes_all(order, objects, products, boxes, cfg, pack_mode, preferred_box)
+    if res.success or not allow_partial or res.error_code != NO_FEASIBLE_BOX or not boxes:
+        return res
+    part = _plan_partial(order, objects, products, boxes, cfg, pack_mode)
+    if part is None:
+        return res
+    part.box_traces = [f"전부 넣기 실패: {res.message}"] + res.box_traces + part.box_traces
+    return part
+
+
+def _plan_partial(order: dict[str, int], objects: list[SceneObj], products: dict[str, ProductInfo],
+                  boxes: list[Box], cfg: PlannerConfig, pack_mode: str) -> PlanResult | None:
+    """가장 큰 상자 하나에 가장 많이(개수 → 부피 순) 들어가는 주문 일부를 찾는다.
+    후보 = 상품별 개수 조합 (최대 5개라 32가지 이하). 빠른 확인(시간 상한 짧게, 3D 탐색 없이)으로 고른 뒤 정식 계획."""
+    from itertools import product as cartesian
+    t0 = time.perf_counter()
+    big = max((to_box(b) for b in boxes), key=lambda b: b.volume)
+    pids = [p for p, q in order.items() if q > 0]
+    vol = {p: (products[p].length_mm * products[p].width_mm * products[p].height_mm) if p in products else 0.0
+           for p in pids}
+    combos = []
+    for counts in cartesian(*[range(order[p], -1, -1) for p in pids]):
+        n = sum(counts)
+        if 0 < n < sum(order[p] for p in pids):
+            combos.append((n, sum(c * vol[p] for c, p in zip(counts, pids)), counts))
+    combos.sort(key=lambda c: (-c[0], -c[1]))
+    quick = replace(cfg, exact_time_budget_s=min(0.5, cfg.exact_time_budget_s), fallback_search=False)
+    for n, _, counts in combos:
+        sub = {p: c for p, c in zip(pids, counts) if c > 0}
+        r = _plan_in_boxes_all(sub, objects, products, [big], quick, pack_mode, "")
+        if not r.success:
+            continue
+        r = _plan_in_boxes_all(sub, objects, products, [big], cfg, pack_mode, "")
+        if not r.success:
+            continue
+        left = {p: order[p] - sub.get(p, 0) for p in pids if order[p] - sub.get(p, 0) > 0}
+        r.leftover = left
+        names = ", ".join(f"{products[p].product_name if p in products else p} {c}개" for p, c in left.items())
+        r.message = f"[한 상자 적재] {big.box_id} 에 {n}개 적재, 남은 물건 {names} — " + r.message
+        r.warnings.append(f"가장 큰 상자 {big.box_id} 에도 다 안 들어가 {n}개만 적재, 남은 물건: {names}")
+        r.compute_ms = (time.perf_counter() - t0) * 1000.0
+        return r
+    return None
+
+
+def _plan_in_boxes_all(order: dict[str, int], objects: list[SceneObj], products: dict[str, ProductInfo],
+                       boxes: list[Box], cfg: PlannerConfig, pack_mode: str = "simple",
+                       preferred_box: str = "") -> PlanResult:
+    """주문 물건 전부를 넣는 계획 (plan_in_boxes 본체)."""
     t0 = time.perf_counter()
     boxes = [to_box(b) for b in boxes]
 
@@ -365,19 +460,34 @@ def plan_in_boxes(order: dict[str, int], objects: list[SceneObj], products: dict
             objs.update(ice_objs)
             tries.append((items + ice_items, True))
         tries.append((items, False))
+        def executable(pls_, box_, pcfg_):
+            """분기 한정이 답으로 받기 전 검사: 넣는 순서(아래층 → 냉동 · 냉장 · 상온 → 큰 것)대로
+            손가락 자리 · 도구 밀기 길이 있고, 놓는 자리가 로봇 도달 범위 안인지."""
+            return _executable(pls_, box_, pcfg_, objs, cfg, max(i.dims_mm[2] for i in items))
+
         def select(its_, pcfg_):
             if use_exact and not group:
-                return select_box_exact(its_, boxes, cfg.gripper, pcfg_, preferred_box, cfg.exact_time_budget_s)
+                return select_box_exact(its_, boxes, cfg.gripper, pcfg_, preferred_box, cfg.exact_time_budget_s,
+                                        accept=lambda pls_, box_: executable(pls_, box_, pcfg_))
             return select_box_ems(its_, boxes, cfg.gripper, pcfg_, preferred_box, group)
 
+        all_faces = cfg.tipping.enabled and cfg.tipping.all_faces
         for its, with_ice in tries:
-            r, trs = select(its, cfg.packing)
+            pcfg_used = cfg.packing
+            if all_faces:
+                # 가로 · 세로 · 높이 면을 모두 바닥 면 후보로 (6방향) 한 번에 푼다. 세우는 동작 시간은 비용에 들어간다
+                its = [replace(i, allow_tipping=tip_eligible(i, cfg.packing)) for i in its]
+                pcfg_used = replace(cfg.packing, allow_tipping=True)
+            r, trs = select(its, pcfg_used)
             traces += trs
+            if all_faces and r is not None and any(p.tipped for p in r.placements):
+                n_tip = sum(1 for p in r.placements if p.tipped)
+                warnings.append(f"가로 · 세로 · 높이 면을 모두 써서 물건 방향을 바꿈(밀어서 세우기 · 눕히기 {n_tip}개)")
             # ------------------------------------------------------------ 밀어서 세우기 · 눕히기 (기본 on)
             # 물건의 가로 · 세로 · 높이를 바꾼 6방향을 허용해 다시 푼다 (멈춤턱에 대고 밀어 넘어뜨린 뒤 다시 잡음).
             # 채택: 보통 자세로 안 될 때(고른 상자 하나에 실패 → 자세를 바꿔 다시), 또는 여러 상자 중 더 작은 상자가 될 때.
             # 보통 자세로 되면 쓰지 않는다 (밀기 · 재인식 · 재파지 동작을 늘릴 이유가 없음)
-            if cfg.tipping.enabled:
+            if cfg.tipping.enabled and not all_faces:
                 tip_its = [replace(i, allow_tipping=tip_eligible(i, cfg.packing)) for i in its]
                 r2, trs2 = select(tip_its, replace(cfg.packing, allow_tipping=True))
                 if r2 is not None and (r is None or r2.box.volume < r.box.volume - 1e-6):
@@ -399,6 +509,7 @@ def plan_in_boxes(order: dict[str, int], objects: list[SceneObj], products: dict
             planned = [plan_item_motion(seq, pl, objs[pl.item.instance_id], r.box, cfg.box_pose, cfg.gripper,
                                         cfg.motion, h, cfg.tipping) for seq, pl in enumerate(ordered, 1)]
             errors = validate_plan(planned, r.box, cfg.gripper, cfg.packing, cfg.motion)   # D5 유효성 검사
+            errors += _apply_tool_push(planned, r.box, cfg)
             for it in planned:
                 warnings.extend(it.warnings)
             if errors:
@@ -434,6 +545,7 @@ def plan_in_boxes(order: dict[str, int], objects: list[SceneObj], products: dict
                 planned = [plan_item_motion(seq, pl, objs[pl.item.instance_id], box, cfg.box_pose, cfg.gripper,
                                             cfg.motion, max_table_h) for seq, pl in enumerate(pls, 1)]
                 errors = validate_plan(planned, box, cfg.gripper, cfg.packing, cfg.motion)
+                errors += _apply_tool_push(planned, box, cfg)
                 if not errors:
                     from .bin_packing import score_solution
                     score, _ = score_solution(box, pls, cfg.gripper, cfg.packing)
@@ -564,11 +676,17 @@ def replan_remaining(prev: PlanResult, completed_count: int, failed_item_id: str
 
     def pack(its, pcfg):
         ems_ = ems_pack_best(its, box, cfg.gripper, pcfg, group, obstacles)
+        th = max(i.dims_mm[2] for i in its)
+        acc = lambda pls_, box_: _executable(pls_, box_, pcfg, objs, cfg, th, list(obstacles))
         return exact_pack(its, box, cfg.gripper, pcfg, ems_ if ems_.complete else None,
-                          cfg.exact_time_budget_s, obstacles) if use_exact else (ems_ if ems_.complete else None)
+                          cfg.exact_time_budget_s, obstacles, accept=acc) if use_exact else (ems_ if ems_.complete else None)
 
-    r = pack(items, cfg.packing)
-    if r is None and cfg.tipping.enabled:
+    if cfg.tipping.enabled and cfg.tipping.all_faces:   # 가로 · 세로 · 높이 면 모두 (2026-11-27)
+        items = [replace(i, allow_tipping=tip_eligible(i, cfg.packing)) for i in items]
+        r = pack(items, replace(cfg.packing, allow_tipping=True))
+    else:
+        r = pack(items, cfg.packing)
+    if r is None and cfg.tipping.enabled and not cfg.tipping.all_faces:
         # 보통 자세로 자리가 없으면 물건 방향(가로 · 세로 · 높이)을 바꿔 다시 (밀어서 세우기 · 눕히기, 2026-11-27)
         tip_items = [replace(i, allow_tipping=tip_eligible(i, cfg.packing)) for i in items]
         r = pack(tip_items, replace(cfg.packing, allow_tipping=True))
@@ -590,6 +708,7 @@ def replan_remaining(prev: PlanResult, completed_count: int, failed_item_id: str
     planned = [plan_item_motion(len(in_box) + k, pl, objs[pl.item.instance_id], box, cfg.box_pose, cfg.gripper,
                                 cfg.motion, h, cfg.tipping) for k, pl in enumerate(ordered, 1)]
     errors = validate_plan(planned, box, cfg.gripper, cfg.packing, cfg.motion, obstacles)
+    errors += _apply_tool_push(planned, box, cfg, list(obstacles))
     for it in planned:
         warnings.extend(it.warnings)
     if errors:

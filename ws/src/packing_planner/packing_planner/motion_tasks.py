@@ -53,6 +53,12 @@ class PickPlaceTask:
     weight_g: float = 0.0
     tipped: bool = False
     place_method: str = ""                       # "" | "push_down" (가장 얇은 변을 쥐고 세워 넣은 뒤 밀어 눕힘)
+                                                 #    | "tool_push" (손가락 자리가 없어 옆에 내려놓고 도구로 밀어 넣음)
+    # 도구로 밀어 넣기 (place_method = "tool_push"): 먼저 release 자리에 놓고 push_axis_in_box 방향으로 push_distance_mm 민다
+    release_center_box_mm: tuple[float, float, float] | None = None   # 먼저 내려놓을 자리 바닥면 중심 (상자 좌표계)
+    push_axis_in_box: str = ""                   # "x" | "y"
+    push_dir: int = 0                            # +1 | −1 (최종 자리 = release + push_dir × 거리)
+    push_distance_mm: float = 0.0
 
     @property
     def height_mm(self) -> float:
@@ -95,13 +101,20 @@ def tasks_from_plan(res, box_pose: BoxPose) -> list[PickPlaceTask]:
         tip_axis = AXIS_ON_OBJECT.get(p.axes[2], "") if p.tipped else ""
         axis_box = "xy"[p.grip_axis_box] if p.grip_axis_box in (0, 1) else ""
         center = (p.pos_mm[0] + p.size_mm[0] / 2.0, p.pos_mm[1] + p.size_mm[1] / 2.0, p.pos_mm[2])
+        tp = getattr(it, "tool_push", None)
+        method = "push_down" if p.item.push_down else ("tool_push" if tp is not None else "")
+        tool = {}
+        if tp is not None:
+            r = tp.release_pos_mm
+            tool = dict(release_center_box_mm=(r[0] + p.size_mm[0] / 2.0, r[1] + p.size_mm[1] / 2.0, r[2]),
+                        push_axis_in_box=tp.axis_name, push_dir=int(tp.sign), push_distance_mm=float(tp.dist_mm))
         out.append(PickPlaceTask(
             it.sequence, it.instance_id, it.product_id,
             (obj.x_m, obj.y_m, obj.z_m), tuple(quat),
             _grip_yaw_on_object(obj.yaw_rad, _pick_axis(p.tipped, axis_obj, tip_axis)), axis_obj,
             center, box_to_shelf(box_pose, center), _grip_yaw_in_box(box_pose.yaw, axis_box), axis_box,
             tuple(p.size_mm), float(it.open_width_mm), float(it.grip_width_mm),
-            float(p.item.weight_g or 0.0), bool(p.tipped), "push_down" if p.item.push_down else ""))
+            float(p.item.weight_g or 0.0), bool(p.tipped), method, **tool))
     return out
 
 
@@ -126,8 +139,16 @@ def tasks_from_msg(plan) -> list[PickPlaceTask]:
             it.grip_axis_on_object, center, box_to_shelf(box_pose, center),
             _grip_yaw_in_box(box_yaw, it.grip_axis_in_box), it.grip_axis_in_box, (s.x, s.y, s.z),
             float(it.gripper_open_width_mm), float(it.gripper_grip_width_mm), float(it.weight_g), bool(it.tipped),
-            str(getattr(it, "place_method", "") or "")))
+            str(getattr(it, "place_method", "") or ""), **_tool_from_msg(it)))
     return out
+
+
+def _tool_from_msg(it) -> dict:
+    if str(getattr(it, "place_method", "") or "") != "tool_push":
+        return {}
+    r = it.release_center_mm
+    return dict(release_center_box_mm=(r.x, r.y, r.z), push_axis_in_box=str(it.push_axis_in_box),
+                push_dir=int(it.push_dir), push_distance_mm=float(it.push_distance_mm))
 
 
 # =========================================================================================== 검사
@@ -175,6 +196,20 @@ def check_tasks(tasks: list[PickPlaceTask], box_inner_mm: tuple[float, float, fl
                 errs.append(f"{tag}: 상자 {name} 범위 밖 ({lo[k]:.0f}~{hi:.0f} / {box_inner_mm[k]:.0f}mm)")
         if t.pick_xyz_m[1] > 1e-6:
             errs.append(f"{tag}: 집는 위치 y={t.pick_xyz_m[1]:.3f}m (선반 Y− 규칙 위반)")
+        if t.place_method == "tool_push":
+            if t.push_axis_in_box not in ("x", "y") or t.push_dir not in (1, -1) or t.push_distance_mm <= 0 \
+                    or t.release_center_box_mm is None:
+                errs.append(f"{tag}: 도구 밀기 값 이상 (축 {t.push_axis_in_box!r}, 방향 {t.push_dir}, "
+                            f"거리 {t.push_distance_mm:.0f}mm)")
+            else:
+                k = "xy".index(t.push_axis_in_box)
+                moved = t.release_center_box_mm[k] + t.push_dir * t.push_distance_mm
+                if abs(moved - t.place_center_box_mm[k]) > tol_mm:
+                    errs.append(f"{tag}: 내려놓을 자리 + 미는 거리 ≠ 최종 자리 ({moved:.0f} / {t.place_center_box_mm[k]:.0f}mm)")
+                half = t.placed_size_mm[k] / 2.0
+                r = t.release_center_box_mm[k]
+                if r - half < -tol_mm or r + half > box_inner_mm[k] + tol_mm:
+                    errs.append(f"{tag}: 내려놓을 자리가 상자 밖")
         # 지지: 바닥이 아니면 앞서 놓인 물건 윗면에 걸쳐 있어야 한다 (순서상 아래 물건이 먼저)
         if fixed is not None and t.floor_mm > tol_mm:
             under = [(c, s) for c, s in placed if abs(c[2] + s[2] - t.floor_mm) <= tol_mm]

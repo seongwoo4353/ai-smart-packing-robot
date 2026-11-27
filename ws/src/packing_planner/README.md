@@ -13,7 +13,7 @@
 | [2] 측정 오차 | 물건·벽 간격 6mm, 쌓은 높이 ≤ 상자 높이 − 6mm, 손가락 공간 0 | `bin_packing.PackingConfig`, `check_placement` |
 | [3] 빠른 탈락 | 부피 합 초과, 물건 하나라도 상자보다 큼 → 그 상자 건너뜀 | `exact_packing.quick_reject` |
 | [4] 첫 답 | 큰 것부터 + EMS 최적 맞춤, 정렬 3 × 고르는 기준 3 = 9번 | `ems_packing.ems_pack_best` |
-| [5] 분기 한정 | 물건 × 회전 × 빈 공간 모서리로 가지를 뻗고, 감싸는 부피가 최선 이상이면 가지 자름. 같은 물건·같은 상태 중복 제거, 상자당 2초 상한 | `exact_packing.exact_pack` |
+| [5] 분기 한정 | 물건 × 6방향(가로 · 세로 · 높이 면) × 빈 공간 모서리로 가지를 뻗는다. 비용 = 바닥(가장 낮은 칸) 보이는 비율 + 0.001 × 예상 동작 시간(초), 하한이 최선 이상이면 가지 자름. 손가락 자리 · 도구 밀기 길 · 도달 범위가 안 되는 배치는 답으로 안 받음. 상자당 2초 상한 (2026-11-27 변경, 이전: 감싸는 부피 최소) | `exact_packing.exact_pack` |
 | [6] 상자 결정 | 1호 → 2호 → 2-1호(UI · 주문 `box` 먼저), 처음 다 들어가는 상자 = 채움률 최대 | `exact_packing.select_box_exact` |
 | [7] 실행 순서·검사 | 아래층부터, 같은 층은 냉동 → 냉장 → 상온 → 부피 큰 것부터. 지지율·겹침·Y−·도달 범위 검사 | `planner.create_plan`, `validator.validate_plan` |
 
@@ -27,7 +27,7 @@
 | Lai·Chan (1997), Computers & Industrial Engineering | 적용(개념) | [4] 빈 최대 공간 |
 | LAFF / FFD (큰 것부터) | 적용 | [4] 정렬 |
 | Crainic·Perboli·Tadei (2008) Extreme Point, INFORMS JoC 20(3) | 부분 적용 | [5] 후보 위치를 모서리로 제한 |
-| 3D-ODRPP (감싸는 부피 최소, CP 모델) | 목적함수만 | [5]·[6] 목적 |
+| 3D-ODRPP (감싸는 부피 최소, CP 모델) | 2026-11-27 까지 [5] 목적. 지금은 바닥 덮기 + 동작 시간 | [6] 상자 결정 |
 | OR-Tools CP-SAT | 미적용 | 설치 불가로 분기 한정으로 대체. 팀원 PC에서 최적성 증명용으로 추가 가능 |
 | py3dbp, packer3d | 미적용 | 비교 기준선 후보 |
 | PCT, GOPT, DeepPack3D (강화학습) | 미적용 | 물건 순서를 모르는 온라인 문제용 |

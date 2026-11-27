@@ -32,7 +32,7 @@ class Harness:
     """노드 묶음 + 주문 보내기 + 결과 모으기."""
 
     def __init__(self, fail_at=-1, fail_reason="GRASP_FAILED", inventory=None, box_pose=None, db_source="seed",
-                 class_names=None, auto_select=False):
+                 class_names=None, auto_select=False, planner_params=None):
         inv = json.dumps(inventory or {"빼빼로": 1, "오레오": 1, "몽쉘": 1, "마이쮸": 1}, ensure_ascii=False)   # 실제 물건
         over = [Parameter("service_timeout_s", value=0.5), Parameter("pack_timeout_s", value=30.0),
                 Parameter("db.source", value=db_source),   # 네트워크와 무관하게: config 시드 = MongoDB 내보내기 (실제 DB 는 test_mongo_source)
@@ -40,6 +40,7 @@ class Harness:
                 Parameter("box.auto_select", value=auto_select)]
         if box_pose:                                        # 상자 위치는 실측 전 가정값이라 시험마다 바꿔 볼 수 있게
             over += [Parameter("box_pose.x", value=box_pose[0]), Parameter("box_pose.y", value=box_pose[1])]
+        over += [Parameter(k, value=v) for k, v in (planner_params or {}).items()]
         self.planner = PlannerNode(parameter_overrides=over)
         self.perception = FakePerception(parameter_overrides=[
             Parameter("default_inventory", value=inv),
@@ -211,7 +212,13 @@ def test_pack_failure_then_replan(harness, items):
     assert set(goals[1].fixed_instance_ids) == set(first_fail.completed_instance_ids)
 
 
-@pytest.mark.parametrize("harness", [{"fail_at": 0, "fail_reason": "IK_FAILED"}], indirect=True)
+# 자리가 빠듯해야 하는 시나리오: 이전 설정(간격 6 · 손가락 10 · 방향 바꾸기 끔). 지금 기본 설정에서는 1호에 남는 자리가 있다
+OLD_TIGHT = {"packing.tolerance_mm": 6.0, "packing.height_margin_mm": 6.0, "gripper.finger_clearance_mm": 10.0,
+             "tipping.enabled": False}
+
+
+@pytest.mark.parametrize("harness", [{"fail_at": 0, "fail_reason": "IK_FAILED", "planner_params": OLD_TIGHT}],
+                         indirect=True)
 def test_replan_no_space_in_small_box_sends_alert(harness):
     harness.order({"빼빼로": 1, "마이쮸": 1}, box="small")
     harness.wait_alert(timeout=30)

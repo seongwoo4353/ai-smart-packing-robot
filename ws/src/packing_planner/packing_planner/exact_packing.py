@@ -10,9 +10,11 @@
   [7] 실행 순서(아래층 → 큰 것부터)·검사   planner.create_plan / validator.validate_plan
 
 적용한 모델링
-  - 목적함수: 3D-ODRPP(3D open-dimension rectangular packing problem)의 '모두 넣으면서 감싸는 부피 최소'.
-    상자가 1 · 2 · 2-1호로 정해져 있으므로 ① 다 들어가는 가장 작은 상자(= 채움률 최대) ② 그 안에서 감싸는 부피 최소
-    ③ 같으면 높이 낮은 것, 순서로 비교한다.
+  - 목적함수 (2026-11-27 변경): ① 다 들어가는 가장 작은 상자(= 채움률 최대, [6단계])
+    ② 그 상자 안에서 비용 = w_floor × 바닥이 보이는 비율 + w_motion_s × 예상 동작 시간(초) 최소 ([5단계]).
+       바닥이 보이는 비율 = 1 − 바닥(z=0)에 놓인 물건 면적 ÷ 상자 바닥 면적 → 쌓기보다 바닥을 먼저 덮는다.
+       동작 시간 = 물건마다 (집는 자리 ↔ 놓는 자리 왕복 거리 ÷ 속도) + 고정 동작 + 밀어 놓기 · 세우기 추가 시간.
+    이전 목적(감싸는 부피 최소 → 높이)과 손가락 여유 점수는 뺐다. 손가락 여유 10mm 는 배치 제약으로 남는다.
   - 후보 위치: 빈 최대 공간(EMS)의 안쪽 모서리 (Parreño 외 2008, Lai·Chan 1997).
     Extreme Point(Crainic·Perboli·Tadei 2008)처럼 '물건을 놓을 만한 점'만 후보로 둬서 탐색량을 줄인다.
   - 풀이: CP-SAT 대신 분기 한정(Branch & Bound). 이 환경에 OR-Tools 를 설치할 수 없어서 직접 구현.
@@ -26,7 +28,9 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 
-from .bin_packing import Box, GripperSpec, Item, PackingConfig, Placement, check_placement, orientations
+from .bin_packing import (Box, GripperSpec, Item, PackingConfig, Placement, check_placement, floor_area,
+                          floor_covered_mm2, floor_uncovered_ratio, item_motion_lower_s, item_motion_s,
+                          max_footprint_mm2, motion_time_s, orientations, plan_cost)
 from .ems_packing import EmsResult, Space, ems_pack_best, initial_spaces, prune, split_space
 
 EPS = 1e-6
@@ -43,6 +47,9 @@ class ExactResult:
     explored: int                # 탐색한 노드 수
     source: str                  # "ems"(첫 답이 최선) | "bnb"(분기 한정이 더 좋은 답을 찾음)
     spaces: list[Space]          # 끝나고 남은 빈 공간 (UI 표시용)
+    cost: float = 0.0            # [5단계] 비용 = w_floor × 바닥 보이는 비율 + w_motion_s × 동작 시간
+    floor_uncovered: float = 0.0 # 바닥이 보이는 비율 0~1
+    motion_s: float = 0.0        # 예상 동작 시간 (새로 놓는 물건만, 초)
 
     @property
     def complete(self) -> bool:
@@ -92,18 +99,22 @@ def _kind(it: Item) -> tuple:
 
 
 # =============================================================================================
-# [5단계] 분기 한정 (Branch & Bound) — 첫 답보다 꽉 찬 배치가 있는지 끝까지 확인
+# [5단계] 분기 한정 (Branch & Bound) — 바닥이 가장 안 보이고 동작 시간이 가장 짧은 배치를 찾는다
 #   분기(Branch): 남은 물건 중 하나 × 회전(0°/90°) × 빈 공간 안쪽 모서리 를 골라 놓아 본다
-#   한정(Bound) : 지금까지 놓은 물건의 감싸는 부피가 이미 최선 답 이상이면 그 가지를 버린다
-#                 (물건을 더 놓으면 감싸는 부피는 줄지 않으므로 안전한 가지치기)
+#   한정(Bound) : 이 가지에서 나올 수 있는 가장 좋은 비용(하한)이 이미 최선 답 이상이면 버린다
+#                 하한 = 남은 물건이 전부 가장 넓은 면으로 바닥에 깔린다고 볼 때의 바닥 비율
+#                      + 놓은 물건 동작 시간 + 남은 물건 최소 동작 시간 (상자 안 가장 가까운 점까지 왕복)
+#                 실제 비용은 이보다 작아질 수 없으므로 안전한 가지치기
 #   중복 제거   : 같은 배치에 다른 순서로 도착한 상태는 한 번만 본다
 #   시간 상한   : time_budget_s 를 넘기면 그때까지 최선을 반환 (optimal=False)
 # =============================================================================================
 def exact_pack(items: list[Item], box: Box, grip: GripperSpec, cfg: PackingConfig,
                incumbent: EmsResult | None = None, time_budget_s: float = 2.0,
-               fixed: list[Placement] = ()) -> ExactResult | None:
+               fixed: list[Placement] = (), accept=None) -> ExactResult | None:
     """fixed: 부분 재계획 시 이미 상자에 놓인 물건. 옮기지 않는 장애물로 탐색 시작 상태에 넣고,
-    결과 placements 앞쪽에 그대로 포함한다 (뒤쪽이 새로 놓을 물건)."""
+    결과 placements 앞쪽에 그대로 포함한다 (뒤쪽이 새로 놓을 물건).
+    accept(placements, box) -> 오류 목록: 완성된 배치를 실행할 수 있는지 (손가락 자리 · 도구로 밀어 넣을 길).
+    오류가 있는 배치는 답으로 받지 않고 다음으로 좋은 배치를 찾는다."""
     W, D, H = box.inner_mm
     fixed = list(fixed)
     tol = cfg.tolerance_mm
@@ -112,15 +123,50 @@ def exact_pack(items: list[Item], box: Box, grip: GripperSpec, cfg: PackingConfi
     timed_out = False
     seen: set = set()
 
+    n_fixed = len(fixed)
+    A = floor_area(box)
+    lower_s = {it.instance_id: item_motion_lower_s(it, box, cfg) for it in items}
+    foot = {it.instance_id: max_footprint_mm2(it, cfg) for it in items}
+
+    def cost(placed: list[Placement]) -> float:
+        return plan_cost(box, placed, cfg, n_fixed)
+
+    def lower_bound(placed: list[Placement], remaining: list[Item]) -> float:
+        hole = max(0.0, A - floor_covered_mm2(placed) - sum(foot[r.instance_id] for r in remaining))
+        t = motion_time_s(placed[n_fixed:], cfg) + sum(lower_s[r.instance_id] for r in remaining)
+        return cfg.w_floor * hole / A + cfg.w_motion_s * t
+
     best_pls: list[Placement] | None = None
-    best_key = (float("inf"), float("inf"))
+    best_key = float("inf")
     best_spaces: list[Space] = []
     source = "bnb"
+    if incumbent is not None and incumbent.complete and accept is not None \
+            and accept(list(incumbent.placements), box):
+        incumbent = None                                         # EMS 답이 실행 불가 → 기준선 없이 시작
     if incumbent is not None and incumbent.complete:            # [4단계] EMS 답을 첫 기준선으로
         best_pls = list(incumbent.placements)
-        best_key = bounding(best_pls)
+        best_key = cost(best_pls)
         best_spaces = list(incumbent.spaces)
         source = "ems"
+
+    def _place_in_spaces(it, size, axes, g, gb, width, fp, placed, spaces):
+        """빈 공간마다 안쪽 모서리에 놓아 본다. fp = 쥐는 축 양옆에 남길 손가락 폭."""
+        res = []
+        pad = (fp if gb == 0 else 0.0, fp if gb == 1 else 0.0)
+        env = (size[0] + 2 * pad[0] + tol, size[1] + 2 * pad[1] + tol, size[2])
+        for s in spaces:
+            sdx, sdy, sdz = s.dims
+            need_x = env[0] - (tol if s.x2 >= W - tol - EPS else 0.0)
+            need_y = env[1] - (tol if s.y2 >= D - tol - EPS else 0.0)
+            if need_x > sdx + EPS or need_y > sdy + EPS or env[2] > sdz + EPS:
+                continue
+            pos = (round(s.x1 + pad[0], 3), round(s.y1 + pad[1], 3), round(s.z1, 3))
+            free = check_placement(pos, size, gb, box, placed, grip, cfg, it)
+            if free is None:
+                continue
+            occ = Space(s.x1, s.y1, s.z1, s.x1 + env[0], s.y1 + env[1], s.z1 + env[2])
+            res.append((Placement(it, pos, size, axes, g, gb, width, free), occ))
+        return res
 
     def candidates(it: Item, placed: list[Placement], spaces: list[Space]):
         out = []
@@ -133,26 +179,17 @@ def exact_pack(items: list[Item], box: Box, grip: GripperSpec, cfg: PackingConfi
                 width = it.grip_width(g)
                 if width < grip.min_grip_mm or width + grip.open_margin_mm > grip.max_open_mm:
                     continue
-                pad = (grip.finger_clearance_mm if gb == 0 else 0.0, grip.finger_clearance_mm if gb == 1 else 0.0)
-                env = (size[0] + 2 * pad[0] + tol, size[1] + 2 * pad[1] + tol, size[2])
-                for s in spaces:
-                    sdx, sdy, sdz = s.dims
-                    need_x = env[0] - (tol if s.x2 >= W - tol - EPS else 0.0)
-                    need_y = env[1] - (tol if s.y2 >= D - tol - EPS else 0.0)
-                    if need_x > sdx + EPS or need_y > sdy + EPS or env[2] > sdz + EPS:
-                        continue
-                    pos = (round(s.x1 + pad[0], 3), round(s.y1 + pad[1], 3), round(s.z1, 3))
-                    free = check_placement(pos, size, gb, box, placed, grip, cfg, it)
-                    if free is None:
-                        continue
-                    occ = Space(s.x1, s.y1, s.z1, s.x1 + env[0], s.y1 + env[1], s.z1 + env[2])
-                    out.append((Placement(it, pos, size, axes, g, gb, width, free), occ))
+                # 손가락 자리: 바짝 붙인 자리(도구로 밀어 넣기 필요할 수 있음)와, 쥐는 축 양옆에 손가락 폭을 남긴 자리 둘 다 후보
+                pads = sorted({grip.finger_clearance_mm, max(grip.finger_clearance_mm, grip.finger_need_mm)})
+                for fp in pads:
+                    out += _place_in_spaces(it, size, axes, g, gb, width, fp, placed, spaces)
             # 같은 위치·크기 중복 제거
         uniq = {}
         for pl, occ in out:
             uniq.setdefault((pl.pos_mm, pl.size_mm), (pl, occ))
-        # 좋은 답을 빨리 찾도록 낮은 곳·안쪽 모서리부터 시도 → 기준선이 빨리 내려가 가지치기가 잘 된다
-        return sorted(uniq.values(), key=lambda c: (c[0].pos_mm[2], c[0].pos_mm[0] + c[0].pos_mm[1]))
+        # 좋은 답을 빨리 찾도록 바닥 자리 → 동작 시간 짧은 자리 순으로 시도 → 기준선이 빨리 내려가 가지치기가 잘 된다
+        return sorted(uniq.values(), key=lambda c: (c[0].pos_mm[2], item_motion_s(c[0], cfg),
+                                                    c[0].pos_mm[0] + c[0].pos_mm[1]))
 
     def dfs(placed: list[Placement], spaces: list[Space], remaining: list[Item]) -> None:
         nonlocal explored, timed_out, best_pls, best_key, best_spaces, source
@@ -160,11 +197,12 @@ def exact_pack(items: list[Item], box: Box, grip: GripperSpec, cfg: PackingConfi
             timed_out = True
             return
         explored += 1
-        key_now = bounding(placed)
-        if key_now >= best_key:                                   # 한정(Bound)
+        if lower_bound(placed, remaining) >= best_key - 1e-9:     # 한정(Bound)
             return
         if not remaining:
-            best_pls, best_key, best_spaces, source = list(placed), key_now, list(spaces), "bnb"
+            if accept is not None and accept(list(placed), box):   # 실행 불가 배치는 버림
+                return
+            best_pls, best_key, best_spaces, source = list(placed), cost(placed), list(spaces), "bnb"
             return
         state = frozenset((p.item.instance_id, p.pos_mm, p.size_mm) for p in placed)
         if state in seen:                                         # 중복 제거
@@ -192,8 +230,9 @@ def exact_pack(items: list[Item], box: Box, grip: GripperSpec, cfg: PackingConfi
     if best_pls is None:
         return None
     vol = sum(p.item.volume for p in best_pls)
-    return ExactResult(box, best_pls, best_key[0], best_key[1], vol / box.volume, not timed_out, explored,
-                       source, best_spaces)
+    bv, h = bounding(best_pls)
+    return ExactResult(box, best_pls, bv, h, vol / box.volume, not timed_out, explored, source, best_spaces,
+                       best_key, floor_uncovered_ratio(box, best_pls), motion_time_s(best_pls[n_fixed:], cfg))
 
 
 # =============================================================================================
@@ -203,8 +242,10 @@ def exact_pack(items: list[Item], box: Box, grip: GripperSpec, cfg: PackingConfi
 #   EMS 가 못 넣은 상자도 분기 한정은 끝까지 찾아본다 (그리디가 놓친 배치를 찾을 수 있음)
 # =============================================================================================
 def select_box_exact(items: list[Item], boxes: list[Box], grip: GripperSpec, cfg: PackingConfig,
-                     preferred_box_id: str = "", time_budget_s: float = 2.0
+                     preferred_box_id: str = "", time_budget_s: float = 2.0, accept=None
                      ) -> tuple[ExactResult | None, list[str]]:
+    """accept(placements, box) -> 오류 목록: 배치를 실행할 수 있는지 (손가락 자리 · 도구로 밀어 넣을 길).
+    분기 한정이 실행할 수 있는 배치 중에서만 답을 고른다."""
     traces: list[str] = []
     for b in sorted(boxes, key=lambda b: (b.box_id != preferred_box_id, b.volume)):
         bx = Box(b.box_id, (max(b.inner_mm[:2]), min(b.inner_mm[:2]), b.inner_mm[2]))
@@ -213,13 +254,13 @@ def select_box_exact(items: list[Item], boxes: list[Box], grip: GripperSpec, cfg
             traces.append(f"{b.box_id}: 빠른 탈락 ({why})")
             continue
         ems = ems_pack_best(items, bx, grip, cfg)                             # [4]
-        r = exact_pack(items, bx, grip, cfg, ems if ems.complete else None, time_budget_s)   # [5]
+        r = exact_pack(items, bx, grip, cfg, ems if ems.complete else None, time_budget_s,   # [5]
+                       accept=accept)
         if r is None:
             traces.append(f"{b.box_id}: 배치 없음 (EMS 실패, 분기 한정으로도 못 찾음)")
             continue
-        fill = sum(p.item.volume for p in r.placements) / max(r.bounding_volume, EPS)
-        traces.append(f"{b.box_id}: 선택 — 채움률(상자) {r.utilization:.0%}, 감싸는 부피 {r.bounding_volume / 1e6:.2f}L "
-                      f"(그 안 채움 {fill:.0%}), 높이 {r.height:.0f}mm, "
+        traces.append(f"{b.box_id}: 선택 — 채움률(상자) {r.utilization:.0%}, 바닥 덮음 {1 - r.floor_uncovered:.0%}, "
+                      f"예상 동작 {r.motion_s:.0f}초, 높이 {r.height:.0f}mm, "
                       f"{'최적 확인' if r.optimal else '시간 상한 도달'}, 탐색 {r.explored}회, 답 출처 {r.source}")
         return r, traces
     return None, traces

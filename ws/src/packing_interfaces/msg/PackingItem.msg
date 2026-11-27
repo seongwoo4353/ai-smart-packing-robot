@@ -23,9 +23,16 @@ float32 weight_g                              # 쥐는 힘 참고 (Phase 1 은 0
 #   제어 순서: pick_pose 에서 tip_axis 쪽을 쥐고 멈춤턱으로 옮김 → tip_axis 방향으로 밀어 넘어뜨림
 #             → 다시 인식 → grip_axis_on_object 쪽을 쥐고 place_center_mm 에 놓기 (자세 · 밀기 거리는 제어가 계산)
 bool tipped
-string tip_axis
+string tip_axis                               # "length" | "width": 넘어진 뒤 위를 향하는 로컬 축 = 미는 축 (tipped=false 면 "")
 # ---- 밀어 놓기 (2026-11-27, 예: 몽쉘 235×202×58 — 눕히면 수평 두 변 모두 RG2 로 못 잡음)
 #   place_method = "push_down": 가장 얇은 변(placed_size_mm.z)을 쥐고(grip_axis_on_object = "height"),
 #   옆으로 세운 채 place 자리의 한쪽 끝에 내려놓은 뒤, 밀어 넘어뜨려 placement 자리에 눕힌다.
 #   작업대에서 눕혀 있으면 먼저 세운다 (멈춤턱 밀기). 자세 · 밀기 거리는 제어가 계산
-string place_method                           # "" (보통) | "push_down"                               # "length" | "width": 넘어진 뒤 위를 향하는 로컬 축 = 미는 축 (tipped=false 면 "")
+string place_method                           # "" (보통) | "push_down" | "tool_push"
+# ---- 도구로 밀어 넣기 (2026-11-27). 손가락 여유를 배치 제약에서 뺐으므로, 놓을 자리 옆에 손가락이 못 들어가면
+#   place_method = "tool_push": release_center_mm 에 먼저 내려놓고, 도구(단단한 판 · 자)를 잡아
+#   push_axis_in_box 방향(push_dir)으로 push_distance_mm 밀어 place_center_mm 에 맞춘다. 도구 위치 · 미는 높이는 제어
+geometry_msgs/Point release_center_mm         # 먼저 내려놓을 자리 바닥면 중심 (상자 좌표계, mm)
+string push_axis_in_box                       # "x" | "y"
+int8 push_dir                                 # +1 | -1 (place_center = release_center + push_dir × push_distance_mm)
+float32 push_distance_mm
