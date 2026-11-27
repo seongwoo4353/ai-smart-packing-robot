@@ -78,10 +78,10 @@ def pack_mode_of(data: dict | str) -> str:
 # {"order_id": null, "order_status": "ok", "items": [{"name": "빼빼로", "count": 2}],
 #  "mode": "simple", "raw_text": "빼빼로 두 개 포장해 줘", "box": "large"}
 
-BOX_ALIAS_DEFAULT = {   # [확인 필요] 주문 JSON box 값 → MongoDB Box.box_id
-    "small": "box_1", "medium": "box_2", "large": "box_3",
-    "소": "box_1", "중": "box_2", "대": "box_3",
-    "1호": "box_1", "2호": "box_2", "3호": "box_3",
+BOX_ALIAS_DEFAULT = {   # 주문 JSON box · UI 선택 값 → MongoDB Box.box_id (결정사항: 소 1호 · 중 2호 · 대 2-1호)
+    "small": "1", "medium": "2", "large": "2-1",
+    "소": "1", "중": "2", "대": "2-1",
+    "1호": "1", "2호": "2", "2-1호": "2-1",
 }
 
 
@@ -105,41 +105,33 @@ def parse_voice_command(payload: str) -> str:
 
 
 # ---------------------------------------------------------------- UI 상자 선택 (/ui/box_select, latched)
-# UI 화면 번호는 0부터: 소 0호 · 중 1호 · 대 2호.  주문 JSON 별칭의 "1호"(=소)와 번호가 다르므로 따로 둔다.
-# [확인 필요] UI 파트와 번호 체계 통일 (0~2호 vs 1~3호)
-UI_BOX_INDEX_DEFAULT = {"0": "box_1", "1": "box_2", "2": "box_3"}
+# UI(ws/src/ui web_ui.py)는 "small" / "medium" / "large" 를 보낸다. 예전 UI 번호(0~2) 방식은 box_id "1"·"2" 와 겹쳐 뺐다.
 UI_BOX_CLEAR = {"", "auto", "자동", "none", "null", "-1"}
 
 
-def parse_ui_box_select(payload: str, index_map: dict | None = None,
-                        alias: dict | None = None) -> tuple[str, str]:
+def parse_ui_box_select(payload: str, alias: dict | None = None) -> tuple[str, str]:
     """UI 상자 선택 메시지 → (box_id, 경고). box_id "" 는 선택 해제(자동 선택).
 
     받는 형식 (메시지 타입 미정이라 std_msgs/String 하나로 모두 받음):
-      "0" | "1" | "2"            UI 번호
-      "0호" | "1호" | "2호"       UI 번호 (0부터)
-      "소" | "중" | "대", "small" | "medium" | "large", "box_1" ~ "box_3"
-      {"box": ...} 또는 {"index": 0} JSON
+      "small" | "medium" | "large", "소" | "중" | "대", "1호" | "2호" | "2-1호"
+      box_id "1" | "2" | "2-1"
+      {"box": ...} 또는 {"box_id": ...} JSON
       "" | "auto"               선택 해제
     """
-    index_map = index_map or UI_BOX_INDEX_DEFAULT
-    alias = {k: v for k, v in (alias or BOX_ALIAS_DEFAULT).items() if not k.endswith("호")}
+    alias = alias or BOX_ALIAS_DEFAULT
     raw = (payload or "").strip()
     if raw.startswith("{"):
         try:
             d = json.loads(raw)
         except json.JSONDecodeError:
             return "", f"UI 상자 선택 JSON 해석 실패: {raw!r}"
-        raw = str(d.get("box", d.get("index", d.get("box_id", "")))).strip()
+        raw = str(d.get("box", d.get("box_id", ""))).strip()
     key = raw.lower()
     if key in UI_BOX_CLEAR:
         return "", ""
-    num = key[:-1] if key.endswith("호") else key
-    if num in index_map:
-        return index_map[num], ""
     if key in alias:
         return alias[key], ""
-    if key in set(index_map.values()):
+    if key in set(alias.values()):
         return key, ""
     return "", f"UI 상자 선택 값을 알 수 없음: {raw!r} → 자동 선택"
 

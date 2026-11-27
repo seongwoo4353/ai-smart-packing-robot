@@ -4,7 +4,7 @@
   Subscribe : /order                 std_msgs/String       ① 음성·LLM 주문 JSON
   Client    : /perception/objects    PerceptionObjects     ② 인지 (요청 → 개별 상품 인식 결과)
               /ontology/query        OntologyQuery         ③ MongoDB Product 크기 + 온톨로지 물품 속성
-              /db/box                DbBox                 ③ MongoDB Box (상자 1·2·3호, 자동 선택)
+              /db/box                DbBox                 ③ MongoDB Box (상자 1 · 2 · 2-1호, UI 선택 우선 · 없으면 자동)
               /db/save_run           SaveRun               ③ 회차 기록 (Packing Result)
               /db/save_instances     SaveInstances         ③ 개별 상품 측정 크기 + 쿼터니언 저장 [제안, 16:44 결정]
   Publish   : /plan/preview          PackingPlan           ⑥ UI 미리 보기 (Phase 2~), 로그
@@ -46,16 +46,19 @@ from packing_interfaces.srv import DbBox, OntologyQuery, PerceptionObjects, Plan
 from .bin_packing import Box, GripperSpec, PackingConfig
 from .box_selector import RuleConfig
 from .db_schema import BoxSpec
-from .grasp import POSE_NAMES, TIP_STEP_NAMES, MotionConfig, SceneObj, TippingConfig
+from .grasp import MotionConfig, SceneObj, TippingConfig
 from .ontology import PlanningError, ProductInfo
-from .order_json import (BOX_ALIAS_DEFAULT, UI_BOX_INDEX_DEFAULT, VOICE_STOP, parse_order, parse_ui_box_select,
+from .order_json import (BOX_ALIAS_DEFAULT, VOICE_STOP, parse_order, parse_ui_box_select,
                          parse_voice_command, resolve_order)
 from .perception_map import CLASS_TO_PRODUCT_DEFAULT, map_class
 from .db_schema import check_references
 from .order_json import order_document
-from .planner import (IcePackConfig, PlannerConfig, PlanResult, create_plan, product_instances, replan_remaining,
-                      to_packing_result)
+from .planner import (REASONS_BLOCK_SPOT, IcePackConfig, PlannerConfig, PlanResult, create_plan, product_instances,
+                      replan_remaining, to_packing_result)
 from .transforms import BoxPose, box_to_shelf, quat_from_yaw, yaw_from_quat
+
+# 물건 로컬 축 → 메시지 값. 로컬 x = 인지 쿼터니언의 x축 = 긴 변 (length)
+LOCAL_AXIS_NAME = {0: "length", 1: "width", 2: "height"}
 
 DEFAULTS = {
     "phase": 1,                            # 1~4 (docs/Phase별 흐름도)
@@ -67,8 +70,8 @@ DEFAULTS = {
     "min_confidence": 0.6,
     "dim_tolerance_mm": 10.0,
     "max_items": 5,
-    "boxes.ids": ["box_1", "box_2", "box_3"],
-    "boxes.inner_mm": [220.0, 190.0, 90.0, 270.0, 180.0, 150.0, 350.0, 250.0, 100.0],  # 길이·너비·높이 (DB 실패 시)
+    "boxes.ids": ["1", "2", "2-1"],
+    "boxes.inner_mm": [211.0, 180.0, 90.0, 260.0, 170.0, 150.0, 340.0, 245.0, 100.0],  # 길이·너비·높이 (DB 실패 시)
     "planner.mode": "exact", "planner.exact_max_items": 5, "planner.exact_time_budget_s": 2.0, "planner.overflow": "layer", "planner.fallback_search": True,
     "box_alias.keys": list(BOX_ALIAS_DEFAULT.keys()),      # 주문 JSON box 값 [확인 필요]
     "box_alias.values": list(BOX_ALIAS_DEFAULT.values()),  # → MongoDB Box.box_id
@@ -76,16 +79,15 @@ DEFAULTS = {
     "perception.class_values": list(CLASS_TO_PRODUCT_DEFAULT.values()), # → product_id
     "perception.fp_reject_mm": 40.0,                                    # 크기 차이로 오검출 제외 [제안]
     "ui_box.topic": "/ui/box_select",                       # UI 화면 상자 선택 (latched)
-    "ui_box.index_values": list(UI_BOX_INDEX_DEFAULT.values()),  # UI 0호·1호·2호 → box_id [확인 필요]
     "ui_box.priority": "ui",                                # "ui": 화면 선택 우선, "order": 음성 JSON box 우선 [제안]
     "box_pose.x": 0.45, "box_pose.y": -0.30, "box_pose.z": 0.0, "box_pose.yaw_deg": 0.0,
     "gripper.max_open_mm": 110.0, "gripper.min_grip_mm": 5.0, "gripper.open_margin_mm": 20.0,
     "gripper.finger_clearance_mm": 10.0, "gripper.finger_width_mm": 30.0, "gripper.grasp_depth_mm": 20.0,
     "packing.tolerance_mm": 6.0, "packing.height_margin_mm": 6.0, "packing.min_support_ratio": 0.7, "packing.fragile_threshold": 0.7,
     "packing.branch_limit": 6,
-    "motion.table_z_m": 0.0, "motion.transit_clearance_mm": 80.0, "motion.release_gap_mm": 2.0,
+    "motion.table_z_m": 0.034, "motion.transit_clearance_mm": 80.0, "motion.release_gap_mm": 2.0,
     "motion.finger_axis": "y", "motion.robot_base_in_shelf_m": [0.0, 0.0, 0.0],
-    "motion.reach_max_mm": 800.0, "motion.reach_min_mm": 200.0, "motion.enforce_negative_y": True,
+    "motion.reach_max_mm": 724.0, "motion.reach_min_mm": 200.0, "motion.enforce_negative_y": True,
     "tipping.enabled": False, "tipping.station": [0.35, -0.62, 0.0], "tipping.stopper_height_mm": 8.0,
     "tipping.push_height_ratio": 0.8, "tipping.push_margin_mm": 15.0,
     "icepack.enabled": True, "icepack.product_id": "icepack", "icepack.dims_mm": [150.0, 100.0, 20.0],
@@ -125,7 +127,6 @@ class PlannerNode(Node):
         self.create_subscription(String, "/voice/command", self._on_voice_command, 10, callback_group=self._cb)
         # UI 상자 선택: latched(TRANSIENT_LOCAL) 이라 planner 가 늦게 떠도 마지막 선택을 받는다
         self._ui_box = ""
-        self._ui_index = {str(i): v for i, v in enumerate(self._p("ui_box.index_values"))}
         self.create_subscription(String, self._p("ui_box.topic"), self._on_ui_box, latched, callback_group=self._cb)
         self._preview_pub = self.create_publisher(PackingPlan, "/plan/preview", latched)
         self._marker_pub = self.create_publisher(MarkerArray, "/plan/markers", latched)
@@ -165,7 +166,7 @@ class PlannerNode(Node):
 
     # ------------------------------------------------------------------ UI 상자 선택
     def _on_ui_box(self, msg: String) -> None:
-        box_id, warn = parse_ui_box_select(msg.data, self._ui_index, self._box_alias)
+        box_id, warn = parse_ui_box_select(msg.data, self._box_alias)
         self._ui_box = box_id
         if warn:
             self.get_logger().warn(warn)
@@ -249,14 +250,17 @@ class PlannerNode(Node):
                     self.get_logger().info(f"[{order_id}] 적재 완료 (재계획 {replans}회)")
                     return
                 replans += 1
-                cc, fid, why = int(result.completed_count), result.failed_item_id, result.reason_code
+                cc, fid, why = self._completed_count(res, result), result.failed_item_id, result.reason_code
                 self.get_logger().warn(f"[{order_id}] 적재 실패: {cc}/{len(res.items)}개 성공 후 {fid or '?'} "
-                                       f"{why or result.message} → 재계획 {replans}/{self._p('retry_max')}")
+                                       f"{result.failed_stage or ''} {why or result.message} "
+                                       f"→ 재계획 {replans}/{self._p('retry_max')}")
+                if result.holding_item:
+                    self.get_logger().warn(f"[{order_id}] 제어가 {fid} 를 쥔 상태로 보고함 → 재인식에서 다시 찾음")
                 if replans > self._p("retry_max"):
                     self.get_logger().error(f"[{order_id}] 재계획 {self._p('retry_max')}회 초과 → 중단 (⑤ /alert)")
                     return
                 in_box = len(res.fixed_items) + cc
-                if in_box == 0 and why != "PLACE_OFFSET":
+                if in_box == 0 and why != "PLACE_OFFSET" and why not in REASONS_BLOCK_SPOT:
                     # 상자가 비어 있으면 처음부터 다시 (상자 선택까지 다시 함)
                     res, plan_msg = self._plan_once(parsed)
                     continue
@@ -377,9 +381,26 @@ class PlannerNode(Node):
         self._goal_handle = handle
         try:
             result = _wait(handle.get_result_async(), self._p("pack_timeout_s"), "/pack result").result
+        except PlanningError:
+            # 시간 초과: 제어가 계속 움직이지 않도록 goal 을 취소하고 실패로 처리한다 (제어 15:00 피드백)
+            handle.cancel_goal_async()
+            self.get_logger().error(f"/pack 결과 {self._p('pack_timeout_s'):.0f}s 초과 → goal 취소 요청")
+            raise
         finally:
             self._goal_handle = None
         return result
+
+    def _completed_count(self, res: PlanResult, result) -> int:
+        """성공 개수. 제어가 completed_instance_ids 를 주면 그 목록을 우선 쓴다 (계획 순서 앞부분과 맞는지 확인)."""
+        ids = list(result.completed_instance_ids)
+        if not ids:
+            return int(result.completed_count)
+        planned = [it.instance_id for it in res.items]
+        if ids != planned[:len(ids)]:
+            self.get_logger().warn(f"completed_instance_ids {ids} 가 계획 순서 {planned} 앞부분과 다름 "
+                                   f"→ completed_count {result.completed_count} 사용")
+            return int(result.completed_count)
+        return len(ids)
 
     def _save_run(self, order_id: str, res: PlanResult, status: str = "completed") -> None:
         """MongoDB PackingResult 저장 (실제 스키마). 부분 재계획이면 이미 놓인 물건까지 placements 에 포함.
@@ -421,12 +442,15 @@ class PlannerNode(Node):
         return SceneObj(o.instance_id, pid, float(o.confidence), pose.position.x, pose.position.y,
                         pose.position.z, yaw_from_quat(q), (d.x, d.y, d.z), q, o.perception_result_id)
 
-    def _pose_stamped(self, pose, stamp) -> PoseStamped:
+    def _pick_pose(self, obj: SceneObj | None, stamp) -> PoseStamped:
+        """인지가 준 물체 중심 위치 + 쿼터니언 (선반 좌표계). 쿼터니언이 없으면 yaw 로 만든다."""
         ps = PoseStamped()
         ps.header.frame_id, ps.header.stamp = self._frame, stamp
-        ps.pose.position.x, ps.pose.position.y, ps.pose.position.z = pose.position
+        if obj is None:
+            return ps
+        ps.pose.position.x, ps.pose.position.y, ps.pose.position.z = obj.x_m, obj.y_m, obj.z_m
         (ps.pose.orientation.x, ps.pose.orientation.y,
-         ps.pose.orientation.z, ps.pose.orientation.w) = pose.orientation
+         ps.pose.orientation.z, ps.pose.orientation.w) = obj.quat or quat_from_yaw(obj.yaw_rad)
         return ps
 
     def _to_plan_msg(self, r: PlanResult, order_id: str, mode: str, replan_count: int = 0) -> PackingPlan:
@@ -454,22 +478,22 @@ class PlannerNode(Node):
         for it in r.items:
             pi = PackingItem()
             pi.sequence, pi.instance_id, pi.product_id = it.sequence, it.instance_id, it.product_id
-            pi.is_icepack = it.placement.item.is_icepack
-            for name in POSE_NAMES:
-                setattr(pi, f"{name}_pose", self._pose_stamped(it.poses[name], stamp))
-            pi.gripper_open_width_mm = float(it.open_width_mm)
-            pi.gripper_grip_width_mm = float(it.grip_width_mm)
             p = it.placement
+            pi.is_icepack = p.item.is_icepack
+            # TCP 자세 · 손목 회전은 제어가 계산한다 (2026-11-27). 계획은 집을 물체 자세 + 상자 안 배치 + 파지 방향
+            pi.pick_pose = self._pick_pose(it.pick_obj, stamp)
             pi.placement_min_corner_mm = Point(x=p.pos_mm[0], y=p.pos_mm[1], z=p.pos_mm[2])
+            pi.place_center_mm = Point(x=p.pos_mm[0] + p.size_mm[0] / 2.0, y=p.pos_mm[1] + p.size_mm[1] / 2.0,
+                                       z=p.pos_mm[2])
             pi.placed_size_mm = Vector3(x=p.size_mm[0], y=p.size_mm[1], z=p.size_mm[2])
             pi.yaw_in_box_deg = float(p.yaw_in_box_deg) if p.yaw_in_box_deg is not None else 0.0
+            pi.grip_axis_on_object = LOCAL_AXIS_NAME.get(p.grip_axis_local, "")
+            pi.grip_axis_in_box = "xy"[p.grip_axis_box] if p.grip_axis_box in (0, 1) else ""
+            pi.gripper_open_width_mm = float(it.open_width_mm)
+            pi.gripper_grip_width_mm = float(it.grip_width_mm)
+            pi.weight_g = float(p.item.weight_g or 0.0)
             pi.tipped = p.tipped
-            if p.tipped:
-                pi.tip_step_names = list(TIP_STEP_NAMES)
-                pi.tip_poses = [self._pose_stamped(it.poses[n], stamp) for n in TIP_STEP_NAMES]
-                ps, pe = it.poses["push_start"].position, it.poses["push_end"].position
-                pi.push_distance_mm = float(math.dist(ps[:2], pe[:2]) * 1000.0)
-                pi.push_height_mm = float((ps[2] - self._cfg.motion.table_z_m) * 1000.0)
+            pi.tip_axis = LOCAL_AXIS_NAME.get(p.axes[2], "") if p.tipped else ""
             msg.items.append(pi)
         return msg
 

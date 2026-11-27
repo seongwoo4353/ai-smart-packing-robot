@@ -11,9 +11,9 @@ planner:
     dim_tolerance_mm: 10.0
     max_items: 5                  # 한 주문 물건 수 상한 (아이스팩 제외)
 
-    boxes:                        # MongoDB Box 조회 실패 시 사용. 1호 22×19×9, 2호 27×18×15, 3호 35×25×10 cm
-      ids: ["box_1", "box_2", "box_3"]
-      inner_mm: [220.0, 190.0, 90.0, 270.0, 180.0, 150.0, 350.0, 250.0, 100.0]   # 길이·너비·높이 [확인 필요: 내부 치수인지]
+    boxes:                        # MongoDB Box 조회 실패 시 사용. 결정사항 실측 내부 치수 (소 1호 · 중 2호 · 대 2-1호)
+      ids: ["1", "2", "2-1"]
+      inner_mm: [211.0, 180.0, 90.0, 260.0, 170.0, 150.0, 340.0, 245.0, 100.0]   # 길이·너비·높이 (mm)
 
     planner:
       mode: "exact"               # exact: EMS 첫 답 + 분기 한정(기본, Phase 1) / ems / rule / search
@@ -22,9 +22,9 @@ planner:
       overflow: "layer"           # layer: 넘치면 2층(규칙 4 그대로) / row_then_layer: 옆줄 먼저(사진 방식)
       fallback_search: true       # ems·rule 배치가 실패하면 3D 탐색으로 재계획
 
-    box_alias:                    # 주문 JSON "box" 값 → MongoDB Box.box_id [확인 필요: large 가 3호인지 2호인지]
-      keys: ["small", "medium", "large", "소", "중", "대", "1호", "2호", "3호"]
-      values: ["box_1", "box_2", "box_3", "box_1", "box_2", "box_3", "box_1", "box_2", "box_3"]
+    box_alias:                    # 주문 JSON "box" · UI 선택 값 → MongoDB Box.box_id (결정사항: large = 2-1호)
+      keys: ["small", "medium", "large", "소", "중", "대", "1호", "2호", "2-1호"]
+      values: ["1", "2", "2-1", "1", "2", "2-1", "1", "2", "2-1"]
 
     box_pose:                     # [확인 필요] 선반 좌표계 기준 상자 내부 바닥 모서리. 인지의 상자 측정값으로 대체 예정
       x: 0.45
@@ -47,13 +47,13 @@ planner:
       fragile_threshold: 0.7      # [제안] 취급주의: 이 값 이상이면 위 적재 금지
       branch_limit: 6
 
-    motion:
-      table_z_m: 0.0              # [확인 필요]
+    motion:                       # 계획 안 대략 검사 · 미리 보기용. 실제 TCP 자세 · 높이 · 경로는 제어가 계산 (2026-11-27)
+      table_z_m: 0.034            # 제어 실측 작업면 Z 34~36mm (선반 좌표계 = BASE 가정) [확인 필요]
       transit_clearance_mm: 80.0
       release_gap_mm: 2.0
-      finger_axis: "y"            # [확인 필요]
+      finger_axis: "y"            # 미리 보기용. 실제 RG2 방향은 제어
       robot_base_in_shelf_m: [0.0, 0.0, 0.0]   # [확인 필요] 선반 좌표계에서 로봇 베이스 위치 (통합: 좌표계 통일)
-      reach_max_mm: 800.0
+      reach_max_mm: 724.0         # 제어 실측 도달 범위 끝 (X 274~724) [확인 필요]
       reach_min_mm: 200.0
       enforce_negative_y: true
 
@@ -64,7 +64,6 @@ planner:
 
     ui_box:                       # UI 화면 상자 선택 (ros2 run ui web_ui --port 8080)
       topic: /ui/box_select       # std_msgs/String, latched [확인 필요: 메시지 타입]
-      index_values: [box_1, box_2, box_3]   # UI 소 0호 · 중 1호 · 대 2호 → DB box_id
       priority: ui                # ui: 화면 선택 우선 / order: 음성 JSON box 우선 [제안]
 
     tipping:                      # 밀어서 눕히기 (비파지 조작). 기본 off (팀 결정 17:17)

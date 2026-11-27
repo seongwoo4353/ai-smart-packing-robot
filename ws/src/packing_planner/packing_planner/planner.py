@@ -18,8 +18,8 @@ from dataclasses import dataclass, field
 
 from dataclasses import replace
 
-from .bin_packing import (TEMP_RANK, Box, GripperSpec, Item, PackingConfig, PackingSolution, check_placement,
-                          pack_items, reorder_by_priority)
+from .bin_packing import (TEMP_RANK, Box, GripperSpec, Item, PackingConfig, PackingSolution, Placement,
+                          check_placement, pack_items, reorder_by_priority)
 from .box_selector import RuleConfig, measure_from_pose, select_box
 from .ems_packing import ems_pack_best, select_box_ems
 from .exact_packing import exact_pack, select_box_exact
@@ -43,8 +43,10 @@ REPLAN_BAD_INPUT = "REPLAN_BAD_INPUT"      # completed_count 가 이전 계획�
 # 제어(/pack result.reason_code) 실패 이유 [제안]
 #   GRASP_FAILED : 집기 실패. 실패한 물건은 선반(작업대)에 남아 있음 → 남은 물건에 포함, 재인식
 #   PLACE_OFFSET : 놓았지만 계획 위치에서 벗어남. 실패한 물건은 상자 안에 있음 → 실제 위치를 받아 고정 장애물로
+#   IK_FAILED / OUT_OF_REACH : 제어가 그 자리에 놓을 수 없음 → 그 자리(바닥 ~ 상자 윗면 기둥)를 막고 재계획 (2026-11-27)
 #   COLLISION / TIMEOUT / ABORTED / 그 외 : 집기 실패와 같이 처리 (물건은 상자 밖에 있다고 봄)
 REASON_PLACE_OFFSET = "PLACE_OFFSET"
+REASONS_BLOCK_SPOT = ("IK_FAILED", "OUT_OF_REACH")
 
 
 @dataclass(frozen=True)
@@ -97,6 +99,7 @@ class PlanResult:
     # 부분 재계획: items 는 '새로 놓을 물건'만, fixed_items 는 이미 상자에 있는 물건 (실제 위치 반영)
     is_replan: bool = False
     fixed_items: list[PlannedItem] = field(default_factory=list)
+    blocked: list[Placement] = field(default_factory=list)  # 제어가 놓지 못한 자리 (재계획에서 비워 둠)
 
 
 def to_box(b) -> Box:
@@ -481,7 +484,14 @@ def replan_remaining(prev: PlanResult, completed_count: int, failed_item_id: str
                                      f"{failed_item_id} 가 상자 안에서 틀어졌지만 실제 위치를 받지 못함",
                                      box=box, fixed_items=in_box))
         in_box.append(at_actual(failed))
+    blocked = list(prev.blocked)
+    if reason_code in REASONS_BLOCK_SPOT and failed is not None:
+        p = failed.placement
+        blocked.append(replace(p, size_mm=(p.size_mm[0], p.size_mm[1], box.inner_mm[2] - p.pos_mm[2])))
+        warnings.append(f"{failed_item_id} 자리 {tuple(round(v) for v in p.pos_mm)}mm: 제어 {reason_code} "
+                        f"→ 그 자리를 비우고 재계획")
     fixed = [it.placement for it in in_box]
+    obstacles = fixed + blocked
     fixed_ids = {it.instance_id for it in in_box}
     remaining = [it for it in prev.items[completed_count:] if it.instance_id not in fixed_ids]
     if not remaining:
@@ -509,33 +519,35 @@ def replan_remaining(prev: PlanResult, completed_count: int, failed_item_id: str
 
     # (4) 같은 상자 안에서 EMS → 분기 한정 (고정 물건 = 시작 상태)
     use_exact = cfg.mode == "exact" and len(items) <= cfg.exact_max_items and not group
-    ems = ems_pack_best(items, box, cfg.gripper, cfg.packing, group, fixed)
+    ems = ems_pack_best(items, box, cfg.gripper, cfg.packing, group, obstacles)
     r = exact_pack(items, box, cfg.gripper, cfg.packing, ems if ems.complete else None,
-                   cfg.exact_time_budget_s, fixed) if use_exact else (ems if ems.complete else None)
+                   cfg.exact_time_budget_s, obstacles) if use_exact else (ems if ems.complete else None)
     if r is None:
         return finish(PlanResult(False, REPLAN_NO_SPACE,
-                                 f"{box.box_id} 안에 이미 놓인 {len(fixed)}개를 두고는 남은 {len(items)}개를 넣을 자리 없음",
-                                 box=box, fixed_items=in_box, warnings=warnings))
-    new = r.placements[len(fixed):]
+                                 f"{box.box_id} 안에 이미 놓인 {len(fixed)}개"
+                                 + (f"와 제어가 못 놓는 자리 {len(blocked)}곳" if blocked else "")
+                                 + f"을 두고는 남은 {len(items)}개를 넣을 자리 없음",
+                                 box=box, fixed_items=in_box, warnings=warnings, blocked=blocked))
+    new = r.placements[len(obstacles):]
 
     # (5) 새 물건만 순서 → 자세 → 고정 물건 포함 검사
     size_first = lambda p: (round(p.pos_mm[2], 1), TEMP_RANK.get(p.item.temperature, 2), -p.item.volume)
-    ordered = new if group else reorder_by_priority(new, box, cfg.gripper, cfg.packing, size_first, fixed)
+    ordered = new if group else reorder_by_priority(new, box, cfg.gripper, cfg.packing, size_first, obstacles)
     h = max(i.dims_mm[2] for i in items)
     planned = [plan_item_motion(len(in_box) + k, pl, objs[pl.item.instance_id], box, cfg.box_pose, cfg.gripper,
                                 cfg.motion, h, cfg.tipping) for k, pl in enumerate(ordered, 1)]
-    errors = validate_plan(planned, box, cfg.gripper, cfg.packing, cfg.motion, fixed)
+    errors = validate_plan(planned, box, cfg.gripper, cfg.packing, cfg.motion, obstacles)
     for it in planned:
         warnings.extend(it.warnings)
     if errors:
         return finish(PlanResult(False, INVALID_PLAN, f"재계획 검사 실패: {'; '.join(errors[:2])}", box=box,
-                                 fixed_items=in_box, warnings=warnings))
-    vol = sum(p.item.volume for p in r.placements)
+                                 fixed_items=in_box, warnings=warnings, blocked=blocked))
+    vol = sum(p.item.volume for p in r.placements[:len(fixed)] + new)
     tag = "EXACT" if use_exact else "EMS"
     return finish(PlanResult(True, OK, f"[재계획·{tag}] {box.box_id} 유지, 고정 {len(fixed)}개 + 남은 {len(planned)}개 "
                                        f"(채움률 {vol / box.volume:.0%})",
                              box=box, items=planned, utilization=vol / box.volume, warnings=warnings,
-                             method=f"replan_{tag.lower()}", fixed_items=in_box,
+                             method=f"replan_{tag.lower()}", fixed_items=in_box, blocked=blocked,
                              free_spaces=[(sp.x1, sp.y1, sp.z1, *sp.dims) for sp in r.spaces]))
 
 

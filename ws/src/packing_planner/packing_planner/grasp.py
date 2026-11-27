@@ -1,5 +1,8 @@
 """배치 결과(box_frame) + 인식 결과(선반 좌표계) -> 물건별 TCP 경유 자세 6개.
 
+2026-11-27: 실제 TCP 자세 · 손목 회전은 제어가 계산한다. 이 파일의 자세는 계획 안에서만 쓴다
+  (도달 거리 대략 검사, 선반 Y− 검사, 미리 보기). /pack 으로는 보내지 않는다.
+
     pre_grasp -> grasp -> lift  (파지)
     pre_place -> place -> retreat (적재)
 
@@ -17,12 +20,12 @@ from .transforms import BoxPose, Pose, box_to_shelf, normalize_grip_yaw, tool_do
 
 @dataclass(frozen=True)
 class MotionConfig:
-    table_z_m: float = 0.0                  # [확인 필요] 선반 좌표계 기준 작업면 높이
+    table_z_m: float = 0.034                # 작업면 높이. 제어 실측 Z 34~36mm (선반 좌표계 = BASE 가정) [확인 필요]
     transit_clearance_mm: float = 80.0
     release_gap_mm: float = 2.0
-    finger_axis: str = "y"                  # [확인 필요] RG2 장착 방향
+    finger_axis: str = "y"                  # RG2 장착 방향. 계획 안 미리 보기용 (실제 손목 회전은 제어)
     robot_base_in_shelf_m: tuple[float, float, float] = (0.0, 0.0, 0.0)  # [확인 필요] 보정 후 값
-    reach_max_mm: float = 800.0             # M0609 공칭 리치 900 mm 에서 여유
+    reach_max_mm: float = 724.0             # 제어 실측 도달 범위 끝 (작업대 평면도 X 274~724) [확인 필요]
     reach_min_mm: float = 200.0
     enforce_negative_y: bool = True         # 결정사항: 선반 좌표계 Y− 영역에서만 작업
 
@@ -54,6 +57,7 @@ class PlannedItem:
     reachable: bool
     unreachable_pose: str = ""
     warnings: list[str] = field(default_factory=list)
+    pick_obj: SceneObj | None = None        # 집을 물체 (인지 결과). /pack 의 pick_pose 로 보낸다
 
 
 POSE_NAMES = ("pre_grasp", "grasp", "lift", "pre_place", "place", "retreat")
@@ -109,7 +113,7 @@ def plan_item_motion(sequence: int, pl: Placement, obj: SceneObj, box: Box, box_
     bad = next((n for n in POSE_NAMES if not is_reachable(poses[n].position, cfg)), "")
     open_w = min(pl.grip_width_mm + grip.open_margin_mm, grip.max_open_mm)
     return PlannedItem(sequence, pl, obj.instance_id, pl.item.product_id, poses, open_w,
-                       pl.grip_width_mm, reachable=not bad, unreachable_pose=bad)
+                       pl.grip_width_mm, reachable=not bad, unreachable_pose=bad, pick_obj=obj)
 
 
 # =============================================================================================
@@ -239,7 +243,7 @@ def plan_tipped_motion(sequence: int, pl: Placement, obj: SceneObj, box: Box, bo
     bad = next((n for n, p in poses.items() if not is_reachable(p.position, cfg)), "")
     open_w = min(pl.grip_width_mm + grip.open_margin_mm, grip.max_open_mm)
     pi = PlannedItem(sequence, pl, obj.instance_id, pl.item.product_id, poses, open_w, pl.grip_width_mm,
-                     reachable=not bad, unreachable_pose=bad)
+                     reachable=not bad, unreachable_pose=bad, pick_obj=obj)
     pi.warnings.append(f"밀어서 눕힘: 로컬 {'xy'[push_axis]}축 방향으로 {dist:.0f}mm 밀기 (높이 {push_h:.0f}mm), "
                        f"재인식 후 재파지")
     return pi

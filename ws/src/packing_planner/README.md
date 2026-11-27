@@ -1,6 +1,9 @@
 # planner — ④ 동작 계획 계층
 
-주문 JSON(`/order`)을 받으면 인지·온톨로지·DB를 조회해 상자 1·2·3호 중 다 들어가는 가장 작은 상자를 고르고, 적재 계획을 만들어 `/pack` Action으로 제어 파트에 넘깁니다. Phase 1 기본 방식은 **크기 기준: 큰 것부터 + 빈 공간 채우기(EMS)로 첫 답 → 분기 한정으로 더 꽉 찬 배치 확인**입니다. 물건 5개 주문은 수십 ms 안에 최적 확인까지 끝나고, EMS만 쓰면 2호가 필요한 주문을 1호에 넣은 사례도 있습니다. 물건 치수는 실측 전 가정값입니다.
+> 2026-11-27: 상자를 `docs/결정사항.md` 실측 내부 치수와 box_id(`1`·`2`·`2-1`)로 바꿨습니다. 아래 결과 표의 `3호`와 수치, `docs/` 문서 3개의 상자 값은 바꾸기 전(1호 220×190×90 · 2호 270×180×150 · 3호 350×250×100) 기준입니다.
+> 2026-11-27: TCP 자세 · 손목 회전 · 높이는 제어가 계산합니다. `/pack`의 `PackingItem`은 `pick_pose`, 상자 안 배치, 파지 방향(`grip_axis_*`)만 보냅니다. 아래 TCP 자세 설명은 계획 안 대략 검사 · 미리 보기용입니다.
+
+주문 JSON(`/order`)을 받으면 인지·온톨로지·DB를 조회해 UI에서 고른 상자(소 1호 · 중 2호 · 대 2-1호)를 우선 쓰고, 선택이 없으면 다 들어가는 가장 작은 상자를 고르고, 적재 계획을 만들어 `/pack` Action으로 제어 파트에 넘깁니다. Phase 1 기본 방식은 **크기 기준: 큰 것부터 + 빈 공간 채우기(EMS)로 첫 답 → 분기 한정으로 더 꽉 찬 배치 확인**입니다. 물건 5개 주문은 수십 ms 안에 최적 확인까지 끝나고, EMS만 쓰면 2호가 필요한 주문을 1호에 넣은 사례도 있습니다. 물건 치수는 실측 전 가정값입니다.
 
 ## Phase 1 크기 기준 적재 알고리즘 (`planner.mode: exact`, 기본)
 
@@ -11,7 +14,7 @@
 | [3] 빠른 탈락 | 부피 합 초과, 물건 하나라도 상자보다 큼 → 그 상자 건너뜀 | `exact_packing.quick_reject` |
 | [4] 첫 답 | 큰 것부터 + EMS 최적 맞춤, 정렬 3 × 고르는 기준 3 = 9번 | `ems_packing.ems_pack_best` |
 | [5] 분기 한정 | 물건 × 회전 × 빈 공간 모서리로 가지를 뻗고, 감싸는 부피가 최선 이상이면 가지 자름. 같은 물건·같은 상태 중복 제거, 상자당 2초 상한 | `exact_packing.exact_pack` |
-| [6] 상자 결정 | 1호 → 2호 → 3호(주문 `box` 먼저), 처음 다 들어가는 상자 = 채움률 최대 | `exact_packing.select_box_exact` |
+| [6] 상자 결정 | 1호 → 2호 → 2-1호(UI · 주문 `box` 먼저), 처음 다 들어가는 상자 = 채움률 최대 | `exact_packing.select_box_exact` |
 | [7] 실행 순서·검사 | 아래층부터, 같은 층은 냉동 → 냉장 → 상온 → 부피 큰 것부터. 지지율·겹침·Y−·도달 범위 검사 | `planner.create_plan`, `validator.validate_plan` |
 
 코드 안에도 같은 번호로 `[n단계]` 머리말과 근거를 주석으로 달았습니다.
@@ -97,8 +100,7 @@ flowchart TD
 
 UI(`ros2 run ui web_ui --port 8080`)에서 고른 상자를 planner가 latched(TRANSIENT_LOCAL)로 구독합니다. planner가 나중에 떠도 마지막 선택을 받습니다.
 
-- 받는 값: `"0"`·`"1"`·`"2"`, `"0호"`~`"2호"`, `소`·`중`·`대`, `small`·`medium`·`large`, `box_1`~`box_3`, `{"box": ...}` JSON. `""`·`auto`는 자동 선택.
-- UI 번호는 0부터입니다(소 0호 = box_1). 주문 JSON 별칭은 `1호` = 소라서, UI 값에서는 `N호`를 UI 번호로만 해석합니다.
+- 받는 값: `small`·`medium`·`large`(UI가 보내는 값), `소`·`중`·`대`, `1호`·`2호`·`2-1호`, box_id `1`·`2`·`2-1`, `{"box": ...}` JSON. `""`·`auto`는 자동 선택.
 - 음성 JSON `box`와 다르면 `ui_box.priority`(기본 `ui`)를 따르고 경고를 남깁니다.
 - 고른 상자는 선호값입니다. 물건이 안 들어가면 더 큰 상자로 바꾸고 경고합니다.
 
@@ -137,7 +139,7 @@ UI(`ros2 run ui web_ui --port 8080`)에서 고른 상자를 planner가 latched(T
 | `items[].count` | 수량. 인식된 개수가 모자라면 `ORDER_MISMATCH` |
 | `items` 비어 있음 | 인식된 물건 전부 (최대 5개) |
 | `mode` | `simple` = 그냥 적재 / `same_kind` = 같은 물체끼리 |
-| `box` | 원하는 상자. `small·medium·large` → `box_1·box_2·box_3` [확인 필요: 흐름도의 대는 2호]. 그 상자에 다 들어가면 그대로, 아니면 다른 상자 + 경고 |
+| `box` | 원하는 상자. `small·medium·large` → box_id `1·2·2-1`. 그 상자에 다 들어가면 그대로, 아니면 다른 상자 + 경고 |
 
 이전 형식(`run_id`, `status`, `items[{product_id, quantity}]`)도 그대로 받습니다.
 
@@ -220,7 +222,7 @@ Phase는 `config/planner.yaml`의 `phase`로 정하고, 아직 안 쓰는 온톨
 |---|---|---|---|
 | Order | `order_id` | 음성 `/order` JSON (`order_status, mode, items[{name, count}], conditions, raw_text`) | `items[].product_id` 채운 문서 (`order_json`) |
 | Product | `product_id` | `product_name, width, length, height` | - |
-| Box | `box_id` | `box_name, width, length, height` (1호 220×190×90, 2호 270×180×150, 3호 350×250×100) | - |
+| Box | `box_id` | `box_name, width, length, height` (내부 1호 211×180×90, 2호 260×170×150, 2-1호 340×245×100) | - |
 | PerceptionResult | `perception_result_id` | `detections[{product_id, class_name, confidence, pose}]` (SceneObject로 받음) | - (인지 파트가 씀) |
 | ProductInstance | `instance_id` | - | `product_id, perception_result_id, instance_pose` |
 | PackingResult | `packing_result_id` | - | `order_id, box_id, packing_status, placements[{instance_id, position, rotation}]` |
@@ -245,16 +247,16 @@ FK 관계: `Order.items[].product_id → Product`, `PerceptionResult.order_id �
 | 냉장 2 + 상온 2 | 실패 (2층 지지율 8%·67%) | 3호, 1층, 높이 40mm |
 
 **규칙 2 (작은 상자부터)**
-- 세 상자의 치수가 한 방향으로 커지지 않습니다. 2호는 1호보다 좁고(짧은 변 180 < 190), 3호는 2호보다 낮습니다(높이 100 < 150).
-- 그래서 짧은 변이 185mm인 물건은 1호에는 들어가는데 2호에는 안 들어갑니다. 높이 120mm인 물건은 2호에는 들어가는데 3호에는 안 들어갑니다.
-- "작은 상자"의 기준을 부피(1호 3.8L < 2호 7.3L < 3호 8.8L)로 정했고, 상자마다 바닥·높이를 따로 검사합니다.
+- 세 상자의 치수가 한 방향으로 커지지 않습니다. 2호는 1호보다 좁고(짧은 변 170 < 180), 2-1호는 2호보다 낮습니다(높이 100 < 150).
+- 그래서 짧은 변이 165mm인 물건은 1호에는 들어가는데 2호에는 안 들어갑니다. 높이 120mm인 물건은 2호에는 들어가는데 2-1호에는 안 들어갑니다.
+- "작은 상자"의 기준을 부피(1호 3.4L < 2호 6.6L < 2-1호 8.3L)로 정했고, 상자마다 바닥·높이를 따로 검사합니다.
 
 **규칙 3 (바닥 → 높이)**
 - 바닥 검사는 물건 하나하나가 바닥에 들어가는지만 봅니다. 물건들의 바닥 면적 합은 보지 않습니다.
 - 그래서 바닥 검사를 통과해도 높이 결과는 규칙 4가 층을 몇 개 만드느냐에 달려 있습니다.
 
 **규칙 4 (긴 면 + 짧은 면 > 상자 긴 면 → 2층)**
-- 상자 긴 면 한 방향으로만 줄을 세웁니다. 상자 짧은 면 쪽으로 남는 공간은 쓰지 않습니다. 그래서 물건 하나가 한 층을 차지하는 경우가 많고, 위 표에서는 3~5층이 나왔습니다. 1호·3호는 높이가 9~10cm라 대부분 높이에서 탈락합니다.
+- 상자 긴 면 한 방향으로만 줄을 세웁니다. 상자 짧은 면 쪽으로 남는 공간은 쓰지 않습니다. 그래서 물건 하나가 한 층을 차지하는 경우가 많고, 위 표에서는 3~5층이 나왔습니다. 1호·2-1호는 높이가 9~10cm라 대부분 높이에서 탈락합니다.
 - "다음 물건의 짧은 면을 상자 긴 면 방향으로" 놓으려면 그 물건의 긴 면이 상자 짧은 면에 들어가야 합니다. 오레오(가정 200mm)는 1호(190)·2호(180)에서 이 조건을 못 맞춰 다시 긴 면 방향으로 놓이고, 결국 2층으로 넘어갑니다.
 - 층 높이가 고르지 않습니다. 1층에 높이 40mm 물건과 30mm 물건이 섞이면 2층 물건은 40mm 물건 위에만 받쳐집니다. 지지율이 8%·67%로 기준 70%에 못 미쳐 실패한 원인이 이것입니다.
 - RG2 손가락 공간(물건 양쪽 12mm씩)을 고려하지 않습니다. 사진처럼 작은 상자 두 개를 딱 붙여 놓는 배치는 위에서 집는 RG2로는 만들 수 없습니다. "옆줄 먼저" 변형에 손가락 공간을 넣으면 사진의 2층 구성(작은 상자 2개 나란히)이 2호 폭 180mm에 들어가지 않습니다.
@@ -267,11 +269,11 @@ FK 관계: `Order.items[].product_id → Product`, `PerceptionResult.order_id �
 ## 실행
 
 ```bash
-cd ros2_ws/src/packing_planner
+cd ws/src/packing_planner
 python3 -m packing_planner.planner     # 주문 JSON("빼빼로 두 개", large) 데모
 python3 -m pytest test/ -q             # 130개 테스트, ROS 불필요
 
-cd ros2_ws && colcon build && source install/setup.bash
+cd ws && colcon build --packages-select packing_interfaces packing_planner && source install/setup.bash
 ros2 launch packing_planner planner.launch.py
 ros2 topic pub --once /order std_msgs/String \
   "{data: '{\"order_id\": null, \"order_status\": \"ok\", \"items\": [{\"name\": \"빼빼로\", \"count\": 2}], \"mode\": \"simple\", \"raw_text\": \"빼빼로 두 개 포장해 줘\", \"box\": \"large\"}'}"

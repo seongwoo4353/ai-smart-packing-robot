@@ -75,7 +75,7 @@ def test_seed_uses_erd_fields():
     assert set(mongo["products"][0]) == {"product_id", "product_name", "width", "length", "height"}
     assert set(mongo["boxes"][0]) == {"box_id", "box_name", "width", "length", "height"}
     assert [(b.box_id, b.length, b.width, b.height) for b in BOXES] == [
-        ("box_1", 220, 190, 90), ("box_2", 270, 180, 150), ("box_3", 350, 250, 100)]
+        ("1", 211, 180, 90), ("2", 260, 170, 150), ("2-1", 340, 245, 100)]
 
 
 def test_seed_is_four_snacks():
@@ -187,35 +187,35 @@ def _items(*dims):
 
 
 def _boxes():
-    return [Box("box_1", (220, 190, 90)), Box("box_2", (270, 180, 150)), Box("box_3", (350, 250, 100))]
+    return [Box("1", (211, 180, 90)), Box("2", (260, 170, 150)), Box("2-1", (340, 245, 100))]
 
 
 def test_rule_footprint_then_height():
-    # 긴 변 300 → 1·2호 바닥 탈락 → 3호
+    # 긴 변 300 → 1·2호 바닥 탈락 → 2-1호
     box, _, tr = select_box(_items((300, 80, 40)), _boxes(), GRIP, CFG)
-    assert box.box_id == "box_3" and not tr[0].footprint_ok and not tr[1].footprint_ok
+    assert box.box_id == "2-1" and not tr[0].footprint_ok and not tr[1].footprint_ok
     # 높이 120 → 1호 높이 탈락(90) → 2호(150)
     box, _, tr = select_box(_items((150, 80, 120)), _boxes(), GRIP, CFG)
-    assert box.box_id == "box_2" and tr[0].footprint_ok and not tr[0].height_ok
+    assert box.box_id == "2" and tr[0].footprint_ok and not tr[0].height_ok
 
 
 def test_rule_box2_narrower_than_box1():
-    # 짧은 변 175 (+간격 6×2): 1호(190)는 바닥 통과, 2호(180)는 바닥 탈락. 높이 95면 1호 탈락 → 3호로 건너뜀
-    box, _, tr = select_box(_items((200, 175, 95)), _boxes(), GRIP, CFG)
+    # 짧은 변 165 (+간격 6×2): 1호(180)는 바닥 통과, 2호(170)는 바닥 탈락. 높이 95면 1호 탈락 → 2-1호로 건너뜀
+    box, _, tr = select_box(_items((195, 165, 95)), _boxes(), GRIP, CFG)
     assert tr[0].footprint_ok and not tr[0].height_ok and not tr[1].footprint_ok
-    assert box is None or box.box_id == "box_3"
+    assert box is None or box.box_id == "2-1"
 
 
 # ---------------------------------------------------------------- 규칙 4: 긴 면 + 짧은 면 > 상자 긴 면 → 2층
 def test_rule4_second_layer():
-    # 1호 긴 면 220: 첫 물건 긴 면 200 + 다음 물건 짧은 면 60 > 220 → 2층
-    box, pls, tr = select_box(_items((200, 90, 30), (100, 60, 30)), _boxes()[:1], GRIP, CFG)
+    # 1호 긴 면 211: 첫 물건 긴 면 190 + 다음 물건 짧은 면 60 > 211 → 2층
+    box, pls, tr = select_box(_items((190, 90, 30), (100, 60, 30)), _boxes()[:1], GRIP, CFG)
     assert tr[0].layers == [["I0"], ["I1"]]
     assert box is not None and pls[1].pos_mm[2] == pytest.approx(30)
 
 
 def test_rule4_same_layer_when_fits():
-    # 120 + 60 ≤ 220 → 같은 층
+    # 120 + 60 ≤ 211 → 같은 층
     _, _, tr = select_box(_items((120, 100, 30), (100, 60, 30)), _boxes()[:1], GRIP_ALG, CFG)
     assert tr[0].layers == [["I0", "I1"]]
 
@@ -247,7 +247,7 @@ def test_monshell_standing_on_side_is_grippable():
     q = (math.sin(math.pi / 4), 0.0, 0.0, math.cos(math.pi / 4))       # 상품 y축(110)이 위로
     obj = [SceneObj("INST-1", "monshell_box", 0.9, 0.3, -0.4, 0.0, 0.0, (0.0, 0.0, 0.0), q)]
     res = create_plan({"monshell_box": 1}, obj, PRODUCTS, BOXES, PlannerConfig())
-    assert res.success and res.box.box_id == "box_2" and res.items[0].grip_width_mm == pytest.approx(60)
+    assert res.success and res.box.box_id == "2" and res.items[0].grip_width_mm == pytest.approx(60)
 
 
 def _p3_products():
@@ -407,10 +407,10 @@ def test_ems_no_overlap_with_rg2_clearance():
 
 def test_ems_preferred_box_first():
     items = snack_items(["pepero_box"])
-    r, traces = select_box_ems(items, _boxes(), GRIP, CFG, "box_3")
-    assert r.box.box_id == "box_3"
+    r, traces = select_box_ems(items, _boxes(), GRIP, CFG, "2-1")
+    assert r.box.box_id == "2-1"
     r, _ = select_box_ems(items, _boxes(), GRIP, CFG)
-    assert r.box.box_id == "box_1"
+    assert r.box.box_id == "1"
 
 
 def test_ems_execution_order_largest_first():
@@ -451,11 +451,11 @@ def test_resolve_names():
 
 
 def test_pepero_order_end_to_end_large_box():
-    """'빼빼로 두 개 포장해 줘' + box large → 3호. 빼빼로 짧은 변 90 + 여유 20 = 110 = RG2 최대 (딱 맞음)."""
+    """'빼빼로 두 개 포장해 줘' + box large → 2-1호. 빼빼로 짧은 변 90 + 여유 20 = 110 = RG2 최대 (딱 맞음)."""
     objs = scene_for(["pepero_box", "pepero_box", "oreo_box"])
     order, _ = resolve_order(parse_order(NEW_ORDER), objs, {k: v.product_name for k, v in PRODUCTS.items()})
-    res = create_plan(order, objs, PRODUCTS, BOXES, PlannerConfig(), "simple", "box_3")
-    assert res.success and res.box.box_id == "box_3" and len(res.items) == 2
+    res = create_plan(order, objs, PRODUCTS, BOXES, PlannerConfig(), "simple", "2-1")
+    assert res.success and res.box.box_id == "2-1" and len(res.items) == 2
     assert all(it.open_width_mm == pytest.approx(110) for it in res.items)
     assert res.free_spaces                                     # 남은 빈 공간 보고
 
@@ -477,18 +477,18 @@ def test_settings_measurement_error_and_no_finger_space():
 
 
 def test_quick_reject():
-    assert quick_reject([Item("A", "a", (300, 80, 40))], Box("box_1", (220, 190, 90)), CFG) == "A 크기 초과"
-    assert quick_reject([Item("A", "a", (100, 80, 85))], Box("box_1", (220, 190, 90)), CFG) == "A 크기 초과"  # 90-6
-    assert quick_reject([Item(f"I{k}", "a", (200, 170, 80)) for k in range(2)], Box("box_1", (220, 190, 90)),
+    assert quick_reject([Item("A", "a", (300, 80, 40))], Box("1", (220, 190, 90)), CFG) == "A 크기 초과"
+    assert quick_reject([Item("A", "a", (100, 80, 85))], Box("1", (220, 190, 90)), CFG) == "A 크기 초과"  # 90-6
+    assert quick_reject([Item(f"I{k}", "a", (200, 170, 80)) for k in range(2)], Box("1", (220, 190, 90)),
                         CFG) == "부피 합 초과"
 
 
 def test_bnb_finds_smaller_box_than_ems():
-    """빼빼로 1 + 오레오 3: EMS 는 3호가 필요했지만 분기 한정은 2호 배치를 찾는다 (현재 그리퍼 여유 20/10)."""
+    """빼빼로 1 + 오레오 3: EMS 는 2-1호가 필요했지만 분기 한정은 2호 배치를 찾는다 (현재 그리퍼 여유 20/10)."""
     items = snack_items(["pepero_box", "oreo_box", "oreo_box", "oreo_box"])
     ems, _ = select_box_ems(items, _boxes(), GRIP, CFG)
     ex, traces = select_box_exact(items, _boxes(), GRIP, CFG)
-    assert ems.box.box_id == "box_3" and ex.box.box_id == "box_2" and ex.optimal
+    assert ems.box.box_id == "2-1" and ex.box.box_id == "2" and ex.optimal
     for k, p in enumerate(ex.placements):
         assert check_placement(p.pos_mm, p.size_mm, p.grip_axis_box, ex.box, ex.placements[:k], GRIP, CFG, p.item) \
             is not None
@@ -496,14 +496,14 @@ def test_bnb_finds_smaller_box_than_ems():
 
 def test_bnb_never_worse_than_ems():
     items = snack_items(["oreo_box", "pepero_box", "pepero_box", "mychew", "mychew"])
-    box = Box("box_2", (270, 180, 150))
+    box = Box("2", (270, 180, 150))
     ems = ems_pack_best(items, box, GRIP, CFG)
     ex = exact_pack(items, box, GRIP, CFG, ems)
     assert ex.bounding_volume <= bounding(ems.placements)[0] + 1e-6
 
 
 def test_bnb_proves_infeasible():
-    # 몽쉘 5개: 부피로는 3호(8.75L)에 7.6L 라 빠른 탈락이 안 되지만, 실제 배치는 어느 상자에도 불가
+    # 몽쉘 5개: 부피로는 2-1호(8.33L)에 7.6L 라 빠른 탈락이 안 되지만, 실제 배치는 어느 상자에도 불가
     shells = snack_items(["monshell_box"] * 5)
     r, traces = select_box_exact(shells, _boxes(), GRIP_ALG, CFG)
     assert r is None and len(traces) == 3
@@ -511,8 +511,8 @@ def test_bnb_proves_infeasible():
 
 def test_planner_default_is_exact():
     res = plan(["oreo_box", "pepero_box", "mychew"])
-    # 오레오 긴 변 220 + 벽 간격 6×2 > 1호 220 → 2호
-    assert res.success and res.method == "exact" and res.box.box_id == "box_2"
+    # 오레오 긴 변 220 + 벽 간격 6×2 > 1호 211 → 2호
+    assert res.success and res.method == "exact" and res.box.box_id == "2"
 
 
 # ---------------------------------------------------------------- [1단계] CV 쿼터니언만 들어오는 경우
@@ -526,7 +526,7 @@ def test_quaternion_only_uses_db_size():
     assert all("크기 초과" in t for t in res.box_traces)
     lying = [SceneObj("INST-1", "oreo_box", 0.9, 0.3, -0.4, 0.0, 0.0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0))]
     res = create_plan({"oreo_box": 1}, lying, PRODUCTS, BOXES, PlannerConfig())
-    assert res.success and res.box.box_id == "box_2"             # 눕히면 높이 50, 긴 변 220+12 > 1호 → 2호
+    assert res.success and res.box.box_id == "2"             # 눕히면 높이 50, 긴 변 220+12 > 1호 → 2호
 
 
 # ---------------------------------------------------------------- 밀어서 눕히기 (기본 off)
@@ -536,18 +536,19 @@ from packing_planner.planner import tip_eligible
 # 높이 88: 세우면 1호 높이(90-6=84) 초과, 눕히면 파지 폭 88+20=108 ≤ 110 이라 집을 수 있음
 TALL = {"tall": ProductInfo("tall", "세운 상자", 70, 150, 88, 200)}
 TALL_OBJ = [SceneObj("INST-1", "tall", 0.9, 0.25, -0.45, 0, 0, (0.15, 0.07, 0.088), (0, 0, 0, 1))]
-TIP_ON = PlannerConfig(tipping=TippingConfig(enabled=True))
+# 스테이션 기본값 (0.35, -0.62)은 가정값이라 실측 도달 724mm 밖 → 테스트에서는 도달 범위 안으로 둔다
+TIP_ON = PlannerConfig(tipping=TippingConfig(enabled=True, station=(0.35, -0.45, 0.0)))
 
 
 def test_tipping_off_by_default():
     assert PlannerConfig().tipping.enabled is False
     res = create_plan({"tall": 1}, TALL_OBJ, TALL, BOXES, PlannerConfig())
-    assert res.box.box_id == "box_2" and not any(it.placement.tipped for it in res.items)
+    assert res.box.box_id == "2" and not any(it.placement.tipped for it in res.items)
 
 
 def test_tipping_on_gives_smaller_box_with_push_steps():
     res = create_plan({"tall": 1}, TALL_OBJ, TALL, BOXES, TIP_ON)
-    assert res.success and res.box.box_id == "box_1"
+    assert res.success and res.box.box_id == "1"
     it = res.items[0]
     assert it.placement.tipped and it.placement.size_mm[2] == 70
     assert all(n in it.poses for n in TIP_STEP_NAMES)
@@ -579,10 +580,10 @@ from packing_planner.order_json import parse_ui_box_select
 
 
 @pytest.mark.parametrize("payload,box", [
-    ("0", "box_1"), ("1", "box_2"), ("2", "box_3"),
-    ("0호", "box_1"), ("1호", "box_2"), ("2호", "box_3"),     # UI 번호는 0부터 (주문 별칭 1호=소 와 다름)
-    ("소", "box_1"), ("중", "box_2"), ("대", "box_3"), ("large", "box_3"),
-    ("box_2", "box_2"), ('{"box": "중"}', "box_2"), ('{"index": 2}', "box_3"),
+    ("small", "1"), ("medium", "2"), ("large", "2-1"),        # ws/src/ui web_ui.py 가 보내는 값
+    ("소", "1"), ("중", "2"), ("대", "2-1"),
+    ("1호", "1"), ("2호", "2"), ("2-1호", "2-1"),
+    ("2", "2"), ("2-1", "2-1"), ('{"box": "중"}', "2"), ('{"box_id": "2-1"}', "2-1"),
     ("", ""), ("auto", ""),
 ])
 def test_ui_box_select(payload, box):
@@ -604,7 +605,7 @@ def test_gripper_margins_default():
 def test_gripper_finger_gap_10mm_each_side():
     items = snack_items(["oreo_box", "pepero_box", "pepero_box", "mychew", "mychew"])
     ex, _ = select_box_exact(items, _boxes(), GRIP, CFG)
-    assert ex.box.box_id == "box_2"
+    assert ex.box.box_id == "2"
     for k, p in enumerate(ex.placements):
         free = check_placement(p.pos_mm, p.size_mm, p.grip_axis_box, ex.box, ex.placements[:k], GRIP, CFG, p.item)
         assert free is not None and free >= 10.0 - 1e-6           # 파지 방향 양옆 10mm 이상 비어 있음
@@ -677,7 +678,7 @@ def test_voice_snack_plan_end_to_end():
     objs = scene_for(["oreo_box", "pepero_box", "pepero_box", "pepero_box"])
     order, _ = resolve_order(parsed, objs, {k: v.product_name for k, v in PRODUCTS.items()})
     res = create_plan(order, objs, PRODUCTS, BOXES, PlannerConfig(), parsed.mode)
-    assert res.success and res.box.box_id != "box_1" and len(res.items) == 4
+    assert res.success and res.box.box_id != "1" and len(res.items) == 4
 
 
 # ---------------------------------------------------------------- 부분 재계획 (제어 실패 → 남은 물건만)
@@ -795,3 +796,59 @@ def test_yolo_false_positive_filtered_by_size():
     assert any("오검출" in w for w in res.warnings)
     # 빼빼로 2개 주문인데 진짜는 1개 → 팔을 세지 않으므로 ORDER_MISMATCH
     assert create_plan({"pepero_box": 2}, [real, arm], PRODUCTS, BOXES, PlannerConfig()).error_code == "ORDER_MISMATCH"
+
+
+# ---------------------------------------------------------------- 제어가 그 자리에 못 놓음 (IK_FAILED · OUT_OF_REACH)
+def _overlap_xy(a, b) -> bool:
+    return all(a.pos_mm[k] < b.pos_mm[k] + b.size_mm[k] and b.pos_mm[k] < a.pos_mm[k] + a.size_mm[k] for k in (0, 1))
+
+
+# 자리 막기 논리만 본다: 상자 위치(0.45, -0.30)가 가정값이라 도달 검사(724mm)는 끈다
+from packing_planner.grasp import MotionConfig as _MC
+BLOCK_CFG = PlannerConfig(motion=_MC(reach_max_mm=10_000.0))
+
+
+def _roomy_plan():
+    """빈 자리가 남는 주문: 마이쮸 3개를 2호에."""
+    ids = ["mychew"] * 3
+    objs = scene_for(ids)
+    res = create_plan({"mychew": 3}, objs, PRODUCTS, BOXES, BLOCK_CFG, "simple", "2")
+    assert res.success and res.box.box_id == "2"
+    return objs, res
+
+
+@pytest.mark.parametrize("reason", ["IK_FAILED", "OUT_OF_REACH"])
+def test_replan_blocks_spot_control_cannot_reach(reason):
+    objs, res = _roomy_plan()
+    done = [res.items[0].instance_id]
+    fail = res.items[1]
+    shelf = [o for o in objs if o.instance_id not in done]
+    r = replan_remaining(res, 1, fail.instance_id, reason, shelf, PRODUCTS, BLOCK_CFG)
+    assert r.success, r.message
+    assert len(r.blocked) == 1 and len(r.items) == 2 and [i.instance_id for i in r.fixed_items] == done
+    spot = r.blocked[0]
+    assert spot.size_mm[2] == pytest.approx(r.box.inner_mm[2] - spot.pos_mm[2])   # 바닥 ~ 상자 윗면 기둥
+    assert not any(_overlap_xy(it.placement, spot) for it in r.items)
+
+
+def test_replan_block_spot_when_nothing_placed_yet():
+    """첫 물건에서 IK_FAILED → 상자가 비어 있어도 같은 자리로 다시 보내지 않는다."""
+    objs, res = _roomy_plan()
+    first = res.items[0]
+    r = replan_remaining(res, 0, first.instance_id, "IK_FAILED", objs, PRODUCTS, BLOCK_CFG)
+    assert r.success and r.fixed_items == [] and len(r.items) == 3
+    assert not any(_overlap_xy(it.placement, first.placement) for it in r.items)
+
+
+def test_replan_blocked_spots_accumulate():
+    objs, res = _roomy_plan()
+    r1 = replan_remaining(res, 0, res.items[0].instance_id, "IK_FAILED", objs, PRODUCTS, BLOCK_CFG)
+    r2 = replan_remaining(r1, 0, r1.items[0].instance_id, "OUT_OF_REACH", objs, PRODUCTS, BLOCK_CFG)
+    assert r2.success and len(r2.blocked) == 2
+    assert not any(_overlap_xy(it.placement, b) for it in r2.items for b in r2.blocked)
+
+
+def test_replan_no_space_message_mentions_blocked_spot():
+    objs, res = _first_plan()                                                    # 2호에 5개, 빈 자리 거의 없음
+    r = replan_remaining(res, 0, res.items[0].instance_id, "IK_FAILED", objs, PRODUCTS, RP_CFG)
+    assert r.error_code == "REPLAN_NO_SPACE" and "못 놓는 자리 1곳" in r.message
