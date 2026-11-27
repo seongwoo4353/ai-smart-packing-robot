@@ -1,6 +1,7 @@
 """가짜 인지 노드 (통합 테스트용). 실제 perception 노드가 생기면 이 노드 대신 띄운다.
 
 - Service /perception/objects  packing_interfaces/srv/PerceptionObjects : config/mock_seed.json "table" 을 그대로 돌려줌
+  (class_name = 물성 딕셔너리 키. 결정 2026-11-27: 카메라는 객체 인식만, 물성은 DB)
 - Service /perception/check    packing_interfaces/srv/PerceptionCheck   : 항상 통과 (param check_pass 로 바꿀 수 있음)
 - Topic   /perception/inventory std_msgs/String (latched)               : 선반 위 수량 {"빼빼로": 2, ...} → 음성 수량 확인
   (UI 의 테스트 입력도 같은 토픽을 쓴다. 나중에 보낸 쪽 값이 남는다. 끄려면 publish_inventory:=false)

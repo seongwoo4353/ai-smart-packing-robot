@@ -9,10 +9,9 @@ import secrets
 
 SAVE_STATUSES = ("ok",)
 
-# ERD Order 필드 + 추가 확정 필드(mode, raw_text, box, box_id, box_source, conditions)
-# box = small/medium/large, box_id = "1"/"2"/"2-1" (DB Box.box_id FK), box_source = "voice"(말로 지정) / "ui" / None
-# (box_id · box_source · conditions 추가: 2026-11-27 통합)
-_FIELDS = ("order_id", "order_status", "items", "mode", "raw_text", "conditions", "box", "box_id", "box_source")
+# ERD Order 필드 + 추가 확정 필드(mode, raw_text, conditions)
+# 상자는 계획이 자동으로 고르고 PackingResult.box_id 에 남는다 (결정 2026-11-27, box · box_id · box_source 뺌)
+_FIELDS = ("order_id", "order_status", "items", "mode", "raw_text", "conditions")
 
 
 def new_order_id(now=None):

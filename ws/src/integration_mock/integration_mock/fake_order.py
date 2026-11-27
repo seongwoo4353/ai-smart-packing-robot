@@ -1,15 +1,15 @@
 """마이크 · LLM 없이 음성 노드와 같은 형식의 주문을 보낸다 (통합 테스트용).
 
-voice_processing 의 order_record · box_select 함수를 그대로 써서 형식이 음성 노드와 같다.
+voice_processing 의 order_record 함수를 그대로 써서 형식이 음성 노드와 같다.
   /order     주문 JSON  → 계획
   /db/order  Order 기록 → DB
-그리고 /alert 를 wait 초 동안 받아서 보여 준다 (예: "더 큰 상자로 바꾸세요").
+그리고 /alert 를 wait 초 동안 받아서 보여 준다 (예: "2호 상자를 사용합니다. 작업 위치에 놓아 주세요.").
+상자는 계획이 자동으로 고른다 (결정 2026-11-27).
 
 예)
-  ros2 run integration_mock fake_order --text "상자 1호에 적재 해줘"              # 말한 상자 1호, items [] = 선반 전부
-  ros2 run integration_mock fake_order --items 빼빼로:2 오레오:1 --box 2
-  ros2 run integration_mock fake_order --items 오레오:1 --box 1                  # → /alert box_too_small
-  ros2 run integration_mock fake_order --items 빼빼로:1                          # 상자 없음 → /alert box_not_selected
+  ros2 run integration_mock fake_order                                 # items [] = 선반 전부
+  ros2 run integration_mock fake_order --items 마이쮸:2                 # → 1호
+  ros2 run integration_mock fake_order --items 오레오:1                 # 220mm > 1호 211mm → 2호
 """
 import argparse
 import json
@@ -19,20 +19,17 @@ import rclpy
 from rclpy.node import Node
 from std_msgs.msg import String
 
-from voice_processing.box_select import detect_box, resolve_box
 from voice_processing.order_record import new_order_id, to_db_record
 
 
-def build_order(items, text="", box="", mode="simple"):
-    """음성 노드 converse() 의 ok 분기와 같은 순서: 말한 상자 > --box(UI 선택 역할)."""
+def build_order(items, text="", mode="simple"):
+    """음성 노드 converse() 의 ok 분기와 같은 형식."""
     parsed_items = []
     for it in items:
         name, _, cnt = it.partition(":")
         parsed_items.append({"name": name, "count": int(cnt or 1)})
     order = {"raw_text": text or "(fake_order)", "order_status": "ok", "mode": mode, "items": parsed_items,
              "exclude": [], "valuables": [], "conditions": [], "question": ""}
-    box_id, size, source = resolve_box(detect_box(text), box)
-    order["box_id"], order["box"], order["box_source"] = box_id, size, source
     order["order_id"] = new_order_id()
     return order
 
@@ -40,8 +37,7 @@ def build_order(items, text="", box="", mode="simple"):
 def main():
     ap = argparse.ArgumentParser(description="가짜 음성 주문 보내기")
     ap.add_argument("--items", nargs="*", default=[], help="이름:수량 (예: 빼빼로:2). 없으면 선반 위 전부")
-    ap.add_argument("--text", default="", help="STT 문장 역할. '상자 1호' 처럼 상자를 말하면 그 상자를 쓴다")
-    ap.add_argument("--box", default="", help="UI 에서 고른 상자 역할: 1 | 2 | 2-1 | small | medium | large")
+    ap.add_argument("--text", default="", help="STT 문장 역할 (raw_text 에 기록)")
     ap.add_argument("--mode", default="simple", choices=["simple", "group"])
     ap.add_argument("--wait", type=float, default=8.0, help="/alert 를 기다릴 초")
     args, ros_args = ap.parse_known_args()
@@ -53,7 +49,7 @@ def main():
     alerts = []
     node.create_subscription(String, "/alert", lambda m: alerts.append(m.data), 10)
 
-    order = build_order(args.items, args.text, args.box, args.mode)
+    order = build_order(args.items, args.text, args.mode)
     # 구독자와 연결될 시간을 준다 (Topic 은 연결 전에 보낸 메시지를 버린다)
     deadline = time.monotonic() + 3.0
     while order_pub.get_subscription_count() == 0 and time.monotonic() < deadline:

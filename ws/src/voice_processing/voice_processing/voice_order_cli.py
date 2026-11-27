@@ -1,7 +1,7 @@
 """ROS 없이 음성 주문 파이프라인을 시험하는 CLI.
 
   ros2 run voice_processing voice_order_cli                 # 노트북 마이크로 한 번 듣기
-  ros2 run voice_processing voice_order_cli --text "계란 두 개 포장해 줘"   # STT 건너뛰고 LLM만
+  ros2 run voice_processing voice_order_cli --text "빼빼로 두 개 포장해 줘"   # STT 건너뛰고 LLM만
   ros2 run voice_processing voice_order_cli --loop          # 반복 (Ctrl+C 종료)
 """
 import argparse

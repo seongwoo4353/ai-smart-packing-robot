@@ -31,9 +31,11 @@ LATCHED = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE, durability
 class Harness:
     """노드 묶음 + 주문 보내기 + 결과 모으기."""
 
-    def __init__(self, fail_at=-1, fail_reason="GRASP_FAILED", inventory=None, box_pose=None):
+    def __init__(self, fail_at=-1, fail_reason="GRASP_FAILED", inventory=None, box_pose=None, auto_select=False):
         inv = json.dumps(inventory or {"빼빼로": 1, "오레오": 1, "몽쉘": 1, "마이쮸": 1}, ensure_ascii=False)   # 실제 물건
-        over = [Parameter("service_timeout_s", value=0.5), Parameter("pack_timeout_s", value=30.0)]
+        over = [Parameter("service_timeout_s", value=0.5), Parameter("pack_timeout_s", value=30.0),
+                # 아래 시험들은 고른 상자 고정 규칙 기준. 상자 자동 선택(기본 true, 2026-11-27 오후)은 test_auto_select_* 에서
+                Parameter("box.auto_select", value=auto_select)]
         if box_pose:                                        # 상자 위치는 실측 전 가정값이라 시험마다 바꿔 볼 수 있게
             over += [Parameter("box_pose.x", value=box_pose[0]), Parameter("box_pose.y", value=box_pose[1])]
         self.planner = PlannerNode(parameter_overrides=over)
@@ -180,3 +182,14 @@ def test_unknown_item_sends_alert(harness):
     harness.wait_alert()
     assert harness.alerts[0]["order_id"] == "T-1" and harness.alerts[0]["code"] == "UNKNOWN_PRODUCT"
     assert harness.pack.history == []
+
+
+@pytest.mark.parametrize("harness", [{"auto_select": True}], indirect=True)
+def test_auto_select_picks_smallest_box_without_user_choice(harness):
+    """상자 자동 선택 (결정 2026-11-27 오후): 상자를 안 골라도 다 들어가는 가장 작은 상자 → /alert box_selected."""
+    harness.order({"마이쮸": 1}, box=None)
+    harness.wait_pack_success()
+    plan = harness.previews[-1]
+    assert plan.box_id == "1"
+    assert [a["kind"] for a in harness.alerts] == ["box_selected"]
+    assert harness.alerts[0]["text"].startswith("1호 상자를 사용합니다")

@@ -1,18 +1,29 @@
-"""Phase 1 간이 웹 UI (FastAPI + ROS 2).
+"""Phase 1 간이 웹 UI (FastAPI + ROS 2): 사용자 모드 + 개발자 모드.
 
-  ros2 run ui web_ui                 # http://localhost:8000
+  ros2 run ui web_ui                          # http://localhost:8000
   ros2 run ui web_ui --port 8080
+  ros2 run ui web_ui --no-gate                # 시스템 점검 없이도 주문 시작 허용 (예전 동작)
+  UI_DEV_PIN=1234 ros2 run ui web_ui          # 개발자 모드 PIN (없으면 PIN 없이 열림, 화면에 경고)
 
-화면에서 하는 일
-- 상자 크기 선택 (소 1호 · 중 2호 · 대 2-1호)      → Topic /ui/box_select (latched)
-- 음성 주문 시작 (호출어 대기)                     → Service /voice/order (std_srvs/Trigger)
-- 정지 · 취소 버튼                                 → Topic /voice/command ("stop"/"cancel"), 실제 동작은 비어 있음
-- 응답 · STT · 주문 · 예외 알림 표시               ← /response, /stt/text, /order, /alert
-- (테스트용) 선반 위 수량 입력                     → Topic /perception/inventory (인지 노드가 생기면 뺀다)
+사용자 모드
+- 상태 표시줄 (로봇 · 카메라 · DB · 음성 · 마이크), 준비 상태, 오늘 대시보드 (주문 · 완료 · 실패 · 상자)
+- 음성 주문 시작                                    → Service /voice/order (std_srvs/Trigger)
+  /system/health 가 ready 가 아니면 시작을 막는다 (--no-gate 또는 개발자 모드 "점검 무시"로 풀 수 있음)
+- 정지 · 취소 버튼                                  → Topic /voice/command ("stop"/"cancel")
+- 응답 · STT · 주문 · 알림 표시                     ← /response, /stt/text, /order, /alert
+  (상자는 계획이 자동으로 고르고 /alert box_selected 로 알린다. 결정 2026-11-27, 화면 상자 선택 없음)
+개발자 모드 (PIN)
+- 자동 점검 상세 · 사람 확인 체크                   ← /system/health, → /system/confirm
+- 그래프: 토픽 주기(Hz) · CPU · 메모리 (최근 5분)
+- 노드 상태 (기대 노드 실행 여부 + 전체 노드), 노드 파라미터 보기 · 바꾸기 (= ros2 param list/get/set)
+- 수동 조작: 멈춤 · 홈으로 · 직접 교시 · 취소 → /voice/command (음성 명령과 같은 토픽, 실행은 manual_control 노드)
+  멈춤은 로봇 move_stop 도 직접 한 번 더 부른다. 조작 상태 ← /manual_control/state
+- (테스트용) 선반 위 수량 입력                      → Topic /perception/inventory (인지 노드가 생기면 뺀다)
 
 토픽 이름 · 형식은 docs/인터페이스.md 의 제안이며, Phase 1 은 std 타입 + JSON 문자열로 임시 운영한다.
 """
 import argparse
+import hmac
 import json
 import os
 import threading
@@ -20,24 +31,23 @@ import time
 from collections import deque
 
 import rclpy
+from action_msgs.msg import GoalStatusArray
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+from ui.dev_tools import ParamClient, robot_move_stop
 
-BOXES = {
-    # post_no: 우체국 박스 호수 (문자열, "2-1" 때문), inner_mm: 실측 내부 크기 (data/box/실측_data, 두께 3mm)
-    "small": {"label": "소", "post_no": "1", "outer_cm": [22, 19, 9], "inner_mm": [211, 180, 90]},
-    "medium": {"label": "중", "post_no": "2", "outer_cm": [27, 18, 15], "inner_mm": [260, 170, 150]},
-    "large": {"label": "대", "post_no": "2-1", "outer_cm": [35, 25, 10], "inner_mm": [340, 245, 100]},
-}
+LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+HEALTH_STALE_SEC = 5.0       # 이 시간 넘게 /system/health 가 없으면 점검 노드가 꺼진 것으로 본다
+METRIC_HISTORY = 300         # 그래프용 기록 개수 (1초마다 → 5분)
+ROBOT_NS = os.environ.get("UI_ROBOT_NS", "dsr01")
 
 
 def _static_dir():
@@ -51,21 +61,43 @@ def _static_dir():
 class UiBridge(Node):
     """웹 요청 ↔ ROS 2 토픽 · 서비스 중계."""
 
-    def __init__(self):
+    def __init__(self, gate=True):
         super().__init__("web_ui")
         self.lock = threading.Lock()
         self.events = deque(maxlen=50)     # 응답 · 알림 기록 (최근 50개)
-        self.state = {"box": None, "last_order": None, "last_stt": None,
+        self.state = {"last_order": None, "last_stt": None,
                       "listening": False, "inventory": None}
+        self.gate = gate                   # True: ready 가 아니면 주문 시작 막기
+        self.gate_override = False         # 개발자 모드 "점검 무시"
+        self.health = None
+        self.health_at = 0.0
+        self.manual = None
+        self.metrics = deque(maxlen=METRIC_HISTORY)
+        self.day = time.strftime("%Y-%m-%d")
+        self.stats = self._empty_stats()
+        self.seen_goals = set()
+        self.params = ParamClient(self)
 
-        self.box_pub = self.create_publisher(String, "/ui/box_select", LATCHED)
         self.inv_pub = self.create_publisher(String, "/perception/inventory", LATCHED)
         self.cmd_pub = self.create_publisher(String, "/voice/command", 10)
+        self.confirm_pub = self.create_publisher(String, "/system/confirm", 10)
         self.create_subscription(String, "/response", self.on_response, 10)
         self.create_subscription(String, "/order", self.on_order, 10)
         self.create_subscription(String, "/stt/text", self.on_stt, 10)
         self.create_subscription(String, "/alert", self.on_alert, 10)
+        self.create_subscription(String, "/system/health", self.on_health, LATCHED)
+        self.create_subscription(GoalStatusArray, "/pack/_action/status", self.on_pack_status, 10)
+        self.create_subscription(String, "/manual_control/state", self.on_manual_state, LATCHED)
         self.voice_cli = self.create_client(Trigger, "/voice/order")
+
+    @staticmethod
+    def _empty_stats():
+        return {"orders": 0, "done": 0, "failed": 0, "canceled": 0, "last_box": None, "last_done_at": None}
+
+    def _roll_day(self):
+        today = time.strftime("%Y-%m-%d")
+        if today != self.day:
+            self.day, self.stats = today, self._empty_stats()
 
     # ---------- ROS → 화면 ----------
     def _add_event(self, kind, text, extra=None):
@@ -82,7 +114,9 @@ class UiBridge(Node):
 
     def on_order(self, msg):
         with self.lock:
+            self._roll_day()
             self.state["last_order"] = json.loads(msg.data)
+            self.stats["orders"] += 1
 
     def on_stt(self, msg):
         with self.lock:
@@ -90,23 +124,69 @@ class UiBridge(Node):
 
     def on_alert(self, msg):
         # 계획 노드는 JSON {"kind", "text", "order_id", "code"} 를 보낸다 (2026-11-27 통합).
-        # 예: kind = box_too_small → "물건이 소(1호) 상자에 다 들어가지 않습니다. 더 큰 상자로 바꾸세요."
-        text = msg.data
+        # 예: kind = box_selected → "2호 상자를 사용합니다. 작업 위치에 놓아 주세요." / plan_failed → 실패 이유
+        text, kind, d = msg.data, None, {}
         try:
             d = json.loads(msg.data)
             if isinstance(d, dict) and d.get("text"):
-                text = d["text"]
+                text, kind = d["text"], d.get("kind")
         except json.JSONDecodeError:
             pass
+        if kind == "box_selected":
+            with self.lock:
+                self._roll_day()
+                self.stats["last_box"] = d.get("box_id") or text
         self._add_event("alert", text)
 
-    # ---------- 화면 → ROS ----------
-    def select_box(self, size):
-        self.box_pub.publish(String(data=size))
+    def on_health(self, msg):
+        try:
+            h = json.loads(msg.data)
+        except json.JSONDecodeError:
+            return
+        now = time.time()
+        m = h.get("metrics", {})
         with self.lock:
-            self.state["box"] = size
-        self._add_event("ui", f"상자 선택: {BOXES[size]['label']} ({BOXES[size]['post_no']}호)")
+            self.health, self.health_at = h, now
+            self.metrics.append({"t": now, **m.get("hz", {}),
+                                 "cpu": m.get("cpu_percent"), "mem": m.get("mem_percent")})
 
+    def on_manual_state(self, msg):
+        try:
+            m = json.loads(msg.data)
+        except json.JSONDecodeError:
+            return
+        with self.lock:
+            self.manual = m
+
+    def on_pack_status(self, msg):
+        names = {4: "done", 5: "canceled", 6: "failed"}
+        with self.lock:
+            self._roll_day()
+            for st in msg.status_list:
+                gid = bytes(st.goal_info.goal_id.uuid).hex()
+                if st.status in names and gid not in self.seen_goals:
+                    self.seen_goals.add(gid)
+                    self.stats[names[st.status]] += 1
+                    if st.status == 4:
+                        self.stats["last_done_at"] = time.strftime("%H:%M:%S")
+
+    # ---------- 준비 상태 ----------
+    def readiness(self):
+        """(ready, 막는 이유 목록, 점검 노드 살아 있음)."""
+        with self.lock:
+            h, at = self.health, self.health_at
+        alive = h is not None and time.time() - at < HEALTH_STALE_SEC
+        if not alive:
+            return False, ["시스템 점검 노드(system_check)가 실행 중이 아님"], False
+        return bool(h.get("ready")), list(h.get("reasons", [])), True
+
+    def can_start(self):
+        ready, reasons, _ = self.readiness()
+        if ready or not self.gate or self.gate_override:
+            return True, ""
+        return False, "준비가 안 됐습니다: " + "; ".join(reasons[:3])
+
+    # ---------- 화면 → ROS ----------
     def set_inventory(self, inv):
         self.inv_pub.publish(String(data=json.dumps(inv, ensure_ascii=False)))
         with self.lock:
@@ -115,9 +195,21 @@ class UiBridge(Node):
 
     def send_command(self, cmd):
         self.cmd_pub.publish(String(data=cmd))
-        self._add_event("ui", f"버튼 명령: {cmd} (동작 연결 전)")
+        self._add_event("ui", f"버튼 명령: {cmd}")
+
+    def send_confirm(self, payload):
+        self.confirm_pub.publish(String(data=json.dumps(payload, ensure_ascii=False)))
+
+    def emergency_stop(self):
+        self.cmd_pub.publish(String(data="stop"))
+        ok, why = robot_move_stop(self, ROBOT_NS)
+        self._add_event("alert" if not ok else "ui", f"멈춤: /voice/command stop 보냄 · 로봇: {why}")
+        return ok, why
 
     def start_listen(self):
+        ok, why = self.can_start()
+        if not ok:
+            return False, why
         if not self.voice_cli.service_is_ready():
             return False, "음성 노드(/voice/order)가 실행 중이 아닙니다."
         with self.lock:
@@ -138,16 +230,28 @@ class UiBridge(Node):
             self._add_event("alert", f"/voice/order 호출 실패: {e}")
 
     def snapshot(self):
+        ready, reasons, alive = self.readiness()
         with self.lock:
+            self._roll_day()
+            h = self.health if alive else None
             return {**self.state, "events": list(self.events)[::-1],
-                    "voice_ready": self.voice_cli.service_is_ready(), "boxes": BOXES}
+                    "voice_ready": self.voice_cli.service_is_ready(),
+                    "ready": ready, "reasons": reasons, "check_alive": alive,
+                    "gate": self.gate, "gate_override": self.gate_override,
+                    "can_start": ready or not self.gate or self.gate_override,
+                    "checks": h.get("checks", []) if h else [],
+                    "stats": dict(self.stats), "day": self.day, "manual": self.manual}
+
+    def dev_snapshot(self):
+        base = self.snapshot()
+        with self.lock:
+            h = self.health or {}
+            base.update({"health": h, "metrics": list(self.metrics),
+                         "health_age_s": round(time.time() - self.health_at, 1) if self.health else None})
+        return base
 
 
 # ---------- FastAPI ----------
-class BoxReq(BaseModel):
-    size: str
-
-
 class CmdReq(BaseModel):
     cmd: str
 
@@ -156,9 +260,30 @@ class InvReq(BaseModel):
     inventory: dict
 
 
+class ConfirmReq(BaseModel):
+    key: str = ""
+    checked: bool = False
+    reset: bool = False
+
+
+class GateReq(BaseModel):
+    override: bool
+
+
+class ParamSetReq(BaseModel):
+    node: str
+    name: str
+    value: str
+
+
 def create_app(bridge: UiBridge) -> FastAPI:
     app = FastAPI(title="cobot2 Phase 1 UI")
     static = _static_dir()
+    pin = os.environ.get("UI_DEV_PIN", "")
+
+    def dev_auth(x_dev_pin: str = Header(default="")):
+        if pin and not hmac.compare_digest(x_dev_pin, pin):
+            raise HTTPException(401, "개발자 모드 PIN 이 틀렸습니다")
 
     @app.get("/")
     def index():
@@ -168,19 +293,8 @@ def create_app(bridge: UiBridge) -> FastAPI:
     def state():
         return bridge.snapshot()
 
-    @app.post("/api/box")
-    def box(req: BoxReq):
-        if req.size not in BOXES:
-            raise HTTPException(400, f"size 는 {list(BOXES)} 중 하나")
-        bridge.select_box(req.size)
-        return {"ok": True}
-
     @app.post("/api/listen")
     def listen():
-        with bridge.lock:
-            box_chosen = bridge.state["box"] is not None
-        if not box_chosen:
-            return {"ok": False, "message": "화면에서 상자 크기를 먼저 골라 주세요."}
         ok, message = bridge.start_listen()
         return {"ok": ok, "message": message}
 
@@ -191,12 +305,65 @@ def create_app(bridge: UiBridge) -> FastAPI:
         bridge.send_command(req.cmd)
         return {"ok": True}
 
+    # ----- 개발자 모드 -----
+    @app.get("/api/dev/login")
+    def dev_login(_=Depends(dev_auth)):
+        return {"ok": True, "pin_set": bool(pin)}
+
+    @app.get("/api/dev/state")
+    def dev_state(_=Depends(dev_auth)):
+        return {**bridge.dev_snapshot(), "pin_set": bool(pin)}
+
+    @app.post("/api/dev/confirm")
+    def dev_confirm(req: ConfirmReq, _=Depends(dev_auth)):
+        bridge.send_confirm({"reset": True} if req.reset else {"key": req.key, "checked": req.checked})
+        return {"ok": True}
+
+    @app.post("/api/dev/gate")
+    def dev_gate(req: GateReq, _=Depends(dev_auth)):
+        bridge.gate_override = req.override
+        bridge._add_event("alert" if req.override else "ui",
+                          "개발자 모드: 점검 무시 켬 (준비 안 돼도 주문 시작 가능)" if req.override
+                          else "개발자 모드: 점검 무시 끔")
+        return {"ok": True}
+
+    @app.post("/api/dev/command")
+    def dev_command(req: CmdReq, _=Depends(dev_auth)):
+        if req.cmd not in ("stop", "cancel", "home", "teach"):
+            raise HTTPException(400, "cmd 는 stop / cancel / home / teach")
+        if req.cmd == "stop":
+            ok, why = bridge.emergency_stop()
+            return {"ok": ok, "message": why}
+        bridge.send_command(req.cmd)
+        return {"ok": True, "message": f"{req.cmd} 보냄 → manual_control 결과는 기록 · 조작 상태에 표시"}
+
+    @app.post("/api/dev/stop")
+    def dev_stop(_=Depends(dev_auth)):
+        ok, why = bridge.emergency_stop()
+        return {"ok": ok, "message": why}
+
+    @app.get("/api/dev/params")
+    def dev_params(node: str, _=Depends(dev_auth)):
+        try:
+            return {"node": node, "params": bridge.params.list(node)}
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(400, str(e))
+
+    @app.post("/api/dev/params")
+    def dev_param_set(req: ParamSetReq, _=Depends(dev_auth)):
+        try:
+            value = bridge.params.set(req.node, req.name, req.value)
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(400, str(e))
+        bridge._add_event("ui", f"파라미터 변경: {req.node} {req.name} = {value}")
+        return {"ok": True, "value": value}
+
     @app.post("/api/inventory")
-    def inventory(req: InvReq):
+    def inventory(req: InvReq, _=Depends(dev_auth)):
         try:
             inv = {str(k): int(v) for k, v in req.inventory.items()}
         except (TypeError, ValueError):
-            raise HTTPException(400, '예: {"계란": 2, "우유": 1}')
+            raise HTTPException(400, '예: {"빼빼로": 2, "오레오": 1}')
         bridge.set_inventory(inv)
         return {"ok": True}
 
@@ -207,15 +374,18 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8000)
+    ap.add_argument("--no-gate", action="store_true", help="시스템 점검(ready)과 상관없이 주문 시작 허용")
     args, ros_args = ap.parse_known_args()
 
     import uvicorn
 
     rclpy.init(args=ros_args)
-    bridge = UiBridge()
+    bridge = UiBridge(gate=not args.no_gate)
     executor = MultiThreadedExecutor()
     executor.add_node(bridge)
     threading.Thread(target=executor.spin, daemon=True).start()
+    if not os.environ.get("UI_DEV_PIN"):
+        print("주의: UI_DEV_PIN 이 없어 개발자 모드가 PIN 없이 열립니다")
     try:
         uvicorn.run(create_app(bridge), host=args.host, port=args.port, log_level="warning")
     finally:

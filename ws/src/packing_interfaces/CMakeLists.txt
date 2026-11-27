@@ -15,6 +15,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/PackingPlan.msg"
   "srv/PerceptionObjects.srv"
   "srv/OntologyQuery.srv"
+  "srv/OntologyDict.srv"
   "srv/DbBox.srv"
   "srv/PlanConfirm.srv"
   "srv/SaveRun.srv"

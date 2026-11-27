@@ -31,6 +31,20 @@ def find_boxes(seed, size=""):
     return [b for b in seed["boxes"] if size in (b["size"], b["box_id"])]
 
 
+def products_by_key(seed):
+    """물성 딕셔너리 키(인식 결과 영어 이름) → 상품."""
+    return {p["key"]: p for p in seed["products"]}
+
+
+def ontology_dict(seed, keys=()):
+    """/ontology/dict 응답 딕셔너리 (결정 2026-11-27). keys 가 비면 전체. → (dict, 없는 키 목록)"""
+    by_key = products_by_key(seed)
+    want = list(keys) or list(by_key)
+    out = {k: {"size": list(by_key[k]["size"]), "temperature": by_key[k]["temperature"], "name": by_key[k]["product_name"]}
+           for k in want if k in by_key}
+    return out, [k for k in want if k not in by_key]
+
+
 def inventory(seed):
     """선반 위 수량 {"빼빼로": 2, ...} → /perception/inventory (음성 노드 수량 확인용)."""
     names = {p["product_id"]: p["product_name"] for p in seed["products"]}
@@ -42,7 +56,8 @@ def inventory(seed):
 
 
 def table_objects(seed):
-    """가짜 인식 결과 목록 (dict). 위치 m, 크기 m (물체 좌표계 x = 긴 변, y = 짧은 변, z = 높이), 쿼터니언."""
+    """가짜 인식 결과 목록 (dict). 위치 m, 쿼터니언. class_name = 물성 딕셔너리 키.
+    dims_m 는 계획의 오검출 비교용 값일 뿐이다 (결정 2026-11-27: 카메라는 물성을 재지 않음, 크기는 DB 딕셔너리)."""
     prods = products_by_id(seed)
     out = []
     for k, t in enumerate(seed["table"], 1):
@@ -51,11 +66,11 @@ def table_objects(seed):
         out.append({
             "instance_id": f"MOCK-INS-{k:03d}",
             "product_id": t["product_id"],
-            "class_name": t.get("class_name", t["product_id"]),
+            "class_name": t["class_name"],
             "confidence": 0.95,
             # z = 물건 바닥면 높이 (작업면 기준). [미정] 위치가 바닥면 중심인지 한가운데인지 → 제어 · 인지 협의
             "position": (t["x"], t["y"], 0.0),
             "quat": (0.0, 0.0, math.sin(yaw / 2), math.cos(yaw / 2)),
-            "dims_m": (p["length"] / 1000.0, p["width"] / 1000.0, p["height"] / 1000.0),
+            "dims_m": tuple(v / 1000.0 for v in p["size"]),
         })
     return out

@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>cobot2_bringup</name>
+  <version>0.1.0</version>
+  <description>통합 launch (system.launch.py): integration_mock 또는 실제 노드 + system_check + manual_control + ui</description>
+  <maintainer email="todo@todo.todo">cobot2 team</maintainer>
+  <license>TODO</license>
+
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>system_check</exec_depend>
+  <exec_depend>manual_control</exec_depend>
+  <exec_depend>ui</exec_depend>
+  <exec_depend>packing_planner</exec_depend>
+  <exec_depend>integration_mock</exec_depend>
+  <exec_depend>voice_processing</exec_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

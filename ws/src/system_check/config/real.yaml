@@ -1,0 +1,24 @@
+# 실제 로봇 · 카메라 · 음성 시연용. 값은 개발자 모드(웹 UI)나 `ros2 param set /system_check ...` 로 바로 바꿀 수 있다.
+system_check:
+  ros__parameters:
+    profile: real
+    period_s: 1.0
+    # 여기 있는 항목이 실패하면 error (ready 아님). 빠진 항목은 실패해도 warn
+    required_checks: [robot, camera, joint_states, db, planner, voice, llm, mic]
+    robot.services: [/dsr01/dsr_controller2/aux_control/get_current_posj, /dsr01/dsr_controller2/motion/move_stop]
+    camera.color_topic: /camera/color/image_raw
+    camera.depth_topic: /camera/aligned_depth_to_color/image_raw
+    camera.info_topic: /camera/color/camera_info
+    camera.min_hz: 10.0
+    joint_states.topic: /dsr01/joint_states
+    joint_states.min_hz: 20.0
+    db.services: [/db/box, /ontology/dict, /db/save_run]
+    planner.nodes: [planner]
+    voice.services: [/voice/order]
+    llm.env_name: OPENAI_API_KEY
+    mic.env_name: VOICE_MIC_DEVICE
+    nodes.expected: [planner, voice_order_node, web_ui, system_check, manual_control]
+    confirm.keys: [workspace_clear, estop_released, items_on_shelf]
+    confirm.labels: ["작업 공간에 사람 · 장애물 없음", "비상정지 해제", "선반에 물건 놓음"]
+    confirm.reset_on_pack_done: true
+    pack.status_topic: /pack/_action/status
