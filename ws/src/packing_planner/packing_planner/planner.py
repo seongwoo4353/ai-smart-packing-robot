@@ -226,6 +226,14 @@ def _phase_mask(o: ProductInfo, phase: int) -> ProductInfo:
     return o
 
 
+def _match_db_dims(measured: tuple[float, float, float], db: tuple[float, float, float]) -> tuple[float, float, float]:
+    """잰 크기 (긴 변, 짧은 변, 높이) 순서에 DB 크기 세 개를 가장 가깝게 맞춘다 (높이 축 · 수평 두 변 구분 유지)."""
+    from itertools import permutations
+    best = min(permutations(db), key=lambda p: sum(abs(a - b) for a, b in zip(p, measured)))
+    L, W, H = best
+    return (max(L, W), min(L, W), H)
+
+
 def pick_xy_in_box(obj, bp: BoxPose) -> tuple[float, float]:
     """집을 자리(선반 좌표계 m) → 상자 좌표계 mm. [5단계] 동작 시간 계산용 (상자 밖 좌표)."""
     c_, s_ = math.cos(bp.yaw), math.sin(bp.yaw)
@@ -330,7 +338,13 @@ def _prepare_items(order: dict[str, int], objects: list[SceneObj], products: dic
             else:                                                                   # (b)
                 src = (o.length_mm / 1000.0, o.width_mm / 1000.0, o.height_mm / 1000.0)
             L, W, H, yaw = measure_from_pose(src, obj.quat)
-            dims_of[obj.instance_id] = (L, W, H)
+            # 크기는 DB 값 (2026-11-28): CV 치수는 놓인 방향을 정하는 데만 쓰고, 그 방향에 DB 크기를 맞춘다
+            #   → 쥐는 폭 · 벌림 폭 · 배치가 모두 DB 실측 크기 기준
+            db = _match_db_dims((L, W, H), (o.length_mm, o.width_mm, o.height_mm))
+            if max(abs(a - b) for a, b in zip(db, (L, W, H))) > cfg.dim_tolerance_mm:
+                warnings.append(f"{obj.instance_id}({o.product_id}): 잰 크기 {L:.0f}×{W:.0f}×{H:.0f} ≠ DB "
+                                f"{db[0]:.0f}×{db[1]:.0f}×{db[2]:.0f} → DB 크기 사용")
+            dims_of[obj.instance_id] = db
             obj = replace(obj, yaw_rad=yaw)
         else:                                                                       # (c)
             dims_of[obj.instance_id] = o.local_dims()

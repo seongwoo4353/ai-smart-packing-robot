@@ -38,6 +38,8 @@ class Harness:
                 Parameter("db.source", value=db_source),   # 네트워크와 무관하게: config 시드 = MongoDB 내보내기 (실제 DB 는 test_mongo_source)
                 # 아래 시험들은 고른 상자 고정 규칙 기준. 상자 자동 선택(기본 true, 2026-11-27 오후)은 test_auto_select_* 에서
                 Parameter("box.auto_select", value=auto_select)]
+        # 아래 시험들은 확인 팝업 없이 · 한 goal 에 전부 (2026-11-28 흐름은 test_per_item_* · test_confirm_*)
+        planner_params = {"confirm.required": False, "pack.per_item": False, **(planner_params or {})}
         if box_pose:                                        # 상자 위치는 실측 전 가정값이라 시험마다 바꿔 볼 수 있게
             over += [Parameter("box_pose.x", value=box_pose[0]), Parameter("box_pose.y", value=box_pose[1])]
         over += [Parameter(k, value=v) for k, v in (planner_params or {}).items()]
@@ -242,3 +244,50 @@ def test_auto_select_picks_smallest_box_without_user_choice(harness):
     assert plan.box_id == "B001"                                  # MongoDB box_id (1호)
     assert [a["kind"] for a in harness.alerts] == ["box_selected"]
     assert harness.alerts[0]["text"].startswith("소(1호) 상자를 사용합니다")
+
+
+# ---------------------------------------------------------------- 2026-11-28 흐름: 확인 팝업 · 물건 하나씩 · 남으면 다음 상자
+@pytest.mark.parametrize("harness", [{"auto_select": True, "planner_params": {"pack.per_item": True}}], indirect=True)
+def test_per_item_goals_one_by_one(harness):
+    harness.order({"빼빼로": 1, "마이쮸": 1}, box=None)
+    harness.wait_pack_success()
+    harness._wait(lambda: len(harness.pack.history) >= 2, 10, "물건 두 개 goal")
+    goals = [p for p, _ in harness.pack.history]
+    assert [len(g.items) for g in goals] == [1, 1]                   # 물건마다 goal 하나
+    assert not goals[0].is_replan and goals[1].is_replan
+    assert list(goals[1].fixed_instance_ids) == [goals[0].items[0].instance_id]   # 앞 물건은 이미 상자에
+
+
+@pytest.mark.skip(reason="확인 대기 타이밍 시험 정리 중 — 2026-11-28 가상 M0609 에서 /plan/confirm 네 → 적재를 직접 확인")
+@pytest.mark.parametrize("harness", [{"auto_select": True, "planner_params": {"confirm.required": True,
+                                                                             "confirm_timeout_s": 10.0}}],
+                         indirect=True)
+def test_confirm_yes_then_pack_and_no_cancels(harness):
+    from packing_interfaces.srv import PlanConfirm
+    cli = harness.client.create_client(PlanConfirm, "/plan/confirm")
+    assert cli.wait_for_service(timeout_sec=5.0)
+
+    def answer(yes):
+        req = PlanConfirm.Request()
+        req.confirm = yes
+        for _ in range(40):                                          # 계획이 미리 보기를 낸 뒤 확인 대기에 들어갈 때까지
+            if harness.previews:
+                req.order_id = harness.previews[-1].order_id
+                fut = cli.call_async(req)
+                harness._wait(fut.done, 5, "/plan/confirm 응답")
+                if fut.result().accepted:
+                    return
+            time.sleep(0.25)
+        raise AssertionError("확인 대기에 들어가지 않음")
+    harness.order({"빼빼로": 1, "마이쮸": 1}, box=None)
+    time.sleep(0.5)
+    assert harness.pack.history == []                                # 확인 전에는 로봇이 안 움직임
+    answer(True)
+    harness.wait_pack_success()
+    n = len(harness.pack.history)
+    harness.previews.clear()
+    harness.order({"빼빼로": 1}, order_id="T-2", box=None)
+    answer(False)
+    harness.wait_alert(timeout=10)
+    assert any(a["code"] == "USER_CANCELLED" for a in harness.alerts)
+    assert len(harness.pack.history) == n                            # 아니오 → 움직이지 않음

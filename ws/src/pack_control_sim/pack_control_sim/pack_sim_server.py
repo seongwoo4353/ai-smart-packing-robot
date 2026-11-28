@@ -77,7 +77,7 @@ class PackSimServer(Node):
             "gripper.settle_s": 0.3,                 # 명령 뒤 움직임 시작까지 기다리는 시간
             "gripper.timeout_s": 5.0,                # 움직임이 끝날 때까지 기다리는 최대 시간 (상태 레지스터 busy 비트)
             "gripper.check_grip": True,              # 쥔 뒤 '잡힘' 비트가 없으면 GRASP_FAILED 로 멈춤 (onrobot 일 때)
-            "gripper.open_at_start": True,           # 서버 시작 때 (home 뒤) 그리퍼를 끝까지 연다
+            "gripper.start_closed": True,            # 서버 시작 때 (home 뒤) 그리퍼를 닫아 둔다 (2026-11-28)
             "gripper.module_dir": "~/cobot2/ws/src/test",   # common/onrobot.py 가 있는 폴더
         }.items():
             self.declare_parameter(name, val)
@@ -98,9 +98,9 @@ class PackSimServer(Node):
         if self.backend == "dsr":
             self._dsr = self._init_dsr()
         self._rg = self._init_gripper()
-        if self.get_parameter("gripper.open_at_start").value:
-            self.get_logger().info("그리퍼를 끝까지 열고 시작")
-            self._gripper(110.0)
+        if self.get_parameter("gripper.start_closed").value:
+            self.get_logger().info("그리퍼를 닫고 시작")
+            self._gripper(0.0)
         ActionServer(self, Pack, "/pack", execute_callback=self._execute,
                      goal_callback=lambda g: GoalResponse.ACCEPT,
                      cancel_callback=lambda g: CancelResponse.ACCEPT,

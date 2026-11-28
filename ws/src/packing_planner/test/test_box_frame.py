@@ -89,3 +89,30 @@ def test_plan_uses_per_box_db_pose():
         reg = box_region(bp, res.box.inner_mm)
         xs, ys = [p[0] for p in reg], [p[1] for p in reg]
         assert min(xs) - 1 <= x * 1000 <= max(xs) + 1 and min(ys) - 1 <= y * 1000 <= max(ys) + 1
+
+
+# ---------------------------------------------------------------- 상자 운반 (CV 상자 → 테이프 자리)
+def test_box_transfer_task_grips_long_wall_and_places_on_tape_spot():
+    import math
+    from packing_planner.box_transfer import BoxTransferConfig, box_label_map, box_transfer_task, is_box_label
+    from packing_planner.motion_tasks import check_tasks
+    from pack_control_sim.tcp_motion import ControlConfig, plan_all
+    poses = box_poses_from_specs(SPECS)
+    labels = box_label_map(SPECS)
+    assert is_box_label("B003", labels) == "B003" and is_box_label("box_2-1", labels) == "B003"
+    assert is_box_label("peppero_almond", labels) == ""
+    # CV: 2-1호 상자가 작업대 Y− 쪽 (650, −150) 에 긴 변이 X 방향으로 놓임
+    box_cv = SceneObj("B003", "B003", 0.9, 0.650, -0.150, 0.0348 + 0.05, 0.0, (0, 0, 0), (0.0, 0.0, 0.0, 1.0))
+    inner = to_box(next(b for b in SPECS if b.box_id == "B003")).inner_mm
+    t = box_transfer_task(box_cv, inner, poses["B003"], BoxTransferConfig(wall_mm=5.0))
+    assert t.place_method == "box_transfer" and t.grip_width_mm == 5.0 and t.open_width_mm == 25.0
+    assert check_tasks([t], inner) == []
+    # 로봇에 가까운 긴 벽 (y 가 큰 쪽, 상자 가운데 −150 + 122.5 + 2.5) 가운데를 쥠 → 무게중심(가운데)을 지나는 짧은 축 위
+    assert t.grip_pick_xyz_m[0] == pytest.approx(0.650) and t.grip_pick_xyz_m[1] == pytest.approx(-0.150 + 0.125)
+    assert t.grip_place_box_mm == pytest.approx((170.0, 245.0 + 2.5, 0.0))       # 테이프 자리 상자 좌표계
+    bp = poses["B003"]
+    steps = plan_all([t], (bp.x, bp.y, bp.z, bp.yaw), inner, ControlConfig(table_z_m=0.0348))[0].steps
+    names = [s.name for s in steps]
+    assert names[:5] == ["open", "pre_grasp", "grasp", "close", "lift"] and names[-1] == "close_idle"
+    g = next(s for s in steps if s.name == "grasp")
+    assert g.posx[2] == pytest.approx(34.8 + 100 - 20)                           # 상자 윗면 − 20mm 를 쥠

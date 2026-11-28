@@ -20,6 +20,9 @@
       gripper(auto|log|onrobot, auto = real 이면 onrobot · virtual 이면 log) gripper_ip(192.168.1.1) force(10 N)
       box_x · box_y · box_z (기본 비움) — 비우면 상자마다 DB Box.corners 자리. 넣으면 모든 상자를 그 자리(m)에
       table_check(error|warn|off) — 시작 시 물건이 판 안 · 서로 안 겹침 · 상자 놓는 자리 밖인지
+      confirm(true) — 계획 뒤 RViz(상자 · 자리 · 물건) + 확인 팝업 "작업을 수행하시겠습니까?" 네 / 아니오 후 시작
+        popup(true) — false 면 팝업 없이: ros2 service call /plan/confirm packing_interfaces/srv/PlanConfirm "{order_id: '…', confirm: true}"
+      box_transfer(true) — CV 가 상자를 보면 로봇이 테이프 자리(DB corners)로 옮김, per_item(true) — 물건을 하나씩 /pack
       db_source(mongo|seed|service) perception(fake|mongo|none)
         perception:=mongo  → 인지 시험 스크립트(observe_pick.py --observe)가 MongoDB 에 저장한 최근 인식 결과로 계획
 """
@@ -40,7 +43,7 @@ def _truthy(v: str) -> bool:
 def _setup(context):
     a = {k: LaunchConfiguration(k).perform(context) for k in (
         "mode", "host", "robot", "vel", "acc", "pause", "gripper", "gripper_ip", "force",
-        "box_x", "box_y", "box_z", "db_source", "perception", "table_check")}
+        "box_x", "box_y", "box_z", "db_source", "perception", "table_check", "confirm", "popup", "box_transfer", "per_item")}
     grip = a["gripper"] if a["gripper"] != "auto" else ("onrobot" if a["mode"] == "real" else "log")
     perc = {"true": "fake", "false": "none"}.get(a["perception"].lower(), a["perception"].lower())
     if perc not in ("fake", "mongo", "none"):
@@ -76,7 +79,19 @@ def _setup(context):
                                   # 작업대 실측 기준 (2026-11-28): 설정 파일 버전과 상관없이 이 값으로
                                   "motion.table_z_m": 0.0348, "motion.enforce_negative_y": False,
                                   "motion.finger_axis": "x",
-                                  "perception.source": "mongo" if perc == "mongo" else "service"}]))
+                                  "gripper.approach_open_max": False,    # 벌림 = DB 쥐는 폭 + 20 (2026-11-28)
+                                  "perception.source": "mongo" if perc == "mongo" else "service",
+                                  "confirm.required": _truthy(a["confirm"]),
+                                  "box_transfer.enabled": _truthy(a["box_transfer"]),
+                                  "pack.per_item": _truthy(a["per_item"])}]))
+    if _truthy(a["confirm"]):
+        # 계획 확인: 3D 시뮬레이터(RViz, 로봇 · /plan/markers · /pack_sim/markers) + 팝업 (네 / 아니오)
+        rviz_cfg = os.path.join(get_package_share_directory("pack_control_sim"), "rviz", "pack_sim.rviz")
+        actions.append(Node(package="rviz2", executable="rviz2", name="plan_rviz", arguments=["-d", rviz_cfg],
+                            output="log"))
+        if _truthy(a["popup"]):     # popup:=false 면 팝업 없이 ros2 service call /plan/confirm 으로 답함
+            actions.append(Node(package="packing_planner", executable="confirm_popup", name="plan_confirm_popup",
+                                output="screen"))
     if perc == "fake":
         actions.append(Node(package="packing_planner", executable="fake_perception", name="fake_perception",
                             output="screen"))
@@ -86,6 +101,7 @@ def _setup(context):
 def generate_launch_description():
     args = [("mode", "virtual"), ("host", "127.0.0.1"), ("robot", "true"), ("vel", "60.0"), ("acc", "60.0"),
             ("pause", "0.0"), ("gripper", "auto"), ("gripper_ip", "192.168.1.1"), ("force", "10.0"),
-            ("box_x", ""), ("box_y", ""), ("box_z", ""), ("table_check", "error"), ("db_source", "mongo"), ("perception", "fake")]
+            ("box_x", ""), ("box_y", ""), ("box_z", ""), ("table_check", "error"), ("confirm", "true"), ("popup", "true"),
+            ("box_transfer", "false"), ("per_item", "true"), ("db_source", "mongo"), ("perception", "fake")]
     return LaunchDescription([DeclareLaunchArgument(k, default_value=v) for k, v in args]
                              + [OpaqueFunction(function=_setup)])

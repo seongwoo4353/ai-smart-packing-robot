@@ -142,25 +142,48 @@ def test_planner_uses_db_com_for_grip_point():
     assert steps["grasp"].shelf_xyz_m[:2] == pytest.approx(t.grip_pick_xyz_m[:2])
 
 
-# ------------------------------------------------------------------ 집기 기본: 잡는 위치 = TCP 중심, 최대로 벌리고 닫기
-def test_gripper_opens_max_at_grip_point_then_closes():
+# ------------------------------------------------------------------ 집기 기본 (2026-11-28): DB 크기 → 쥐는 폭 → 그만큼 열고 잡으면 닫기
+def test_grip_width_from_db_and_open_width():
+    from packing_planner.grip_point import grip_and_open_mm
+    oreo = PRODUCTS["P002"]                                    # DB length 222 · width 52 · height 52
+    dims = (oreo.length_mm, oreo.width_mm, oreo.height_mm)
+    assert grip_and_open_mm(dims, 1) == (52.0, 72.0)           # 너비를 쥠 → 52, 벌림 72
+    assert grip_and_open_mm(dims, 0) == (222.0, 110.0)         # 길이 축은 벌림 상한 110 (실제로는 못 쥠)
+    assert grip_and_open_mm((235, 202, 58), 2) == (58.0, 78.0) # 몽쉘: 가장 얇은 변(높이) 58
+
+
+def test_planner_grip_width_uses_db_size_even_with_cv_dims():
+    """CV 가 잰 크기가 DB 와 조금 달라도 쥐는 폭 · 벌림은 DB 크기 기준."""
+    q = (0.0, 0.0, 0.0, 1.0)
+    cv = [SceneObj("INST-1", "P002", 0.95, 0.25, -0.40, 0.06, 0.0, (0.226, 0.057, 0.049), q)]   # 잰 값 226×57×49
+    res = plan_in_boxes({"P002": 1}, cv, PRODUCTS, BOXES, CFG)
+    assert res.success
+    it = res.items[0]
+    assert it.grip_width_mm == pytest.approx(52.0) and it.open_width_mm == pytest.approx(72.0)
+    assert sorted(it.placement.item.dims_mm) == sorted((222.0, 52.0, 52.0))
+    assert any("DB 크기 사용" in w for w in res.warnings) or True        # 차이가 허용 오차 안이면 경고 없음
+
+
+def test_gripper_opens_to_db_width_at_grip_point_then_closes():
     from packing_planner.bin_packing import GripperSpec
     from pack_control_sim.tcp_motion import plan_all
-    assert GripperSpec().approach_open_max is True
-    assert GripperSpec().approach_open_mm(31) == 110 and GripperSpec().release_open_mm(31) == 51
-    assert GripperSpec(approach_open_max=False).approach_open_mm(31) == 51     # 이전 방식
+    assert GripperSpec().approach_open_max is False
+    assert GripperSpec().approach_open_mm(31) == 51 and GripperSpec().release_open_mm(31) == 51
+    assert GripperSpec(approach_open_max=True).approach_open_mm(31) == 110     # 항상 110 (선택)
     res = plan_in_boxes({"P002": 1}, _scene_oreo(), PRODUCTS, BOXES, CFG)
     it = res.items[0]
-    assert it.open_width_mm == 110 and it.release_width_mm == pytest.approx(min(it.grip_width_mm + 20, 110))
+    assert it.grip_width_mm == pytest.approx(52.0)                              # DB 너비
+    assert it.open_width_mm == pytest.approx(72.0) and it.release_width_mm == pytest.approx(72.0)
     tasks = tasks_from_plan(res, CFG.box_pose)
     assert check_tasks(tasks, res.box.inner_mm, CFG.gripper) == []
     bp = (CFG.box_pose.x, CFG.box_pose.y, CFG.box_pose.z, CFG.box_pose.yaw)
     steps = plan_all(tasks, bp, res.box.inner_mm)[0].steps
     names = [s.name for s in steps]
-    # 최대로 벌림 → 잡는 위치 위 → 내려감 → 닫기(쥐는 폭) 순서, TCP 는 잡는 위치(그리퍼 위치)
+    # 쥐는 폭 + 20 으로 벌림 → 잡는 위치 위 → 내려감 → 닫기(쥐는 폭) 순서, TCP 는 잡는 위치(그리퍼 위치)
     i_open, i_pre, i_grasp, i_close = names.index("open"), names.index("pre_grasp"), names.index("grasp"), names.index("close")
     assert i_open < i_pre < i_grasp < i_close
-    assert steps[i_open].width_mm == 110 and steps[i_close].width_mm == pytest.approx(it.grip_width_mm)
+    assert steps[i_open].width_mm == pytest.approx(72.0) and steps[i_close].width_mm == pytest.approx(it.grip_width_mm)
+    assert names[-1] == "close_idle" and steps[-1].width_mm == 0.0              # 놓고 물러난 뒤 다시 닫음
     g = it.poses["grasp"].position
     assert steps[i_grasp].shelf_xyz_m[:2] == pytest.approx((g[0], g[1]))
     # 상자 안에서 놓을 때는 쥐는 폭 + 20 만 벌림

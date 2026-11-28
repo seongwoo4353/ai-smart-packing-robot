@@ -3,8 +3,10 @@
 계획 파트가 만든 **제어 파트 참고 구현** (2026-11-27). 실제 값(작업면 높이, RG2 장착 방향, 선반 → 로봇 베이스 변환)은
 제어 파트가 실측해 ControlConfig 로 바꾼다. 계산식은 docs/계획-제어_역할분담_TCP제어담당안.md 4장과 같다.
 
+  그리퍼: 시작 때 닫아 둠 → 물건마다 '쥐는 폭(DB 크기) + 20' 으로 열고 내려가 → 쥐는 폭까지 닫아 잡음
+          → 놓을 때 열고 → 물러난 뒤 다시 닫음 (close_idle, 2026-11-28)
   보통 물건 (tipped = false)
-    open → pre_grasp → grasp → close → lift → pre_place → place → open → retreat
+    open → pre_grasp → grasp → close → lift → pre_place → place → open → retreat → close_idle
   밀어서 세우기 · 눕히기 (tipped = true)
     open → pre_grasp → grasp → close → lift                     (tip_axis 쪽을 쥐고 집기)
     → station_pre → station_place → open → station_retreat      (멈춤턱 앞에 세워 놓기)
@@ -54,6 +56,7 @@ class ControlConfig:
     tool_height_mm: float = 60.0             # 도구를 세워 쥐었을 때 TCP 아래로 내려오는 길이 [확인 필요]
     tool_push_height_mm: float = 10.0        # 물건 바닥에서 이 높이를 민다 [확인 필요]
     tool_back_gap_mm: float = 3.0            # 밀기 시작할 때 물건 뒷면과 도구 사이
+    close_after_release: bool = True         # 놓고 물러난 뒤 그리퍼를 다시 닫아 둠 (닫힌 상태로 다음 물건, 2026-11-28)
     reach_max_mm: float = 724.0              # 실측 도달 범위 끝 (구 근사, 최종 판단은 ikin)
     reach_min_mm: float = 200.0
 
@@ -208,6 +211,9 @@ def plan_task(t: PickPlaceTask, box_pose: tuple[float, float, float, float], box
               _move("retreat", (place_center[0], place_center[1], zt), place_yaw, cfg)]
     if tool:
         steps += _tool_push_steps(t, box_pose, box_top, obstacle, cfg)
+    if cfg.close_after_release:
+        steps.append(_grip("close_idle", 0.0, "retreat"))   # 닫힌 상태로 돌아감
+    if tool:
         c0 = t.place_center_box_mm
         place_center = _box_to_shelf(box_pose, (c0[0] + goff[0], c0[1] + goff[1], c0[2]))
 

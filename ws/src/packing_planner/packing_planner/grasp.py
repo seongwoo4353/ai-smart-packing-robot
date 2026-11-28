@@ -122,7 +122,9 @@ def plan_item_motion(sequence: int, pl: Placement, obj: SceneObj, box: Box, box_
         "retreat": Pose((px, py, transit_z), q_place),
     }
     bad = next((n for n in POSE_NAMES if not is_reachable(poses[n].position, cfg)), "")
-    open_w = grip.approach_open_mm(pl.grip_width_mm)        # 잡는 위치를 중심으로 최대로 벌리고 내려가 닫는다
+    # 쥐는 폭 = DB 크기 (무게중심을 지나는 선에서 손가락이 닫히는 방향의 물건 길이, Item.grip_width)
+    # 벌림 = 쥐는 폭 + 여유 20 (최대 110) 으로 열고 내려가 → 쥐는 폭까지 닫아서 잡는다
+    open_w = grip.approach_open_mm(pl.grip_width_mm)
     return PlannedItem(sequence, pl, obj.instance_id, pl.item.product_id, poses, open_w,
                        pl.grip_width_mm, reachable=not bad, unreachable_pose=bad, pick_obj=obj,
                        release_width_mm=grip.release_open_mm(pl.grip_width_mm),

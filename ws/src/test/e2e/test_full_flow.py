@@ -103,7 +103,8 @@ def flow(tmp_path_factory):
     planner = PlannerNode(parameter_overrides=[
         Parameter("service_timeout_s", value=1.0), Parameter("pack_timeout_s", value=60.0),
         Parameter("db.source", value="seed"),                    # MongoDB 내보내기 시드 (네트워크 무관)
-        Parameter("box_pose.x", value=0.30), Parameter("box_pose.y", value=-0.25)])   # 가정값보다 가까이 (실측 전)
+        Parameter("box_pose.x", value=0.30), Parameter("box_pose.y", value=-0.25),   # 가정값보다 가까이 (실측 전)
+        Parameter("confirm.required", value=False), Parameter("pack.per_item", value=False)])   # 확인 팝업 없이 · 한 goal
     control = PackSimServer(parameter_overrides=[Parameter("speed_mm_s", value=100000.0)])
     client = rclpy.create_node("e2e_client")
     got = {"orders": [], "alerts": [], "previews": [], "responses": [], "stt": []}

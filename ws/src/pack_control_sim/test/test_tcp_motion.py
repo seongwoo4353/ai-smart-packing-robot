@@ -31,7 +31,8 @@ def _motions(inv, box="B002", ccfg=ControlConfig()):
 def test_normal_item_sequence_and_heights():
     res, tasks, ms = _motions({"마이쮸": 1}, "B001")
     names = [s.name for s in ms[0].steps]
-    assert names == ["open", "pre_grasp", "grasp", "close", "lift", "pre_place", "place", "open", "retreat"]
+    assert names == ["open", "pre_grasp", "grasp", "close", "lift", "pre_place", "place", "open", "retreat",
+                     "close_idle"]
     mv = {s.name: s for s in ms[0].steps if s.kind == "move"}
     # 마이쮸 실측 높이 12: 파지 깊이 7.2 → 집기 z = 작업면 34 + (12 − 7.2) = 38.8mm, 놓기 z = 4.8 + 2 = 6.8mm
     assert mv["grasp"].posx[2] == pytest.approx(38.8)
@@ -39,8 +40,8 @@ def test_normal_item_sequence_and_heights():
     assert mv["pre_grasp"].posx[2] == mv["lift"].posx[2] > mv["grasp"].posx[2]
     assert all(s.posx[4] == pytest.approx(180.0) for s in mv.values())          # 툴이 아래를 향함
     grip = [s for s in ms[0].steps if s.kind == "gripper"]
-    # 2026-11-28 집기 기본: 최대 110 으로 벌리고 내려가 쥠(31) → 상자 안에서 놓을 때는 쥐는 폭 + 20 (51)
-    assert [g.width_mm for g in grip] == [110.0, 31.0, 51.0]
+    # 2026-11-28: DB 너비 31 + 20 = 51 로 열고 → 31 로 쥠 → 놓을 때 51 → 물러난 뒤 닫음(0)
+    assert [g.width_mm for g in grip] == [51.0, 31.0, 51.0, 0.0]
 
 
 def test_db_packable_set_all_reachable():
@@ -114,9 +115,9 @@ def test_pie_push_down_sequence():
     assert mv["place"].posx[2] == pytest.approx(0 + 202 - 20 + 2, abs=1.0)   # 세운 채 상자 바닥에
     assert mv["push_start"].posx[2] > 100                              # 2-1호 벽 높이 100 보다 위를 민다
     assert mv["push_start"].posx[2] == mv["push_end"].posx[2]
-    # 최대 110 으로 벌리고 두께 58 을 쥠. 세워 놓을 때 벌림은 58 + 20 = 78
+    # 두께 58 (DB 높이) + 20 = 78 로 열고 58 을 쥠. 세워 놓을 때 벌림 78
     grips = [g.width_mm for g in m.steps if g.kind == "gripper"]
-    assert grips[:3] == [110.0, 58.0, 78.0]
+    assert grips[:3] == [78.0, 58.0, 78.0]
 
 
 
@@ -224,3 +225,19 @@ def test_robot_test_launch_setup_runs(over):
             pytest.skip(f"설치된 패키지 없음: {e}")
         raise
     assert actions
+
+
+def test_gripper_starts_closed_and_returns_closed():
+    """2026-11-28: /pack 서버는 그리퍼를 닫고 시작, 물건마다 열고 → 쥐고 → 놓은 뒤 다시 닫음."""
+    import pathlib
+    from types import SimpleNamespace as NS
+    from pack_control_sim.pack_sim_server import PackSimServer
+    src = (pathlib.Path(__file__).parents[1] / "pack_control_sim" / "pack_sim_server.py").read_text(encoding="utf-8")
+    assert '"gripper.start_closed": True' in src and "self._gripper(0.0)" in src
+    calls = []
+    rg = NS(move_gripper=lambda w, f: calls.append(("move", w)), close_gripper=lambda f: calls.append(("close", f)))
+    params = {"gripper.force_n": 10.0, "gripper.squeeze_mm": 3.0}
+    fake = NS(_rg=rg, get_parameter=lambda n: NS(value=params[n]), get_logger=lambda: NS(info=lambda *_: None),
+              _wait_gripper=lambda: None)
+    PackSimServer._gripper(fake, 0.0)                         # 시작: 닫기
+    assert calls == [("close", 100)]

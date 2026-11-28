@@ -30,7 +30,9 @@ def ros():
     os.environ.pop("CYCLONEDDS_URI", None)
     rclpy.init()
     planner = PlannerNode(parameter_overrides=[Parameter("service_timeout_s", value=0.5),
-                                               Parameter("db.source", value="seed")])   # 시드 = MongoDB 내보내기
+                                               Parameter("db.source", value="seed"),   # 시드 = MongoDB 내보내기
+                                               Parameter("confirm.required", value=False),
+                                               Parameter("pack.per_item", value=False)])   # 한 goal 에 전부
     perception = FakePerception()
     sim = PackSimServer(parameter_overrides=[Parameter("speed_mm_s", value=100000.0)])
     client = rclpy.create_node("test_client")

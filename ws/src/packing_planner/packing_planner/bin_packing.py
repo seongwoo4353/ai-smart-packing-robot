@@ -135,7 +135,8 @@ class GripperSpec:
     finger_need_mm: float = 10.0       # 손가락이 내려갈 실제 폭. 양옆이 이보다 좁으면 도구로 밀어 넣기 [확인 필요: RG2 손가락 두께]
     tool_gap_mm: float = 5.0           # 도구(판 · 자)가 물건 뒤에 들어갈 폭 [확인 필요]
     # 집기 기본 (2026-11-28): 잡는 위치(그리퍼 위치)를 TCP 중심으로 맞추고, 최대로 벌린 채 내려가 닫아서 잡는다
-    approach_open_max: bool = True     # True: 접근 벌림 = max_open_mm / False: 이전처럼 쥐는 폭 + open_margin_mm
+    approach_open_max: bool = False    # False(기본, 2026-11-28): 접근 벌림 = DB 크기로 정한 쥐는 폭 + open_margin_mm (최대 110)
+                                       # True: 접근 벌림 = max_open_mm
 
     def approach_open_mm(self, grip_width_mm: float) -> float:
         """집으러 내려갈 때 벌림 폭."""

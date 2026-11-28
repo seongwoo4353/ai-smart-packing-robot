@@ -19,6 +19,20 @@ send_order ─/order─▶ planner(계획) ─/pack─▶ pack_sim_server ─mov
 | `fake_perception` | `perception:=fake`(기본): 실제 인지 노드가 없어 작업대 위 물건 자리를 정해진 값으로 줌 |
 | (MongoDB 인식 결과) | `perception:=mongo`: 인지 시험 스크립트 `observe_pick.py --observe` 가 MongoDB 에 저장한 최근 인식 결과(로봇 베이스 좌표 · length 방향 yaw · 윗면 높이)를 계획이 직접 읽음 |
 
+## 시연 흐름 (2026-11-28)
+```
+① 물건을 작업대 Y− 쪽(홈 위)에 겹치지 않게 놓기 (상자 놓는 빨간 테이프 자리 밖)
+② launch → 주문(send_order 또는 음성)
+③ 계획: 인식 → 가장 작은 상자 · 적재 자리 · 순서 → /alert "N호 상자를 빨간 테이프 자리에 놓아 주세요"
+④ RViz(상자 · 놓을 자리 · 물건 3D) + 확인 팝업: 위에서 본 배치 · 물건 표 → "작업을 수행하시겠습니까?" 네 / 아니오
+⑤ 사람이 N호 상자를 테이프 자리에 놓고 "네"
+⑥ 물건을 하나씩: 그리퍼 닫힌 채 시작 → 집는 자리 위에서 'DB 쥐는 폭 + 20' 으로 열기 → 내려가 쥐기(닫기, 잡힘 확인)
+   → 상자 자리로 옮겨 열고 내려놓기 → 다시 닫기 → /pack 결과를 받고 다음 물건 (실패하면 남은 물건 재계획)
+⑦ 상자에 다 안 들어간 물건이 있으면 "채운 상자를 치워 주세요" → 다음 상자 계획 → ④ 부터 반복 (물건이 남지 않을 때까지)
+```
+팝업 없이(화면 없음) 확인: `popup:=false` 로 띄우고
+`ros2 service call /plan/confirm packing_interfaces/srv/PlanConfirm "{order_id: '<주문 ID>', confirm: true}"`
+
 ## 0. 준비
 
 | 항목 | 값 |

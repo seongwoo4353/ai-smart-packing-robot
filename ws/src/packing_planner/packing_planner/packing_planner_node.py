@@ -69,7 +69,7 @@ DEFAULTS = {
     "phase": 1,                            # 1~4 (docs/Phase별 흐름도)
     "plan_frame": "shelf",                 # [제안] 선반 기준 좌표계 frame_id
     "service_timeout_s": 3.0,
-    "confirm_timeout_s": 60.0,             # Phase 2~: UI 확인 대기
+    "confirm_timeout_s": 300.0,            # 확인 팝업(네/아니오) 기다리는 시간
     "pack_timeout_s": 300.0,
     "ontology.seed_fallback": True,   # /ontology/query 가 없으면 config 시드(mongo_seed · ontology_seed)로 계산 (db_server 전까지)
     # 상품 · 상자 목록을 어디서 읽을지 (2026-11-27 DB 연결): mongo = MongoDB 직접(읽기 전용, 실패하면 시드)
@@ -103,12 +103,19 @@ DEFAULTS = {
     #   이전 (0.45, −0.30, 0.0) 은 z 0 이라 실제 로봇이면 상자 바닥 아래로 내려놓으려 했음 [확인 필요: 상자 놓는 자리 실측]
     # 상자별 놓는 자리 = DB Box.corners (2026-11-28). false 거나 꼭짓점이 없으면 아래 box_pose 하나를 모든 상자에 씀
     "box.use_db_corners": True,
+    # 2026-11-28 흐름: 계획 뒤 시뮬레이터 · 확인 팝업(네/아니오) → 상자 운반 → 물건 하나씩 → 남으면 다음 상자
+    "confirm.required": True,              # /plan/confirm (plan_confirm_popup 의 네/아니오) 를 기다린 뒤 시작
+    "box_transfer.enabled": False,         # 상자는 사람이 놓음 (계획이 몇 호인지 알려 줌). true 면 CV 상자를 로봇이 테이프 자리로
+    "box_transfer.required": False,        # CV 에 상자가 없을 때 true 면 중단, false 면 사람에게 놓아 달라고 알림
+    "box_transfer.wall_mm": 5.0,           # 상자 벽 두께 (쥐는 폭) [확인 필요: 실측]
+    "pack.per_item": True,                 # 물건을 하나씩 /pack 으로 보내고 결과를 받음 (false = 한 goal 에 전부)
+    "order.continue_leftover": True,       # 한 상자에 다 안 들어가면 남은 물건을 다음 상자로 이어서
     # 시작 시 작업대 배치 제약: 판 안 · 물건끼리 안 겹침 · 상자 놓는 자리 밖 (error = 어기면 계획 안 함 / warn / off)
     "table.check": "error", "table.keepout_margin_mm": 10.0,
     "box_pose.x": 0.28, "box_pose.y": 0.06, "box_pose.z": 0.0348, "box_pose.yaw_deg": 0.0,
     "gripper.max_open_mm": 110.0, "gripper.min_grip_mm": 5.0, "gripper.open_margin_mm": 20.0,
     "gripper.finger_clearance_mm": 0.0, "gripper.finger_width_mm": 30.0, "gripper.grasp_depth_mm": 20.0,
-    "gripper.finger_need_mm": 10.0, "gripper.tool_gap_mm": 5.0, "gripper.approach_open_max": True,
+    "gripper.finger_need_mm": 10.0, "gripper.tool_gap_mm": 5.0, "gripper.approach_open_max": False,
     "packing.tolerance_mm": 0.0, "packing.height_margin_mm": 0.0, "packing.min_support_ratio": 0.7, "packing.fragile_threshold": 0.7,
     "packing.branch_limit": 6,
     "packing.w_floor": 1.0, "packing.w_motion_s": 0.001, "packing.motion_speed_mm_s": 60.0,
@@ -275,78 +282,20 @@ class PlannerNode(Node):
         threading.Thread(target=self._run_order, args=(msg.data,), daemon=True).start()
 
     def _run_order(self, order_json: str) -> None:
+        """주문 1건 (2026-11-28 흐름): 물건이 남지 않을 때까지 상자 단위로 반복.
+          한 상자: 인식 → 계획(상자 · 자리 · 순서) → 시뮬레이터(RViz) · 확인 팝업 → 상자 운반(테이프 자리)
+                  → 물건을 하나씩 /pack 으로 보내고 결과 받기 (실패면 남은 물건 재계획) → 남은 물건 있으면 다음 상자"""
         order_id = ""
         try:
             self._abort.clear()                       # 새 주문마다 이전 정지·취소 상태를 지운다
             parsed = parse_order(order_json)
-            order_id, mode = parsed.order_id, parsed.mode
-            res, plan_msg = self._plan_once(parsed)
-            replans = 0
-            while True:
-                self._check_abort(order_id)
-                if not res.success:
-                    # 상자 문제는 사용자가 할 일을 그대로 보여 준다 ("더 큰 상자로 바꾸세요" / "상자를 골라 주세요")
-                    text = res.message if res.error_code in self.ALERT_KIND else f"계획 실패: {res.message}"
-                    self._alert(order_id, text, res.error_code)
-                    return
-                if replans == 0 and res.box is not None and self._p("box.auto_select"):
-                    # TODO(상자 가져오기): 지금은 사람이 계획이 고른 상자를 작업 위치(box_pose)에 놓는다
-                    label = (self._catalog.box_labels.get(res.box.box_id) if self._catalog else None) \
-                        or BOX_LABELS.get(res.box.box_id, res.box.box_id)
-                    self._alert(order_id, f"{label} 상자를 사용합니다. 작업 위치에 놓아 주세요.", "BOX_SELECTED")
-                if replans == 0 and res.leftover:
-                    # 한 상자 적재 (2026-11-27): 가장 큰 상자에도 다 안 들어가 일부만 넣는다
-                    self._alert(order_id, self._leftover_text(res.leftover, "이번 상자에 다 안 들어가 남는 물건"),
-                                "ITEMS_LEFT")
-                if self._cfg.phase >= 2 and not self._wait_confirm(order_id):
-                    self.get_logger().info(f"[{order_id}] 사용자 취소 또는 확인 시간 초과")
-                    return
-                self._check_abort(order_id)
-                # 보내기 전 약속 검사 (제어도 같은 check_tasks 로 받는다: motion_tasks.py)
-                tasks = tasks_from_plan(res, self._cfg.pose_for(res.box))
-                errs = check_tasks(tasks, res.box.inner_mm, self._cfg.gripper,
-                                   [(it.placement.pos_mm, it.placement.size_mm) for it in res.fixed_items])
-                if errs:
-                    self._alert(order_id, f"보낼 계획이 /pack 약속에 맞지 않아 중단: {'; '.join(errs[:3])}",
-                                "INVALID_GOAL")
-                    return
-                result = self._send_pack(plan_msg)
-                self._check_abort(order_id)
-                out = interpret_result(result, [t.instance_id for t in tasks], len(res.fixed_items))
-                for w in out.warnings:
-                    self.get_logger().warn(f"[{order_id}] /pack result: {w}")
-                if out.action == "DONE":
-                    self._save_run(order_id, res)
-                    self.get_logger().info(f"[{order_id}] 적재 완료 (재계획 {replans}회)")
-                    if res.leftover:
-                        self._alert(order_id, self._leftover_text(res.leftover, "상자 적재 끝. 새 상자에 넣을 남은 물건"),
-                                    "ITEMS_LEFT")
-                    return
-                replans += 1
-                cc, fid, why = out.completed_count, out.failed_item_id, out.reason_code
-                self.get_logger().warn(f"[{order_id}] 적재 실패: {cc}/{len(res.items)}개 성공 후 {fid or '?'} "
-                                       f"{result.failed_stage or ''} {why or result.message} "
-                                       f"→ 재계획 {replans}/{self._p('retry_max')}")
-                if out.action == "STOP":
-                    self._alert(order_id, f"재계획 불가: {out.warnings[-1] if out.warnings else why}", why)
-                    return
-                if replans > self._p("retry_max"):
-                    self._alert(order_id, f"재계획 {self._p('retry_max')}회 넘게 실패해서 중단 "
-                                          f"(마지막 실패: {fid or '?'} {why or result.message})", "RETRY_EXCEEDED")
-                    return
-                if out.action == "REPLAN_FULL":
-                    # 상자가 비어 있으면 처음부터 다시 (상자 선택까지 다시 함)
-                    res, plan_msg = self._plan_once(parsed)
-                    continue
-                # 부분 재계획: 상자 안 물건은 고정, 남은 물건만 같은 상자에서 다시 계획
-                objects, products = self._perceive(order_id)
-                res = replan_remaining(res, cc, fid, why, objects, products, self._cfg, mode, out.placed_actual)
-                res.warnings = parsed.warnings + res.warnings
-                plan_msg = self._to_plan_msg(res, order_id, mode, replans)
-                self._preview_pub.publish(plan_msg)
-                if res.success:
-                    self._marker_pub.publish(self._to_markers(res))
-                self.get_logger().info(f"[{order_id}] {res.error_code}: {res.message} ({res.compute_ms:.0f} ms)")
+            order_id = parsed.order_id
+            rnd = 1
+            while parsed is not None:
+                parsed = self._run_round(parsed, rnd)
+                rnd += 1
+                if parsed is not None:
+                    order_id = parsed.order_id
         except PlanningError as e:
             if e.code == "ORDER_CANCELLED":
                 self.get_logger().warn(e.message)
@@ -357,9 +306,193 @@ class PlannerNode(Node):
         finally:
             self._busy.release()
 
+    def _run_round(self, parsed, rnd: int):
+        """상자 하나 채우기. 반환: 다음 상자에 넣을 남은 주문 (없으면 None)."""
+        order_id, mode = parsed.order_id, parsed.mode
+        res, plan_msg = self._plan_once(parsed)
+        replans = 0
+        while True:
+            self._check_abort(order_id)
+            if not res.success:
+                # 상자 문제는 사용자가 할 일을 그대로 보여 준다 ("더 큰 상자로 바꾸세요" / "상자를 골라 주세요")
+                text = res.message if res.error_code in self.ALERT_KIND else f"계획 실패: {res.message}"
+                self._alert(order_id, text, res.error_code)
+                return None
+            if replans == 0:
+                if not self._p("box_transfer.enabled") and self._p("box.auto_select"):
+                    # 계획이 고른 상자 번호를 먼저 알림 → 사람이 빨간 테이프 자리에 놓고 확인 팝업에서 "네"
+                    label = (self._catalog.box_labels.get(res.box.box_id) if self._catalog else None) \
+                        or BOX_LABELS.get(res.box.box_id, res.box.box_id)
+                    self._alert(order_id, f"{label} 상자를 사용합니다. 빨간 테이프 자리에 놓아 주세요.", "BOX_SELECTED")
+                if res.leftover:
+                    # 한 상자 적재 (2026-11-27): 가장 큰 상자에도 다 안 들어가 일부만 넣는다
+                    self._alert(order_id, self._leftover_text(res.leftover, "이번 상자에 다 안 들어가 남는 물건"),
+                                "ITEMS_LEFT")
+                # 시뮬레이터(RViz /plan/markers)로 상자 · 자리 · 물건을 보여 주고 확인 팝업 (plan_confirm_popup)
+                if (self._cfg.phase >= 2 or self._p("confirm.required")) and not self._wait_confirm(order_id):
+                    self._alert(order_id, "작업 취소 (확인 팝업에서 아니오 또는 시간 초과)", "USER_CANCELLED")
+                    return None
+                self._check_abort(order_id)
+                if not self._box_step(order_id, res):
+                    return None
+            self._check_abort(order_id)
+            # 보내기 전 약속 검사 (제어도 같은 check_tasks 로 받는다: motion_tasks.py)
+            tasks = tasks_from_plan(res, self._cfg.pose_for(res.box))
+            errs = check_tasks(tasks, res.box.inner_mm, self._cfg.gripper,
+                               [(it.placement.pos_mm, it.placement.size_mm) for it in res.fixed_items],
+                               enforce_negative_y=self._cfg.motion.enforce_negative_y)
+            if errs:
+                self._alert(order_id, f"보낼 계획이 /pack 약속에 맞지 않아 중단: {'; '.join(errs[:3])}", "INVALID_GOAL")
+                return None
+            if self._p("pack.per_item"):
+                result, out = self._send_items(res, order_id, mode, replans)
+            else:
+                result = self._send_pack(plan_msg)
+                out = interpret_result(result, [t.instance_id for t in tasks], len(res.fixed_items))
+            self._check_abort(order_id)
+            for w in out.warnings:
+                self.get_logger().warn(f"[{order_id}] /pack result: {w}")
+            if out.action == "DONE":
+                self._save_run(order_id, res)
+                self.get_logger().info(f"[{order_id}] 상자 {res.box.box_id} 적재 완료 (재계획 {replans}회)")
+                if res.leftover:
+                    return self._next_round(parsed, res, rnd)
+                return None
+            replans += 1
+            cc, fid, why = out.completed_count, out.failed_item_id, out.reason_code
+            self.get_logger().warn(f"[{order_id}] 적재 실패: {cc}/{len(res.items)}개 성공 후 {fid or '?'} "
+                                   f"{getattr(result, 'failed_stage', '') or ''} {why or getattr(result, 'message', '')} "
+                                   f"→ 재계획 {replans}/{self._p('retry_max')}")
+            if out.action == "STOP":
+                self._alert(order_id, f"재계획 불가: {out.warnings[-1] if out.warnings else why}", why)
+                return None
+            if replans > self._p("retry_max"):
+                self._alert(order_id, f"재계획 {self._p('retry_max')}회 넘게 실패해서 중단 "
+                                      f"(마지막 실패: {fid or '?'} {why or getattr(result, 'message', '')})", "RETRY_EXCEEDED")
+                return None
+            if out.action == "REPLAN_FULL":
+                # 상자가 비어 있으면 처음부터 다시 (상자 선택까지 다시 함, 상자는 이미 테이프 자리에 있으면 그대로)
+                res, plan_msg = self._plan_once(parsed)
+                continue
+            # 부분 재계획: 상자 안 물건은 고정, 남은 물건만 같은 상자에서 다시 계획 (다시 인식)
+            objects, products = self._perceive(order_id)
+            objects, _ = self._split_boxes(objects)
+            res = replan_remaining(res, cc, fid, why, objects, products, self._cfg, mode, out.placed_actual)
+            res.warnings = parsed.warnings + res.warnings
+            plan_msg = self._to_plan_msg(res, order_id, mode, replans)
+            self._preview_pub.publish(plan_msg)
+            if res.success:
+                self._marker_pub.publish(self._to_markers(res))
+            self.get_logger().info(f"[{order_id}] {res.error_code}: {res.message} ({res.compute_ms:.0f} ms)")
+
+    def _next_round(self, parsed, res, rnd: int):
+        """남은 물건을 다음 상자로 (물건이 남지 않을 때까지). order.continue_leftover=false 면 알림만."""
+        self._alert(parsed.order_id, self._leftover_text(res.leftover, "상자 적재 끝. 다음 상자에 넣을 남은 물건"),
+                    "ITEMS_LEFT")
+        if not self._p("order.continue_leftover"):
+            return None
+        prods = getattr(self, "_last_products", None) or {}
+        items = [{"name": prods[p].product_name if p in prods else p, "count": int(c)} for p, c in res.leftover.items()]
+        self._alert(parsed.order_id, f"채운 상자({res.box.box_id})를 치워 주세요. 다음 상자 계획을 확인 팝업으로 묻습니다.",
+                    "BOX_FULL")
+        nxt = {"order_id": f"{parsed.order_id}-{rnd + 1}", "order_status": "ok", "mode": parsed.mode,
+               "raw_text": f"(남은 물건 {rnd + 1}번째 상자)", "items": items, "conditions": []}
+        return parse_order(json.dumps(nxt, ensure_ascii=False))
+
+    def _send_items(self, res, order_id: str, mode: str, replans: int):
+        """물건을 하나씩 /pack 으로 보내고 결과를 받는다 (제어와 계속 주고받기, 2026-11-28).
+        반환: (마지막 result, 전체 기준 Outcome) — 실패하면 res.items 기준 성공 개수 · 실패 물건으로 돌려줘 재계획한다."""
+        from copy import copy
+        from .motion_tasks import Outcome
+        result = None
+        for k, it in enumerate(res.items):
+            self._check_abort(order_id)
+            sub = copy(res)
+            sub.items = [it]
+            sub.fixed_items = list(res.fixed_items) + list(res.items[:k])
+            sub.is_replan = bool(res.is_replan or k > 0)
+            msg = self._to_plan_msg(sub, order_id, mode, replans)
+            self.get_logger().info(f"[{order_id}] /pack {k + 1}/{len(res.items)}: {it.instance_id}({it.product_id})")
+            result = self._send_pack(msg)
+            o = interpret_result(result, [it.instance_id], len(sub.fixed_items))
+            if o.action != "DONE":
+                return result, Outcome(o.action, k + o.completed_count, o.failed_item_id or it.instance_id,
+                                       o.reason_code, o.placed_actual, o.warnings)
+        return result, Outcome("DONE", len(res.items))
+
+    def _split_boxes(self, objects: list) -> tuple[list, dict]:
+        """인식 결과에서 상자(B00x · box_1 등)를 따로 뺀다. 반환: (물건, {box_id: SceneObj})."""
+        from .box_transfer import box_label_map, is_box_label
+        labels = box_label_map(self._get_box_specs())
+        items, boxes = [], {}
+        for o in objects:
+            bid = is_box_label(o.product_id, labels)
+            if bid:
+                boxes.setdefault(bid, o)
+            else:
+                items.append(o)
+        return items, boxes
+
+    def _box_step(self, order_id: str, res) -> bool:
+        """상자 운반: CV 가 본 상자를 테이프 자리(DB corners)로 옮긴다. CV 에 상자가 없으면 사람에게 놓아 달라고 알림."""
+        from .box_transfer import BoxTransferConfig, box_transfer_task
+        label = (self._catalog.box_labels.get(res.box.box_id) if self._catalog else None) \
+            or BOX_LABELS.get(res.box.box_id, res.box.box_id)
+        box_obj = (getattr(self, "_box_objs", None) or {}).get(res.box.box_id)
+        if not self._p("box_transfer.enabled"):
+            return True                                  # 사람이 놓음 (알림은 계획 직후 보냄)
+        if box_obj is None:
+            if self._p("box_transfer.enabled") and self._p("box_transfer.required"):
+                self._alert(order_id, f"카메라에서 {label} 상자를 찾지 못해 중단", "BOX_NOT_FOUND")
+                return False
+            if self._p("box.auto_select"):          # 상자를 고른 경우(자동)만 어느 상자인지 알림 (사용자가 고르면 이미 앎)
+                self._alert(order_id, f"{label} 상자를 사용합니다. 작업 위치에 놓아 주세요.", "BOX_SELECTED")
+            return True
+        target = self._cfg.pose_for(res.box)
+        task = box_transfer_task(box_obj, res.box.inner_mm, target,
+                                 BoxTransferConfig(wall_mm=self._p("box_transfer.wall_mm")))
+        errs = check_tasks([task], res.box.inner_mm, self._cfg.gripper)
+        if errs:
+            self._alert(order_id, f"상자 운반 계획 오류: {'; '.join(errs[:2])}", "INVALID_GOAL")
+            return False
+        self._alert(order_id, f"{label} 상자를 테이프 자리로 옮깁니다.", "BOX_SELECTED")
+        msg = self._to_plan_msg(replace(res, items=[], fixed_items=[]), order_id, "box_transfer")
+        msg.items = [self._task_to_item_msg(task, msg.header.stamp)]
+        result = self._send_pack(msg)
+        if not result.success:
+            self._alert(order_id, f"상자 운반 실패: {result.reason_code} {result.message}", "BOX_TRANSFER_FAILED")
+            return False
+        self.get_logger().info(f"[{order_id}] 상자 {res.box.box_id} 테이프 자리에 놓음")
+        return True
+
+    def _task_to_item_msg(self, t, stamp) -> PackingItem:
+        """PickPlaceTask → PackingItem (상자 운반 goal 용)."""
+        pi = PackingItem()
+        pi.sequence, pi.instance_id, pi.product_id = int(t.sequence), t.instance_id, t.product_id
+        pi.pick_pose = PoseStamped()
+        pi.pick_pose.header.frame_id, pi.pick_pose.header.stamp = self._frame, stamp
+        (pi.pick_pose.pose.position.x, pi.pick_pose.pose.position.y, pi.pick_pose.pose.position.z) = t.pick_xyz_m
+        (pi.pick_pose.pose.orientation.x, pi.pick_pose.pose.orientation.y,
+         pi.pick_pose.pose.orientation.z, pi.pick_pose.pose.orientation.w) = t.pick_quat
+        c, sz = t.place_center_box_mm, t.placed_size_mm
+        pi.place_center_mm = Point(x=c[0], y=c[1], z=c[2])
+        pi.placement_min_corner_mm = Point(x=c[0] - sz[0] / 2.0, y=c[1] - sz[1] / 2.0, z=c[2])
+        pi.placed_size_mm = Vector3(x=sz[0], y=sz[1], z=sz[2])
+        pi.grip_axis_on_object, pi.grip_axis_in_box = t.grip_axis_on_object, t.grip_axis_in_box
+        pi.gripper_open_width_mm, pi.gripper_grip_width_mm = float(t.open_width_mm), float(t.grip_width_mm)
+        pi.gripper_release_width_mm = float(t.release_width_mm or t.open_width_mm)
+        pi.place_method = t.place_method
+        if t.grip_pick_xyz_m is not None and t.grip_place_box_mm is not None:
+            pi.use_grip_point = True
+            pi.grip_point_pick_m = Point(x=t.grip_pick_xyz_m[0], y=t.grip_pick_xyz_m[1], z=t.grip_pick_xyz_m[2])
+            g = t.grip_place_box_mm
+            pi.grip_point_place_mm = Point(x=g[0], y=g[1], z=g[2])
+        return pi
+
     def _plan_once(self, parsed) -> tuple[PlanResult, PackingPlan]:
         order_id, mode = parsed.order_id, parsed.mode
         objects, products = self._perceive(order_id)
+        objects, self._box_objs = self._split_boxes(objects)   # 상자는 따로 (상자 운반용)
         self._last_products = products
         # D1 입력: 주문 이름 → product_id, 상자 힌트 → box_id
         links: dict[str, str] = {}
@@ -472,7 +605,8 @@ class PlannerNode(Node):
         return dict(self._seed_products)
 
     ALERT_KIND = {"BOX_TOO_SMALL": "box_too_small", "BOX_NOT_SELECTED": "box_not_selected",
-                  "UNKNOWN_BOX": "box_not_selected", "BOX_SELECTED": "box_selected", "ITEMS_LEFT": "items_left"}
+                  "UNKNOWN_BOX": "box_not_selected", "BOX_SELECTED": "box_selected", "ITEMS_LEFT": "items_left",
+                  "BOX_FULL": "box_full", "USER_CANCELLED": "cancelled"}
 
     def _leftover_text(self, leftover: dict[str, int], head: str) -> str:
         prods = getattr(self, "_last_products", None) or {}
@@ -483,7 +617,11 @@ class PlannerNode(Node):
         """예외 알림 → UI. std_msgs/String JSON {"kind", "text", "order_id", "code"} (docs/인터페이스.md, 2026-11-27 통합).
         kind: box_too_small (더 큰 상자로 바꾸세요) / box_not_selected (상자를 고르세요) / plan_failed. UI 는 text 를 표시."""
         msg = {"kind": self.ALERT_KIND.get(code, "plan_failed"), "text": text, "order_id": order_id, "code": code}
-        (self.get_logger().info if code in ("BOX_SELECTED", "ITEMS_LEFT") else self.get_logger().error)(f"/alert {msg}")
+        # rclpy 는 같은 호출 자리에서 로그 수준을 바꾸면 ValueError → 수준별로 다른 줄에서 부른다
+        if code in ("BOX_SELECTED", "ITEMS_LEFT", "BOX_FULL"):
+            self.get_logger().info(f"/alert {msg}")
+        else:
+            self.get_logger().error(f"/alert {msg}")
         self._alert_pub.publish(String(data=json.dumps(msg, ensure_ascii=False)))
 
     def _load_catalog(self):
