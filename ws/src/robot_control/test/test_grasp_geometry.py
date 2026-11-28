@@ -11,7 +11,10 @@ from robot_control.transforms import wrist_deg_of
 
 @pytest.fixture
 def cfg():
-    return load_config()
+    # 기본 기하 계산 시험 → RG2 손끝 길이 보정은 끄고 본다 (보정은 test_fingertip.py)
+    c = load_config()
+    c['gripper']['finger_length_closed_mm'] = 0.0
+    return c
 
 
 @pytest.fixture
@@ -59,12 +62,14 @@ def test_oreo_pick_from_photo_layout(cfg, grasp_cfg):
 
     table_z = grasp_cfg.table_z_mm
     # 잡는 높이 = 작업면 + 높이 50 − 깊이 20
-    assert task.poses['grasp'][:3] == pytest.approx([*oreo.center_mm, table_z + 30.0])
-    assert task.open_width_mm == pytest.approx(70.0)
+    depth = min(grasp_cfg.grasp_depth_max_mm, grasp_cfg.grasp_depth_ratio * 50.0)   # 11-28: 30
+    assert task.poses['grasp'][:3] == pytest.approx([*oreo.center_mm, table_z + 50.0 - depth])
+    assert task.open_width_mm == pytest.approx(80.0)       # 집으러 갈 때 50 + 30
+    assert task.place_open_mm == pytest.approx(70.0)       # 놓을 때 50 + 20
     assert task.grip_width_mm == pytest.approx(50.0)
     # 이동 높이 = 가장 높은 물건 윗면 + (50 − 20) + 이동 여유
     clearance = grasp_cfg.approach_clearance_mm
-    assert task.poses['pre_grasp'][2] == pytest.approx(obstacle_top + 30.0 + clearance)
+    assert task.poses['pre_grasp'][2] == pytest.approx(obstacle_top + 50.0 - depth + clearance)
 
 
 def test_thin_mychew_uses_shallow_grasp(cfg, grasp_cfg):

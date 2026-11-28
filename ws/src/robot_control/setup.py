@@ -13,7 +13,7 @@ setup(
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
         # 설정 파일: 코드 수정 없이 이 파일만 고치고 노드를 다시 실행한다
-        ('share/' + package_name + '/config', glob('config/*.yaml')),
+        ('share/' + package_name + '/config', glob('config/*.yaml') + glob('config/*.rviz')),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -34,6 +34,8 @@ setup(
             'go_home = robot_control.tools:go_home_main',
             # 자세마다 해 공간 0 ~ 7 역기구학 확인 (로봇 안 움직임)
             'ik_check = robot_control.tools:ik_check_main',
+            # 계획 /pack 액션 서버: 적재 계획을 순서대로 실행 (기본 dry_run=true)
+            'pack_server = robot_control.pack_server:main',
         ],
     },
 )

@@ -14,9 +14,16 @@ from .robot import MotionError
 
 
 def execute_steps(steps: list[Step], robot, gripper, grip_tol_mm: float,
-                  log: Callable[[str], None] = print) -> None:
-    """위에서부터 차례로 실행. 실패하면 MotionError (어느 단계인지 stage 에 담김)."""
+                  log: Callable[[str], None] = print,
+                  on_step: Callable[[Step], None] | None = None) -> None:
+    """위에서부터 차례로 실행. 실패하면 MotionError (어느 단계인지 stage 에 담김).
+
+    on_step: 각 단계를 실행하기 직전에 부름 (/pack 서버의 진행 보고 · 취소 확인 · 시간 확인).
+             여기서 예외를 내면 그 단계는 실행하지 않고 멈춘다.
+    """
     for step in steps:
+        if on_step is not None:
+            on_step(step)
         log(describe(step))
         run_step(step, robot, gripper, grip_tol_mm, log)
 
@@ -47,5 +54,9 @@ def grip_and_check(step: Step, gripper, grip_tol_mm: float, log: Callable[[str],
         return
     log(f'  닫은 폭 {measured:.1f} mm (예상 {step.expect_mm:.0f} ± {grip_tol_mm:.0f})')
     if not ok:
+        if not getattr(gripper, 'check_strict', True):
+            log('  ⚠ 폭이 예상과 다름 → grip_check_mode=warn 이라 계속 진행 '
+                '(폭 0 이면 빈손이거나 폭 읽기 실패)')
+            return
         raise MotionError('GRASP_FAILED', step.label,
                           f'닫은 폭 {measured:.1f} mm, 예상 {step.expect_mm:.0f} mm')
