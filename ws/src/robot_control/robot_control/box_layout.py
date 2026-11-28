@@ -26,10 +26,22 @@ class BoxSpec:
 
     @classmethod
     def from_config(cls, cfg: dict) -> 'BoxSpec':
-        box = cfg['box']
+        return cls.from_dict(cfg['box'])
+
+    @classmethod
+    def from_dict(cls, box: dict) -> 'BoxSpec':
+        """robot.yaml box 또는 other_boxes 의 한 항목."""
         return cls(tuple(float(v) for v in box['inner_corner_mm']),
                    tuple(float(v) for v in box['inner_mm']),
                    float(box['floor_z_mm']), float(box['wall_top_z_mm']))
+
+
+def configured_boxes(cfg: dict) -> dict:
+    """robot.yaml 에 실측해 둔 상자 전부 {box_id: 설정}. 기본 box 가 먼저."""
+    boxes = {str(cfg['box'].get('id', 'default')): cfg['box']}
+    for box_id, raw in (cfg.get('other_boxes') or {}).items():
+        boxes[str(box_id)] = raw
+    return boxes
 
 
 @dataclass(frozen=True)

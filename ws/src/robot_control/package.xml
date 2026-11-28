@@ -14,10 +14,8 @@
   <!-- 두산 API: DSR_ROBOT2 · DR_init (dsr_common2), 정지 등 서비스 직접 호출 (dsr_msgs2) -->
   <depend>dsr_msgs2</depend>
   <depend>dsr_common2</depend>
-  <!-- /pack 액션 정의는 계획 파트의 packing_interfaces 를 쓴다.
-       ws/src 에 packing_interfaces 가 들어오는 10단계(액션 서버)에서 아래 줄을 추가한다.
+  <!-- 인지 /perception/objects (SceneObject) · 계획 /pack 액션: 공용 인터페이스 패키지 -->
   <depend>packing_interfaces</depend>
-  -->
   <exec_depend>ament_index_python</exec_depend>
   <!-- 비전 보정(수준 2): 손목 카메라 깊이 영상 구독 · OpenCV 변환 -->
   <depend>sensor_msgs</depend>

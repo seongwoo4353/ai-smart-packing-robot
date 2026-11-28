@@ -14,7 +14,10 @@ from robot_control.transforms import wrist_deg_of
 
 @pytest.fixture
 def cfg():
-    return load_config()
+    # 기본 기하 계산 시험 → RG2 손끝 길이 보정은 끄고 본다 (보정은 test_fingertip.py)
+    c = load_config()
+    c['gripper']['finger_length_closed_mm'] = 0.0
+    return c
 
 
 def target_of(cfg, name):
@@ -57,11 +60,15 @@ def test_box_plan_with_measured_box_position(cfg):
     clearance = float(cfg['approach']['clearance_mm'])
     oreo, pepero = planned[0].task, planned[1].task
     # 놓는 쪽 접근점 = 벽 윗면 + (쥔 물건 높이 − 파지 깊이) + 여유
-    assert oreo.poses['pre_place'][2] == pytest.approx(box.wall_top_z_mm + 30.0 + clearance)
-    assert pepero.poses['pre_place'][2] == pytest.approx(box.wall_top_z_mm + 8.0 + clearance)
+    above_floor = 50.0 - min(cfg['gripper']['grasp_depth_max_mm'], 0.6 * 50.0)   # 높이 − 파지 깊이
+    assert oreo.poses['pre_place'][2] == pytest.approx(box.wall_top_z_mm + above_floor + clearance)
+    ph = cfg['items']['pepero']['size_mm'][2]
+    pepero_above = ph - min(cfg['gripper']['grasp_depth_max_mm'], 0.6 * ph)     # 높이 − 파지 깊이
+    expected = box.wall_top_z_mm + pepero_above + clearance
+    assert pepero.poses['pre_place'][2] == pytest.approx(expected)
     # 놓기 높이 = 놓일 바닥 + (h − gd) + 2. 빼빼로는 몽쉘(55) 위
-    assert oreo.poses['place'][2] == pytest.approx(box.floor_z_mm + 30.0 + 2.0)
-    assert pepero.poses['place'][2] == pytest.approx(box.floor_z_mm + 55.0 + 8.0 + 2.0)
+    assert oreo.poses['place'][2] == pytest.approx(box.floor_z_mm + above_floor + 2.0)
+    assert pepero.poses['place'][2] == pytest.approx(box.floor_z_mm + 55.0 + pepero_above + 2.0)
     assert pepero.place_hub == 'box_hub'
 
 
