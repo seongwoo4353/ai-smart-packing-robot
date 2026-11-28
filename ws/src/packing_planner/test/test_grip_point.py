@@ -32,30 +32,33 @@ def test_com_from_db_and_clipped_inside():
 
 
 def test_product_doc_reads_com_fields():
-    # DB 축: X = width, Y = length, Z = height
+    # DB 축: X = length, Y = width, Z = height
     p = Product.from_doc({"product_id": "P002", "width": 52, "length": 222, "height": 52,
-                          "com_x": 26, "com_y": 150, "com_z": 20})
-    assert p.com_mm == (26.0, 150.0, 20.0)
+                          "com_x": 150, "com_y": 26, "com_z": 20})
+    assert p.com_mm == (150.0, 26.0, 20.0)
     q = Product.from_doc({"product_id": "P002", "width": 52, "length": 222, "height": 52,
-                          "com": {"x": 26, "y": 150, "z": 20}})
-    assert q.com_mm == (26.0, 150.0, 20.0)
+                          "com": {"x": 150, "y": 26, "z": 20}})
+    assert q.com_mm == (150.0, 26.0, 20.0)
     assert Product.from_doc({"product_id": "P002", "width": 52, "length": 222, "height": 52}).com_mm is None
 
 
 def test_product_doc_reads_mongo_extended_json():
-    """MongoDB 내보내기 형식 ({"$numberInt": "10"}). 예: 계란 width 10 · length 15 · height 8."""
-    p = Product.from_doc({"product_id": "P001", "product_name": "계란", "width": {"$numberInt": "10"},
-                          "length": {"$numberInt": "15"}, "height": {"$numberInt": "8"}})
-    assert (p.width, p.length, p.height) == (10.0, 15.0, 8.0) and p.com_mm is None
+    """MongoDB 내보내기 형식 ({"$numberInt": "88"}). P001 빼빼로 (DB): length 164 · width 88 · height 25."""
+    p = Product.from_doc({"product_id": "P001", "product_name": "peppero_almond", "width": {"$numberInt": "88"},
+                          "length": {"$numberInt": "164"}, "height": {"$numberInt": "25"}})
+    assert (p.length, p.width, p.height) == (164.0, 88.0, 25.0) and p.com_mm is None
     info = ProductInfo(p.product_id, p.product_name, p.width, p.length, p.height)
-    assert center_of_mass_local((p.width, p.length, p.height)) == (5.0, 7.5, 4.0)   # X/2, Y/2, Z/2
-    assert info.local_dims() == (15.0, 10.0, 8.0)                                    # 계획 축: 긴 변(length)이 x
+    # DB 축 X = length, Y = width, Z = height → 무게중심 기본 (X/2, Y/2, Z/2)
+    assert center_of_mass_local((p.length, p.width, p.height)) == (82.0, 44.0, 12.5)
+    assert info.local_dims() == (164.0, 88.0, 25.0)                                    # 계획 축도 x = length
+    seed = PRODUCTS["P001"]
+    assert (seed.length_mm, seed.width_mm, seed.height_mm) == (164.0, 88.0, 25.0)       # 계획 시드 = DB 빼빼로
 
 
 def test_product_info_offset_follows_local_axes():
-    # DB 축 X = width, Y = length. 계획 축은 긴 변이 x → length 가 길면 local x = DB Y
-    a = ProductInfo("A", "a", 52, 222, 52, com_mm=(26, 150, 26))       # width 52, length 222: 무게중심 Y = 150
-    b = ProductInfo("B", "b", 222, 52, 52, com_mm=(150, 26, 26))       # width 222 가 긴 변: 무게중심 X = 150
+    # DB 축 X = length, Y = width. 계획 축은 긴 변이 x → width 가 더 긴 상품만 x · y 를 바꾼다
+    a = ProductInfo("A", "a", 52, 222, 52, com_mm=(150, 26, 26))       # width 52, length 222: 무게중심 X = 150
+    b = ProductInfo("B", "b", 222, 52, 52, com_mm=(26, 150, 26))       # width 222 가 긴 변: 무게중심 Y = 150
     assert a.com_offset_local() == pytest.approx((39, 0, 0))
     assert b.com_offset_local() == pytest.approx((39, 0, 0))
     assert ProductInfo("C", "c", 52, 222, 52).com_offset_local() == (0.0, 0.0, 0.0)
@@ -107,11 +110,11 @@ def test_planner_grips_at_center_without_db_com():
 
 
 def test_planner_uses_db_com_for_grip_point():
-    """오레오 무게중심이 긴 변 쪽으로 39mm 치우침 (DB com_y = 150, Y = length) → 집기 · 놓기 TCP 가 그만큼 옮겨짐."""
+    """오레오 무게중심이 긴 변 쪽으로 39mm 치우침 (DB com_x = 150, X = length) → 집기 · 놓기 TCP 가 그만큼 옮겨짐."""
     prods = dict(PRODUCTS)
     o = prods["P002"]
     L = max(o.length_mm, o.width_mm)
-    prods["P002"] = replace(o, com_mm=(o.width_mm / 2, L / 2 + 39.0, o.height_mm / 2))   # DB 축 (X=width, Y=length, Z)
+    prods["P002"] = replace(o, com_mm=(L / 2 + 39.0, o.width_mm / 2, o.height_mm / 2))   # DB 축 (X=length, Y=width, Z)
     res = plan_in_boxes({"P002": 1}, _scene_oreo(), prods, BOXES, CFG)
     assert res.success
     it = res.items[0]
