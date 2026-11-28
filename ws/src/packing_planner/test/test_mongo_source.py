@@ -129,3 +129,21 @@ def test_live_db_resolves_real_yolo_classes():
     for cls, pid in YOLO_REAL.items():
         got, name, _ = resolve_class(cls, cat.products)
         assert got == pid and name == cat.products[pid].product_name
+
+
+
+def test_missing_db_product_filled_from_seed():
+    """2026-11-28: DB 에서 몽쉘(P004)이 빠져도 시드로 채워 4종 기준 (DB 에 있는 상품은 DB 값 우선)."""
+    import json as _json
+    from packing_planner.mongo_source import Catalog, _fill_from_seed, catalog_from_docs, load_ontology
+    mongo_path, onto_path = seed_paths()
+    seed = _json.load(open(mongo_path, encoding="utf-8"))
+    onto = load_ontology(onto_path)
+    db_products = [dict(d) for d in seed["products"] if d["product_id"] != "P004"]
+    db_products[0]["height"] = 99                                   # DB 값이 시드와 다르면 DB 값 유지
+    cat = catalog_from_docs(db_products, seed["boxes"], onto, "mongo")
+    assert "P004" not in cat.products
+    _fill_from_seed(cat, mongo_path, onto)
+    assert set(cat.products) == {"P001", "P002", "P003", "P004"}
+    assert cat.products[db_products[0]["product_id"]].height_mm == 99
+    assert any("P004" in w and "시드" in w for w in cat.warnings)

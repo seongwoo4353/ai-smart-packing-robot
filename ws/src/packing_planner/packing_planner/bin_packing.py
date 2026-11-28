@@ -56,6 +56,8 @@ class Item:
     push_down: bool = False
     # 집을 자리 (상자 좌표계 x, y mm, 상자 밖이어도 됨). 동작 이동 시간 계산용. 모르면 None → 이동 거리 0 으로 봄
     pick_xy_mm: tuple[float, float] | None = None
+    # 무게중심 − 기하 중심 (Item 로컬 축 = dims_mm 순서, mm). DB 무게중심이 없으면 0 → 중심을 쥔다 (grip_point.py)
+    com_offset_mm: tuple[float, float, float] = (0.0, 0.0, 0.0)
 
     def grip_width(self, axis_local: int) -> float:
         if axis_local == 1 and self.grip_width_mm > 0:
@@ -132,6 +134,18 @@ class GripperSpec:
     grasp_depth_mm: float = 20.0
     finger_need_mm: float = 10.0       # 손가락이 내려갈 실제 폭. 양옆이 이보다 좁으면 도구로 밀어 넣기 [확인 필요: RG2 손가락 두께]
     tool_gap_mm: float = 5.0           # 도구(판 · 자)가 물건 뒤에 들어갈 폭 [확인 필요]
+    # 집기 기본 (2026-11-28): 잡는 위치(그리퍼 위치)를 TCP 중심으로 맞추고, 최대로 벌린 채 내려가 닫아서 잡는다
+    approach_open_max: bool = True     # True: 접근 벌림 = max_open_mm / False: 이전처럼 쥐는 폭 + open_margin_mm
+
+    def approach_open_mm(self, grip_width_mm: float) -> float:
+        """집으러 내려갈 때 벌림 폭."""
+        if self.approach_open_max:
+            return self.max_open_mm
+        return min(grip_width_mm + self.open_margin_mm, self.max_open_mm)
+
+    def release_open_mm(self, grip_width_mm: float) -> float:
+        """상자 안에서 놓을 때 벌림 폭: 옆 물건 · 벽에 손가락이 닿지 않게 쥐는 폭 + 여유만 (최대 110)."""
+        return min(grip_width_mm + self.open_margin_mm, self.max_open_mm)
 
     def grasp_depth_for(self, height_mm: float) -> float:
         return min(self.grasp_depth_mm, 0.6 * height_mm)

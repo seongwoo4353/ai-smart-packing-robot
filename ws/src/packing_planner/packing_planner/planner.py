@@ -317,9 +317,16 @@ def _prepare_items(order: dict[str, int], objects: list[SceneObj], products: dic
             dims, grip_w, push = (L, W, T), T, True
             warnings.append(f"{obj.instance_id}({o.product_id}): 눕히면 RG2 로 못 잡아 밀어 놓기 "
                             f"(두께 {T:.0f}mm 를 쥐고 세워 넣은 뒤 밀어서 눕힘)")
+        # 무게중심 (DB com_x · com_y · com_z): 놓인 자세의 축이 DB 축과 같을 때만 쓴다 (세워 둔 물건 등은 축이 달라 중심)
+        com_off = (0.0, 0.0, 0.0)
+        if o.com_mm is not None:
+            if not push and all(abs(a - b) <= cfg.dim_tolerance_mm for a, b in zip(dims, o.local_dims())):
+                com_off = o.com_offset_local()
+            else:
+                warnings.append(f"{obj.instance_id}({o.product_id}): 놓인 자세가 DB 축과 달라 무게중심 대신 중심을 쥠")
         items.append(Item(obj.instance_id, o.product_id, dims, o.weight_g, o.fragility, o.temperature,
                           o.allow_tipping, priority=prio[obj.instance_id], is_valuable=o.is_valuable, shape=o.shape,
-                          grip_width_mm=grip_w, push_down=push, pick_xy_mm=pick_in_box(obj)))
+                          grip_width_mm=grip_w, push_down=push, pick_xy_mm=pick_in_box(obj), com_offset_mm=com_off))
     objs = {obj.instance_id: obj for obj, _ in pairs}
     # RG2로 집을 수 없는 물건은 계획 전에 거른다. 지금 놓인 방향(측정 크기) 기준으로 본다:
     # 위에서 집으므로 수평 두 변 중 짧은 변(또는 온톨로지 grip_width_mm) + 벌림 여유 ≤ 최대 벌림 폭

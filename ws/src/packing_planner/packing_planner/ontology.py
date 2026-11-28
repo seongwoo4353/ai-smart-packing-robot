@@ -33,11 +33,22 @@ class ProductInfo:
     shape: str = "box"              # [제안]
     grip_width_mm: float = 0.0      # [제안]
     allow_tipping: bool = False
+    com_mm: tuple[float, float, float] | None = None   # DB 무게중심 (X = width, Y = length, Z = height 축, 최소 모서리 기준 mm)
 
     @classmethod
     def from_db(cls, p: Product, o: OntologyProps) -> "ProductInfo":
         return cls(p.product_id, p.product_name, p.width, p.length, p.height, o.weight_g, o.is_valuable,
-                   o.fragility, o.temperature, o.shape, o.grip_width_mm)
+                   o.fragility, o.temperature, o.shape, o.grip_width_mm, com_mm=p.com_mm)
+
+    def com_offset_local(self) -> tuple[float, float, float]:
+        """무게중심 − 기하 중심, local_dims() 축(x = 긴 변, y = 짧은 변, z = 높이) 기준 mm. DB 값 없으면 0."""
+        from .grip_point import com_offset_local
+        if self.com_mm is None:
+            return (0.0, 0.0, 0.0)
+        cw, cl, cz = self.com_mm                       # DB 축 X = width, Y = length, Z = height
+        # local_dims 는 긴 변이 x: length 가 길면 local (x, y) = (length 쪽, width 쪽) = (DB Y, DB X)
+        lx, ly = (cl, cw) if self.length_mm >= self.width_mm else (cw, cl)
+        return com_offset_local(self.local_dims(), (lx, ly, cz))
 
     def local_dims(self) -> tuple[float, float, float]:
         """로컬 x = 긴 변. 작업대에 놓인 자세 그대로의 크기 (비정형은 바운딩 박스)."""
@@ -157,6 +168,8 @@ def products_from_dict(dict_json: str, class_map: dict[str, str] | None = None) 
             raise PlanningError("ONTOLOGY_UNAVAILABLE", f"{key}: temperature 는 cool/warm/hot ({temp!r})")
         length, width, height = (float(x) for x in size)
         pid = map_class(key, class_map)
+        com = v.get("com")                                # 선택: [x, y, z] mm (X = width, Y = length, Z = height 축, 최소 모서리 기준)
+        com = tuple(float(c) for c in com) if isinstance(com, (list, tuple)) and len(com) == 3 else None
         out[pid] = ProductInfo(pid, str(v.get("name") or key), width, length, height,
-                               temperature=DICT_TEMPERATURE[temp])
+                               temperature=DICT_TEMPERATURE[temp], com_mm=com)
     return out
