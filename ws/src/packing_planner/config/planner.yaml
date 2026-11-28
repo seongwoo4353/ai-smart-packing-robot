@@ -11,6 +11,7 @@ planner:
       source: mongo               # mongo: MongoDB 직접 읽기(실패하면 시드) / service: db_server 서비스 / seed: 시드만
       env_file: ~/cobot2/db/.env  # MONGO_URI 환경 변수가 없을 때 읽는 파일 (커밋 금지)
       name: AI_Smart_Packing_Robot
+      fill_missing_from_seed: true  # 2026-11-28: DB 에 없는 상품(예: P004 몽쉘)은 시드 값으로 채움 → 코드는 4종 기준
     ontology:
       seed_fallback: true         # /ontology/query(db_server) 가 없으면 config 시드로 계산. db_server 생기면 false
     min_confidence: 0.6
@@ -41,7 +42,8 @@ planner:
     gripper:                      # OnRobot RG2
       max_open_mm: 110.0
       min_grip_mm: 5.0
-      open_margin_mm: 20.0        # 팀 결정(17:28): 그리퍼 여유 가로폭 20mm
+      open_margin_mm: 20.0        # 팀 결정(17:28): 그리퍼 여유 가로폭 20mm. 집을 수 있는지(쥐는 폭 + 20 ≤ 110) · 상자 안에서 놓을 때 벌림
+      approach_open_max: true     # 2026-11-28 기본: 잡는 위치를 TCP 중심으로, 최대(110)로 벌리고 내려가 닫아서 잡기
       finger_clearance_mm: 0.0    # 배치 제약 손가락 여유. 2026-11-27 계획: 0 (이전 10mm). 좁으면 도구로 밀어 넣기
       finger_need_mm: 10.0        # 손가락이 내려갈 실제 폭. 양옆이 이보다 좁으면 도구로 밀기 [확인 필요: RG2 손가락 두께]
       tool_gap_mm: 5.0            # 도구(판 · 자)가 물건 뒤에 들어갈 폭 [확인 필요]

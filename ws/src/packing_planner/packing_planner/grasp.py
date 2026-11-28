@@ -52,12 +52,18 @@ class PlannedItem:
     instance_id: str
     product_id: str
     poses: dict[str, Pose]
-    open_width_mm: float
+    open_width_mm: float                    # 집으러 내려갈 때 벌림 (기본 최대 110, 2026-11-28)
     grip_width_mm: float
     reachable: bool
     unreachable_pose: str = ""
     warnings: list[str] = field(default_factory=list)
     pick_obj: SceneObj | None = None        # 집을 물체 (인지 결과). /pack 의 pick_pose 로 보낸다
+    # 무게중심 · 그리퍼 위치 (2026-11-28, grip_point.py)
+    com_offset_mm: tuple[float, float, float] = (0.0, 0.0, 0.0)   # 무게중심 − 중심 (물건 로컬 x = 긴 변, y, z)
+    grip_offset_mm: tuple[float, float] = (0.0, 0.0)              # 그리퍼 TCP − 중심 (물건 로컬 x, y)
+    com_box_mm: tuple[float, float, float] | None = None          # 상자 안 무게중심 (상자 좌표계)
+    grip_place_box_mm: tuple[float, float, float] | None = None   # 놓을 때 그리퍼 수평 위치 (상자 좌표계, z = 바닥 높이)
+    release_width_mm: float = 0.0           # 상자 안에서 놓을 때 벌림 (쥐는 폭 + 20, 최대 110). 0 = open_width_mm
     tool_push: object | None = None          # tool_push.ToolPush: 손가락 자리가 없어 도구로 밀어 넣을 때 (2026-11-27)
 
 
@@ -97,24 +103,32 @@ def plan_item_motion(sequence: int, pl: Placement, obj: SceneObj, box: Box, box_
     grasp_z = cfg.table_z_m + (h - gd) / 1000.0  # 높이는 온톨로지 크기로 계산
     q_pick = tool_down_quat(_tcp_yaw(_grip_line_yaw(obj.yaw_rad, pl.grip_axis_local), cfg.finger_axis))
 
-    cx = pl.pos_mm[0] + pl.size_mm[0] / 2.0
-    cy = pl.pos_mm[1] + pl.size_mm[1] / 2.0
+    # 무게중심을 지나는 수직선 위를 쥔다 (쥐는 축 방향은 그리퍼가 가운데로 맞추므로 0, 다른 수평 축만 옮김)
+    from .grip_point import com_in_box, grip_offset_local, pick_grip_point, place_grip_point_box
+    com_off = tuple(pl.item.com_offset_mm)
+    g_off = grip_offset_local(pl.item.dims_mm, com_off, pl.grip_axis_local, grip.finger_width_mm)
+    gx, gy, _ = pick_grip_point((obj.x_m, obj.y_m, obj.z_m), obj.yaw_rad, g_off)
+    cx, cy, _ = place_grip_point_box(pl.pos_mm, pl.size_mm, pl.axes, g_off)
     px, py, pz = box_to_shelf(box_pose, (cx, cy, pl.pos_mm[2] + h - gd + cfg.release_gap_mm))
     item_yaw = box_pose.yaw + math.radians(pl.yaw_in_box_deg)
     q_place = tool_down_quat(_tcp_yaw(_grip_line_yaw(item_yaw, pl.grip_axis_local), cfg.finger_axis))
 
     poses = {
-        "pre_grasp": Pose((obj.x_m, obj.y_m, transit_z), q_pick),
-        "grasp": Pose((obj.x_m, obj.y_m, grasp_z), q_pick),
-        "lift": Pose((obj.x_m, obj.y_m, transit_z), q_pick),
+        "pre_grasp": Pose((gx, gy, transit_z), q_pick),
+        "grasp": Pose((gx, gy, grasp_z), q_pick),
+        "lift": Pose((gx, gy, transit_z), q_pick),
         "pre_place": Pose((px, py, transit_z), q_place),
         "place": Pose((px, py, pz), q_place),
         "retreat": Pose((px, py, transit_z), q_place),
     }
     bad = next((n for n in POSE_NAMES if not is_reachable(poses[n].position, cfg)), "")
-    open_w = min(pl.grip_width_mm + grip.open_margin_mm, grip.max_open_mm)
+    open_w = grip.approach_open_mm(pl.grip_width_mm)        # 잡는 위치를 중심으로 최대로 벌리고 내려가 닫는다
     return PlannedItem(sequence, pl, obj.instance_id, pl.item.product_id, poses, open_w,
-                       pl.grip_width_mm, reachable=not bad, unreachable_pose=bad, pick_obj=obj)
+                       pl.grip_width_mm, reachable=not bad, unreachable_pose=bad, pick_obj=obj,
+                       release_width_mm=grip.release_open_mm(pl.grip_width_mm),
+                       com_offset_mm=com_off, grip_offset_mm=g_off,
+                       com_box_mm=com_in_box(pl.pos_mm, pl.size_mm, pl.axes, com_off),
+                       grip_place_box_mm=(cx, cy, pl.pos_mm[2]))
 
 
 # =============================================================================================
@@ -244,9 +258,10 @@ def plan_tipped_motion(sequence: int, pl: Placement, obj: SceneObj, box: Box, bo
         "retreat": Pose((px, py, z_up2), q_place),
     }
     bad = next((n for n, p in poses.items() if not is_reachable(p.position, cfg)), "")
-    open_w = min(pl.grip_width_mm + grip.open_margin_mm, grip.max_open_mm)
+    open_w = grip.approach_open_mm(pl.grip_width_mm)
     pi = PlannedItem(sequence, pl, obj.instance_id, pl.item.product_id, poses, open_w, pl.grip_width_mm,
-                     reachable=not bad, unreachable_pose=bad, pick_obj=obj)
+                     reachable=not bad, unreachable_pose=bad, pick_obj=obj,
+                     release_width_mm=grip.release_open_mm(pl.grip_width_mm))
     pi.warnings.append(f"밀어서 눕힘: 로컬 {'xy'[push_axis]}축 방향으로 {dist:.0f}mm 밀기 (높이 {push_h:.0f}mm), "
                        f"재인식 후 재파지")
     return pi

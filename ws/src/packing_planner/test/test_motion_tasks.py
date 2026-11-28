@@ -51,7 +51,8 @@ def _to_msg(res, box_pose=CFG.box_pose):
             placed_size_mm=v3(p.size_mm),
             grip_axis_on_object="height" if p.item.push_down else ["length", "width", "height"][p.grip_axis_local],
             grip_axis_in_box="xy"[p.grip_axis_box], gripper_open_width_mm=it.open_width_mm,
-            gripper_grip_width_mm=it.grip_width_mm, weight_g=p.item.weight_g, tipped=p.tipped,
+            gripper_grip_width_mm=it.grip_width_mm, gripper_release_width_mm=it.release_width_mm,
+            weight_g=p.item.weight_g, tipped=p.tipped,
             tip_axis=["length", "width", "height"][p.axes[2]] if p.tipped else "",
             place_method="push_down" if p.item.push_down else ("tool_push" if it.tool_push else ""),
             **_tool_fields(it)))
@@ -68,7 +69,8 @@ def test_tasks_from_plan_basic():
         p = it.placement
         assert t.min_corner_mm == pytest.approx(p.pos_mm)
         assert t.floor_mm == pytest.approx(p.pos_mm[2]) and t.height_mm == pytest.approx(p.size_mm[2])
-        assert t.grip_width_mm + 20 == pytest.approx(t.open_width_mm) and t.open_width_mm <= 110
+        # 2026-11-28: 집으러 갈 때 최대로 벌림, 상자 안에서 놓을 때 쥐는 폭 + 20
+        assert t.open_width_mm == pytest.approx(110) and t.release_width_mm == pytest.approx(min(t.grip_width_mm + 20, 110))
         assert -math.pi / 2 - 1e-9 < t.pick_grip_yaw_rad <= math.pi / 2 + 1e-9
 
 

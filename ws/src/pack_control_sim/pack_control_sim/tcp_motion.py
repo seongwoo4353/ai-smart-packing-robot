@@ -133,7 +133,14 @@ def plan_task(t: PickPlaceTask, box_pose: tuple[float, float, float, float], box
         return obstacle + (hang_mm + cfg.transit_clearance_mm) / 1000.0
 
     tool = t.place_method == "tool_push" and t.release_center_box_mm is not None
-    place_center = _box_to_shelf(box_pose, t.release_center_box_mm if tool else t.place_center_box_mm)
+    # 무게중심 쪽 그리퍼 위치 (2026-11-28): 계획이 준 TCP 수평 위치를 쓴다. 놓을 때는 중심과의 차이만큼 옮김
+    use_grip = t.grip_pick_xyz_m is not None and t.grip_place_box_mm is not None and not t.tipped
+    if use_grip:
+        px, py = t.grip_pick_xyz_m[0], t.grip_pick_xyz_m[1]
+    goff = ((t.grip_place_box_mm[0] - t.place_center_box_mm[0], t.grip_place_box_mm[1] - t.place_center_box_mm[1])
+            if use_grip else (0.0, 0.0))
+    base = t.release_center_box_mm if tool else t.place_center_box_mm
+    place_center = _box_to_shelf(box_pose, (base[0] + goff[0], base[1] + goff[1], base[2]))
     place_yaw = tcp_yaw(t.place_grip_yaw_rad, cfg)
     pick_yaw = tcp_yaw(t.pick_grip_yaw_rad, cfg)
 
@@ -197,11 +204,12 @@ def plan_task(t: PickPlaceTask, box_pose: tuple[float, float, float, float], box
     place_z = place_center[2] + (h - gd + cfg.release_gap_mm) / 1000.0
     steps += [_move("pre_place", (place_center[0], place_center[1], zt), place_yaw, cfg, True),
               _move("place", (place_center[0], place_center[1], place_z), place_yaw, cfg, True),
-              _grip("open", t.open_width_mm, "place"),
+              _grip("open", t.release_width_mm or t.open_width_mm, "place"),
               _move("retreat", (place_center[0], place_center[1], zt), place_yaw, cfg)]
     if tool:
         steps += _tool_push_steps(t, box_pose, box_top, obstacle, cfg)
-        place_center = _box_to_shelf(box_pose, t.place_center_box_mm)
+        c0 = t.place_center_box_mm
+        place_center = _box_to_shelf(box_pose, (c0[0] + goff[0], c0[1] + goff[1], c0[2]))
 
     bad = ""
     for s in steps:
@@ -278,7 +286,7 @@ def _plan_push_down(t: PickPlaceTask, box_pose, box_top: float, obstacle: float,
              _move("lift", (px, py, zt), pick_yaw, cfg, True),
              _move("pre_place", (stand_xyz[0], stand_xyz[1], zt), place_yaw, cfg, True),
              _move("place", stand_xyz, place_yaw, cfg, True),
-             _grip("open", t.open_width_mm, "place"),
+             _grip("open", t.release_width_mm or t.open_width_mm, "place"),
              _move("retreat", (stand_xyz[0], stand_xyz[1], zt), place_yaw, cfg)]
     # 밀기: 세운 물건 뒤쪽(−fall) 윗부분을 +fall 방향으로. 미는 높이는 상자 벽보다 위
     push_h = max(Hs * cfg.push_height_ratio, box_top * 1000.0 - box_pose[2] * 1000.0 + 15.0)

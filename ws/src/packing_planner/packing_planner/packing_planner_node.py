@@ -75,6 +75,7 @@ DEFAULTS = {
     "db.source": "mongo",
     "db.env_file": "~/cobot2/db/.env",   # MONGO_URI 환경 변수가 없을 때 읽는 파일 (커밋 금지, .gitignore)
     "db.name": "AI_Smart_Packing_Robot",
+    "db.fill_missing_from_seed": True,     # 2026-11-28: DB 에 없는 상품(예: P004 몽쉘)은 시드 값으로 채움 (4종 기준)
     "retry_max": 3,                        # [미정] 재시도 횟수 N
     "min_confidence": 0.6,
     "dim_tolerance_mm": 10.0,
@@ -95,7 +96,7 @@ DEFAULTS = {
     "box_pose.x": 0.45, "box_pose.y": -0.30, "box_pose.z": 0.0, "box_pose.yaw_deg": 0.0,
     "gripper.max_open_mm": 110.0, "gripper.min_grip_mm": 5.0, "gripper.open_margin_mm": 20.0,
     "gripper.finger_clearance_mm": 0.0, "gripper.finger_width_mm": 30.0, "gripper.grasp_depth_mm": 20.0,
-    "gripper.finger_need_mm": 10.0, "gripper.tool_gap_mm": 5.0,
+    "gripper.finger_need_mm": 10.0, "gripper.tool_gap_mm": 5.0, "gripper.approach_open_max": True,
     "packing.tolerance_mm": 0.0, "packing.height_margin_mm": 0.0, "packing.min_support_ratio": 0.7, "packing.fragile_threshold": 0.7,
     "packing.branch_limit": 6,
     "packing.w_floor": 1.0, "packing.w_motion_s": 0.001, "packing.motion_speed_mm_s": 60.0,
@@ -218,7 +219,8 @@ class PlannerNode(Node):
         return PlannerConfig(
             gripper=GripperSpec(p("gripper.max_open_mm"), p("gripper.min_grip_mm"), p("gripper.open_margin_mm"),
                                 p("gripper.finger_clearance_mm"), p("gripper.finger_width_mm"),
-                                p("gripper.grasp_depth_mm"), p("gripper.finger_need_mm"), p("gripper.tool_gap_mm")),
+                                p("gripper.grasp_depth_mm"), p("gripper.finger_need_mm"), p("gripper.tool_gap_mm"),
+                                p("gripper.approach_open_max")),
             packing=PackingConfig(tolerance_mm=p("packing.tolerance_mm"), height_margin_mm=p("packing.height_margin_mm"),
                                   min_support_ratio=p("packing.min_support_ratio"),
                                   fragile_threshold=p("packing.fragile_threshold"),
@@ -435,7 +437,8 @@ class PlannerNode(Node):
         uri = find_mongo_uri(self._p("db.env_file")) if self._p("db.source") == "mongo" else ""
         if self._p("db.source") == "mongo" and not uri:
             self.get_logger().warn("MONGO_URI 없음 (환경 변수 · db.env_file) → config 시드 사용")
-        cat = load_catalog(*seed_paths(), uri=uri, db_name=self._p("db.name"))
+        cat = load_catalog(*seed_paths(), uri=uri, db_name=self._p("db.name"),
+                           fill_missing_from_seed=self._p("db.fill_missing_from_seed"))
         for w in cat.warnings:
             self.get_logger().warn(w)
         if self._catalog is None or self._catalog.source != cat.source:
@@ -612,11 +615,20 @@ class PlannerNode(Node):
                 pi.push_dir = int(tp.sign)
                 pi.push_distance_mm = float(tp.dist_mm)
             pi.grip_axis_in_box = "xy"[p.grip_axis_box] if p.grip_axis_box in (0, 1) else ""
-            pi.gripper_open_width_mm = float(it.open_width_mm)
+            pi.gripper_open_width_mm = float(it.open_width_mm)          # 집으러 내려갈 때 (기본 최대 110)
+            pi.gripper_release_width_mm = float(it.release_width_mm or it.open_width_mm)   # 상자 안에서 놓을 때
             pi.gripper_grip_width_mm = float(it.grip_width_mm)
             pi.weight_g = float(p.item.weight_g or 0.0)
             pi.tipped = p.tipped
             pi.tip_axis = LOCAL_AXIS_NAME.get(p.axes[2], "") if p.tipped else ""
+            if any(abs(v) > 1e-9 for v in it.grip_offset_mm) and it.grip_place_box_mm is not None:
+                # 무게중심 쪽으로 옮긴 그리퍼 위치 (2026-11-28, grip_point.py)
+                g = it.poses["grasp"].position
+                pi.use_grip_point = True
+                pi.com_offset_mm = Vector3(x=it.com_offset_mm[0], y=it.com_offset_mm[1], z=it.com_offset_mm[2])
+                pi.grip_point_pick_m = Point(x=g[0], y=g[1], z=it.pick_obj.z_m if it.pick_obj else 0.0)
+                gp = it.grip_place_box_mm
+                pi.grip_point_place_mm = Point(x=gp[0], y=gp[1], z=gp[2])
             msg.items.append(pi)
         return msg
 

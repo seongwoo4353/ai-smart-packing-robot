@@ -16,7 +16,8 @@ float32 yaw_in_box_deg                        # 상자 안 회전 0 / 90
 string grip_axis_on_object                    # "length" | "width": 물건의 어느 변을 쥐는지 (pick_pose 로컬 x = length)
                                               #   tipped=true 면 밀고 난 뒤 다시 잡을 때 기준이고 "height"(원래 높이 축)도 됨
 string grip_axis_in_box                       # "x" | "y": 상자 안에서 손가락이 닫히는 방향
-float32 gripper_open_width_mm                 # 벌림 폭 = 파지 폭 + 20 (최대 110)
+float32 gripper_open_width_mm                 # 집으러 내려갈 때 벌림. 2026-11-28 기본: 최대 110 (잡는 위치 = TCP 중심, 최대로 벌리고 내려가 닫음)
+float32 gripper_release_width_mm              # 상자 안에서 놓을 때 벌림 = 파지 폭 + 20 (최대 110). 옆 물건 · 벽에 손가락이 안 닿게
 float32 gripper_grip_width_mm                 # 파지 폭
 float32 weight_g                              # 쥐는 힘 참고 (Phase 1 은 0 일 수 있음)
 # ---- 밀어서 세우기 · 눕히기 (기본 on, 2026-11-27). 보통 자세로 안 들어갈 때만 계획이 쓴다
@@ -36,3 +37,10 @@ geometry_msgs/Point release_center_mm         # 먼저 내려놓을 자리 바�
 string push_axis_in_box                       # "x" | "y"
 int8 push_dir                                 # +1 | -1 (place_center = release_center + push_dir × push_distance_mm)
 float32 push_distance_mm
+# ---- 무게중심 · 그리퍼 위치 (2026-11-28). DB 상품 무게중심(com_x · com_y · com_z)이 있으면 계획이 채운다
+#   쥐는 축 방향은 그리퍼가 가운데로 맞추므로 중심, 다른 수평 축은 무게중심 쪽으로 옮긴 점을 쥔다 (손가락이 물건 끝을 넘지 않게)
+#   use_grip_point = false 면 이전처럼 pick_pose 중심 · place_center_mm 를 쥔다
+bool use_grip_point
+geometry_msgs/Vector3 com_offset_mm           # 무게중심 − 물건 중심 (물건 로컬: x = 긴 변, y = 짧은 변, z = 높이, mm)
+geometry_msgs/Point grip_point_pick_m         # 집을 때 그리퍼 TCP 수평 위치 (선반 좌표계 m, z = 물체 중심 높이)
+geometry_msgs/Point grip_point_place_mm       # 놓을 때 그리퍼 TCP 수평 위치 (상자 좌표계 mm, z = 놓는 바닥 높이)

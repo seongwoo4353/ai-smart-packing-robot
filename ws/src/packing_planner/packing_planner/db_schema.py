@@ -71,6 +71,16 @@ class Order:
 
 
 # --------------------------------------------------------------------------- 2. Product · 3. Box
+def _num(v) -> float:
+    """숫자 또는 MongoDB 확장 JSON({"$numberInt": "10"}, {"$numberDouble": "1.5"} …)을 float 로."""
+    if isinstance(v, dict):
+        for k in ("$numberInt", "$numberLong", "$numberDouble", "$numberDecimal"):
+            if k in v:
+                return float(v[k])
+        raise ValueError(f"숫자가 아님: {v!r}")
+    return float(v)
+
+
 @dataclass(frozen=True)
 class Product:
     product_id: str           # [UK]
@@ -78,11 +88,27 @@ class Product:
     width: float              # 계획: 짧은 변
     length: float             # 계획: 긴 변
     height: float
+    # 무게중심 (2026-11-28 계획 제안): 상품 좌표계 mm, 원점 = 최소 모서리, DB 축 X = width, Y = length, Z = height
+    #   DB 필드 com_x · com_y · com_z (또는 com: {x, y, z}). 없으면 None → 기하 중심 (X/2, Y/2, Z/2)
+    com_x: float | None = None
+    com_y: float | None = None
+    com_z: float | None = None
 
     @classmethod
     def from_doc(cls, d: dict) -> "Product":
-        return cls(d["product_id"], d.get("product_name", ""), float(d["width"]), float(d["length"]),
-                   float(d["height"]))
+        c = d.get("com") if isinstance(d.get("com"), dict) else {}
+        get = lambda k: d.get(f"com_{k}", c.get(k))
+        com = [get(k) for k in "xyz"]
+        com = [_num(v) for v in com] if all(v is not None for v in com) else [None, None, None]
+        return cls(d["product_id"], d.get("product_name", ""), _num(d["width"]), _num(d["length"]),
+                   _num(d["height"]), *com)
+
+    @property
+    def com_mm(self) -> tuple[float, float, float] | None:
+        """(com_x, com_y, com_z) = DB 축 (X = width, Y = length, Z = height). 셋 다 있을 때만."""
+        if self.com_x is None or self.com_y is None or self.com_z is None:
+            return None
+        return (self.com_x, self.com_y, self.com_z)
 
 
 @dataclass(frozen=True)

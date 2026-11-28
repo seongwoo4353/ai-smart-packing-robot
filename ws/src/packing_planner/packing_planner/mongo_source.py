@@ -124,15 +124,21 @@ def catalog_from_docs(product_docs, box_docs, ontology: dict[str, dict], source:
 
 
 def load_catalog(mongo_path: str, ontology_path: str, uri: str = "", db_name: str = DEFAULT_DB,
-                 timeout_ms: int = 5000) -> Catalog:
-    """uri 가 있으면 MongoDB, 실패하거나 없으면 시드 파일(mongo_seed.json = DB 내보내기)."""
+                 timeout_ms: int = 5000, fill_missing_from_seed: bool = True) -> Catalog:
+    """uri 가 있으면 MongoDB, 실패하거나 없으면 시드 파일(mongo_seed.json = DB 내보내기).
+
+    fill_missing_from_seed (2026-11-28): MongoDB 에 없는 상품은 시드 값으로 채운다 (DB 에 있는 상품은 DB 값 우선).
+      예: DB 에서 P004(몽쉘)가 빠져도 계획은 4종 기준으로 동작."""
     ontology = load_ontology(ontology_path)
     warns: list[str] = []
     if uri:
         try:
             p_docs, b_docs = fetch_docs(uri, db_name, timeout_ms)
             if p_docs and b_docs:
-                return catalog_from_docs(p_docs, b_docs, ontology, "mongo")
+                cat = catalog_from_docs(p_docs, b_docs, ontology, "mongo")
+                if fill_missing_from_seed:
+                    _fill_from_seed(cat, mongo_path, ontology)
+                return cat
             warns.append("MongoDB Product · Box 가 비어 있음 → 시드 사용")
         except Exception as e:   # 접속 · 인증 · pymongo 없음
             warns.append(f"MongoDB 읽기 실패 → 시드 사용 ({type(e).__name__})")
@@ -141,3 +147,19 @@ def load_catalog(mongo_path: str, ontology_path: str, uri: str = "", db_name: st
     cat = catalog_from_docs(seed["products"], seed["boxes"], ontology, "seed")
     cat.warnings = warns + cat.warnings
     return cat
+
+
+def _fill_from_seed(cat: Catalog, mongo_path: str, ontology: dict[str, dict]) -> None:
+    """MongoDB 카탈로그에 없는 상품을 시드에서 더한다 (경고를 남김)."""
+    try:
+        with open(mongo_path, encoding="utf-8") as f:
+            seed = json.load(f)
+    except (OSError, ValueError) as e:
+        cat.warnings.append(f"시드 파일을 못 읽어 빠진 상품을 채우지 못함 ({type(e).__name__})")
+        return
+    seed_products, _ = products_from_docs(seed.get("products", []), ontology)
+    for pid, info in seed_products.items():
+        if pid not in cat.products:
+            cat.products[pid] = info
+            cat.warnings.append(f"MongoDB 에 없는 상품 {pid}({info.product_name}) → 시드 값 사용 "
+                                f"({info.width_mm:.0f}×{info.length_mm:.0f}×{info.height_mm:.0f})")
