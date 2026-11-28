@@ -1,6 +1,5 @@
 [
-    {"product_id": "P001", "product_name": "pepero_almond", "length": 164, "width": 88, "height": 25},
+    {"product_id": "P001", "product_name": "peppero_almond", "length": 164, "width": 88, "height": 25},
     {"product_id": "P002", "product_name": "OREO_original", "length": 222, "width": 52, "height": 52},
-    {"product_id": "P003", "product_name": "jelly_red", "length": 126, "width": 31, "height": 12},
-    {"product_id": "P004", "product_name": "pie", "length":235, "width": 202, "height": 58}
+    {"product_id": "P003", "product_name": "jelly_red", "length": 126, "width": 31, "height": 12}
 ]
