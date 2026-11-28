@@ -1,9 +1,9 @@
 """상품별 무게중심 좌표와 그리퍼를 놓을 위치 (2026-11-28 계획).
 
 DB(MongoDB Product)에서 받는 값
-  X, Y, Z    = width, length, height (mm, DB 필드 그대로). 원점 = 최소 모서리
+  X, Y, Z    = length, width, height (mm, DB 필드). 원점 = 최소 모서리
   com_x/y/z  = 무게중심 좌표 (mm, 같은 X · Y · Z 축). 없으면 X/2, Y/2, Z/2 (속이 고르다고 봄)
-  계획 안에서는 '긴 변 = x' 축(local_dims)으로 바꿔 쓴다: length ≥ width 면 local (x, y) = (Y, X) — ProductInfo.com_offset_local
+  계획 안에서도 x = 긴 변(length) 축(local_dims)을 쓴다. width 가 더 긴 상품만 x · y 를 바꾼다 — ProductInfo.com_offset_local
 
 계산 순서
   ① 상품 좌표계 무게중심  com = (com_x, com_y, com_z) 또는 (X/2, Y/2, Z/2)          center_of_mass_local

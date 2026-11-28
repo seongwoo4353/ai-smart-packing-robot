@@ -88,7 +88,7 @@ class Product:
     width: float              # 계획: 짧은 변
     length: float             # 계획: 긴 변
     height: float
-    # 무게중심 (2026-11-28 계획 제안): 상품 좌표계 mm, 원점 = 최소 모서리, DB 축 X = width, Y = length, Z = height
+    # 무게중심 (2026-11-28 계획 제안): 상품 좌표계 mm, 원점 = 최소 모서리, DB 축 X = length, Y = width, Z = height
     #   DB 필드 com_x · com_y · com_z (또는 com: {x, y, z}). 없으면 None → 기하 중심 (X/2, Y/2, Z/2)
     com_x: float | None = None
     com_y: float | None = None
@@ -105,7 +105,7 @@ class Product:
 
     @property
     def com_mm(self) -> tuple[float, float, float] | None:
-        """(com_x, com_y, com_z) = DB 축 (X = width, Y = length, Z = height). 셋 다 있을 때만."""
+        """(com_x, com_y, com_z) = DB 축 (X = length, Y = width, Z = height). 셋 다 있을 때만."""
         if self.com_x is None or self.com_y is None or self.com_z is None:
             return None
         return (self.com_x, self.com_y, self.com_z)

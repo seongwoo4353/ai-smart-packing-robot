@@ -33,7 +33,7 @@ class ProductInfo:
     shape: str = "box"              # [제안]
     grip_width_mm: float = 0.0      # [제안]
     allow_tipping: bool = False
-    com_mm: tuple[float, float, float] | None = None   # DB 무게중심 (X = width, Y = length, Z = height 축, 최소 모서리 기준 mm)
+    com_mm: tuple[float, float, float] | None = None   # DB 무게중심 (X = length, Y = width, Z = height 축, 최소 모서리 기준 mm)
 
     @classmethod
     def from_db(cls, p: Product, o: OntologyProps) -> "ProductInfo":
@@ -45,8 +45,8 @@ class ProductInfo:
         from .grip_point import com_offset_local
         if self.com_mm is None:
             return (0.0, 0.0, 0.0)
-        cw, cl, cz = self.com_mm                       # DB 축 X = width, Y = length, Z = height
-        # local_dims 는 긴 변이 x: length 가 길면 local (x, y) = (length 쪽, width 쪽) = (DB Y, DB X)
+        cl, cw, cz = self.com_mm                       # DB 축 X = length, Y = width, Z = height
+        # local_dims 는 긴 변이 x: length 가 길면 local (x, y) = (DB X, DB Y) 그대로, width 가 더 길면 바꿈
         lx, ly = (cl, cw) if self.length_mm >= self.width_mm else (cw, cl)
         return com_offset_local(self.local_dims(), (lx, ly, cz))
 
@@ -168,7 +168,7 @@ def products_from_dict(dict_json: str, class_map: dict[str, str] | None = None) 
             raise PlanningError("ONTOLOGY_UNAVAILABLE", f"{key}: temperature 는 cool/warm/hot ({temp!r})")
         length, width, height = (float(x) for x in size)
         pid = map_class(key, class_map)
-        com = v.get("com")                                # 선택: [x, y, z] mm (X = width, Y = length, Z = height 축, 최소 모서리 기준)
+        com = v.get("com")                                # 선택: [x, y, z] mm (X = length, Y = width, Z = height 축, 최소 모서리 기준)
         com = tuple(float(c) for c in com) if isinstance(com, (list, tuple)) and len(com) == 3 else None
         out[pid] = ProductInfo(pid, str(v.get("name") or key), width, length, height,
                                temperature=DICT_TEMPERATURE[temp], com_mm=com)
