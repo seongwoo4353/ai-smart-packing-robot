@@ -98,11 +98,16 @@ def test_real_packable_set_too_small_box_fails():
 
 
 def test_inventory_objects_do_not_overlap():
-    objs, _ = inventory_to_scene({"오레오": 2, "빼빼로": 2, "마이쮸": 1}, PRODUCTS)
+    import math
+    from packing_planner.box_selector import measure_from_pose
+    objs, warns = inventory_to_scene({"오레오": 2, "빼빼로": 2, "마이쮸": 1}, PRODUCTS)
+    assert len(objs) == 5, warns                                # 작업대 홈 위에 다 놓임 (필요하면 90° 돌려서)
     boxes = []
     for o in objs:
-        L, W, _ = PRODUCTS[o.product_id].local_dims()
-        boxes.append((o.x_m * 1000 - L / 2, o.x_m * 1000 + L / 2, -o.y_m * 1000 - W / 2, -o.y_m * 1000 + W / 2))
+        L, W, H = (v / 1000 for v in PRODUCTS[o.product_id].local_dims())
+        lo, sh, _, yaw = measure_from_pose((L, W, H), o.quat)   # 위에서 본 긴 변 · 짧은 변 · 긴 변 방향
+        hx, hy = (lo / 2, sh / 2) if abs(math.cos(yaw)) > 0.7 else (sh / 2, lo / 2)
+        boxes.append((o.x_m * 1000 - hx, o.x_m * 1000 + hx, -o.y_m * 1000 - hy, -o.y_m * 1000 + hy))
     for i in range(len(boxes)):
         for j in range(i + 1, len(boxes)):
             a, b = boxes[i], boxes[j]

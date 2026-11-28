@@ -82,3 +82,8 @@ python3 -m pytest test/ -q                                                   # R
 - 충돌 · 역기구학은 보지 않는다 (구 근사 도달 범위만). 두산 virtual에서 `movel` 실패로 확인
 - 밀기는 위치 제어만. 실제 넘어지는지 · 재인식 위치는 실물 시험 필요
 - 상자 위치 `box_pose` (0.45, −0.30)는 가정값
+
+## 두산 로봇 연결 시험 (2026-11-28)
+가상 · 실제 M0609 로 계획 → `/pack` → movel(+ RG2) 까지 한 번에: `launch/robot_test.launch.py`.
+순서 · 상자 위치 재기 · 안전 수칙 · 기록 그림은 [`ws/src/test/robot_test/README.md`](../test/robot_test/README.md).
+

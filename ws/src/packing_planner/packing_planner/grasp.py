@@ -23,7 +23,7 @@ class MotionConfig:
     table_z_m: float = 0.034                # 작업면 높이. 제어 실측 Z 34~36mm (선반 좌표계 = BASE 가정) [확인 필요]
     transit_clearance_mm: float = 80.0
     release_gap_mm: float = 2.0
-    finger_axis: str = "y"                  # RG2 장착 방향. 계획 안 미리 보기용 (실제 손목 회전은 제어)
+    finger_axis: str = "x"                  # RG2 손가락이 닫히는 도구 축. 2026-11-28 실물 실험으로 "x" (계획 미리 보기 · 도달 검사용)
     robot_base_in_shelf_m: tuple[float, float, float] = (0.0, 0.0, 0.0)  # [확인 필요] 보정 후 값
     reach_max_mm: float = 724.0             # 제어 실측 도달 범위 끝 (작업대 평면도 X 274~724) [확인 필요]
     reach_min_mm: float = 200.0

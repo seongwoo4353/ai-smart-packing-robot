@@ -58,7 +58,9 @@ from .db_schema import check_references
 from .order_json import order_document
 from .planner import (BOX_LABELS, IcePackConfig, PlannerConfig, PlanResult, create_plan, plan_in_boxes, product_instances,
                       replan_remaining, to_packing_result)
+from .box_frame import box_poses_from_specs
 from .transforms import BoxPose, box_to_shelf, quat_from_yaw, yaw_from_quat
+from .workbench import BOARD_X_MM, BOARD_Y_MM
 
 # 물건 로컬 축 → 메시지 값. 로컬 x = 인지 쿼터니언의 x축 = 긴 변 (length)
 LOCAL_AXIS_NAME = {0: "length", 1: "width", 2: "height"}
@@ -88,12 +90,22 @@ DEFAULTS = {
     "perception.class_keys": list(CLASS_TO_PRODUCT_DEFAULT.keys()),     # YOLO 클래스 이름
     "perception.class_values": list(CLASS_TO_PRODUCT_DEFAULT.values()), # → product_id
     "perception.fp_reject_mm": 40.0,                                    # 크기 차이로 오검출 제외 [제안]
+    # 인식 결과를 어디서 받을지 (2026-11-28): service = /perception/objects (인지 노드 · 가짜 인지)
+    #   mongo = MongoDB 의 가장 최근 PerceptionResult · ProductInstance (인지 시험 스크립트 observe_pick.py 가 저장)
+    "perception.source": "service",
+    "perception.max_age_s": 0.0,          # mongo: 이보다 오래된 인식 결과면 거절 (0 = 검사 안 함)
     "ui_box.topic": "/ui/box_select",                       # UI 화면 상자 선택 (latched)
     "ui_box.priority": "order",   # "order": 주문 JSON box_id 우선 (음성 노드가 '말로 지정 > UI' 로 정해 넣음, 2026-11-27 통합)
     # 결정 2026-11-27 오후 (HT): 항상 다 들어가는 가장 작은 상자 자동 선택, 사용자 지정 안 씀 (UI · 음성 상자 지정 삭제됨).
     # false 면 위 규칙(고른 상자 하나에만, BOX_TOO_SMALL / BOX_NOT_SELECTED)으로 동작. TODO: 로봇이 상자 가져오기
     "box.auto_select": True,
-    "box_pose.x": 0.45, "box_pose.y": -0.30, "box_pose.z": 0.0, "box_pose.yaw_deg": 0.0,
+    # 상자 안쪽 바닥 최소 꼭짓점 (2026-11-28 작업대 실측: 상자는 Y+ 쪽, z = 작업면 = 그리퍼 끝이 바닥에 닿는 TCP 높이)
+    #   이전 (0.45, −0.30, 0.0) 은 z 0 이라 실제 로봇이면 상자 바닥 아래로 내려놓으려 했음 [확인 필요: 상자 놓는 자리 실측]
+    # 상자별 놓는 자리 = DB Box.corners (2026-11-28). false 거나 꼭짓점이 없으면 아래 box_pose 하나를 모든 상자에 씀
+    "box.use_db_corners": True,
+    # 시작 시 작업대 배치 제약: 판 안 · 물건끼리 안 겹침 · 상자 놓는 자리 밖 (error = 어기면 계획 안 함 / warn / off)
+    "table.check": "error", "table.keepout_margin_mm": 10.0,
+    "box_pose.x": 0.28, "box_pose.y": 0.06, "box_pose.z": 0.0348, "box_pose.yaw_deg": 0.0,
     "gripper.max_open_mm": 110.0, "gripper.min_grip_mm": 5.0, "gripper.open_margin_mm": 20.0,
     "gripper.finger_clearance_mm": 0.0, "gripper.finger_width_mm": 30.0, "gripper.grasp_depth_mm": 20.0,
     "gripper.finger_need_mm": 10.0, "gripper.tool_gap_mm": 5.0, "gripper.approach_open_max": True,
@@ -101,9 +113,12 @@ DEFAULTS = {
     "packing.branch_limit": 6,
     "packing.w_floor": 1.0, "packing.w_motion_s": 0.001, "packing.motion_speed_mm_s": 60.0,
     "packing.handling_s": 6.0, "packing.push_down_s": 8.0, "packing.tool_push_s": 15.0, "packing.tip_s": 20.0,
-    "motion.table_z_m": 0.034, "motion.transit_clearance_mm": 80.0, "motion.release_gap_mm": 2.0,
-    "motion.finger_axis": "y", "motion.robot_base_in_shelf_m": [0.0, 0.0, 0.0],
-    "motion.reach_max_mm": 724.0, "motion.reach_min_mm": 200.0, "motion.enforce_negative_y": True,
+    "motion.table_z_m": 0.0348,   # 작업대 홈 18개 평균 (2026-11-28 실측 34.0 ~ 36.1mm, workbench.py)
+    "motion.transit_clearance_mm": 80.0, "motion.release_gap_mm": 2.0,
+    "motion.finger_axis": "x",   # RG2 손가락이 닫히는 도구 축. 2026-11-28 실물 실험: "y" 면 긴 변 쪽으로 닫힘 → "x"
+    "motion.robot_base_in_shelf_m": [0.0, 0.0, 0.0],
+    "motion.reach_max_mm": 724.0, "motion.reach_min_mm": 200.0,
+    "motion.enforce_negative_y": False,   # 2026-11-28 작업대 실측: 물건은 Y−, 상자는 Y+ 쪽 → Y− 만 쓰는 규칙 끔
     "tipping.enabled": True, "tipping.all_faces": True, "tipping.station": [0.40, -0.05, 0.0], "tipping.stopper_height_mm": 8.0,
     "tipping.push_height_ratio": 0.8, "tipping.push_margin_mm": 15.0,
     "icepack.enabled": True, "icepack.product_id": "icepack", "icepack.dims_mm": [150.0, 100.0, 20.0],
@@ -239,6 +254,8 @@ class PlannerNode(Node):
                                   dims_mm=tuple(p("icepack.dims_mm")), weight_g=p("icepack.weight_g"),
                                   count=p("icepack.count"), pick_pose=tuple(p("icepack.pick_pose"))),
             box_pose=BoxPose(p("box_pose.x"), p("box_pose.y"), p("box_pose.z"), math.radians(p("box_pose.yaw_deg"))),
+            table_check=p("table.check"), keepout_margin_mm=p("table.keepout_margin_mm"),
+            board_mm=(BOARD_X_MM, BOARD_Y_MM),
             tipping=TippingConfig(enabled=p("tipping.enabled"), all_faces=p("tipping.all_faces"), station=tuple(p("tipping.station")),
                                   stopper_height_mm=p("tipping.stopper_height_mm"),
                                   push_height_ratio=p("tipping.push_height_ratio"),
@@ -286,7 +303,7 @@ class PlannerNode(Node):
                     return
                 self._check_abort(order_id)
                 # 보내기 전 약속 검사 (제어도 같은 check_tasks 로 받는다: motion_tasks.py)
-                tasks = tasks_from_plan(res, self._cfg.box_pose)
+                tasks = tasks_from_plan(res, self._cfg.pose_for(res.box))
                 errs = check_tasks(tasks, res.box.inner_mm, self._cfg.gripper,
                                    [(it.placement.pos_mm, it.placement.size_mm) for it in res.fixed_items])
                 if errs:
@@ -370,6 +387,8 @@ class PlannerNode(Node):
     def _perceive(self, order_id: str) -> tuple[list[SceneObj], dict[str, ProductInfo]]:
         """② 인지 + ③ 온톨로지. 처음 계획과 부분 재계획(재인식)이 같이 쓴다."""
         timeout = self._p("service_timeout_s")
+        if self._p("perception.source") == "mongo":
+            return self._perceive_from_mongo(order_id)
         # ② 인지
         if not self._perc_cli.wait_for_service(timeout_sec=timeout):
             raise PlanningError("PERCEPTION_UNAVAILABLE", "/perception/objects 응답 없음")
@@ -404,6 +423,41 @@ class PlannerNode(Node):
                                               o.weight_g, o.is_valuable, o.fragility, o.temperature or "room",
                                               o.shape or "box", o.grip_width_mm) for o in ores.products}
         return objects, products
+
+    def _perceive_from_mongo(self, order_id: str) -> tuple[list[SceneObj], dict[str, ProductInfo]]:
+        """MongoDB 의 가장 최근 인식 결과(PerceptionResult · ProductInstance)를 작업대 물건으로 쓴다 (2026-11-28)."""
+        import datetime as _dt
+        from .mongo_source import fetch_latest_perception, scene_from_instances
+        uri = find_mongo_uri(self._p("db.env_file"))
+        if not uri:
+            raise PlanningError("PERCEPTION_UNAVAILABLE", "perception.source=mongo 인데 MONGO_URI 없음 (db/.env)")
+        try:
+            pr, insts = fetch_latest_perception(uri, self._p("db.name"))
+        except Exception as e:   # 접속 · 인증 · pymongo 없음
+            raise PlanningError("PERCEPTION_UNAVAILABLE", f"MongoDB 인식 결과 읽기 실패 ({type(e).__name__})") from e
+        if pr is None or not insts:
+            raise PlanningError("PERCEPTION_FAILED", "MongoDB 에 인식 결과(PerceptionResult)가 없음 → 먼저 관찰 · 저장")
+        max_age = self._p("perception.max_age_s")
+        created = pr.get("created_at")
+        if max_age > 0 and isinstance(created, _dt.datetime):
+            age = (_dt.datetime.now() - created).total_seconds()
+            if age > max_age:
+                raise PlanningError("PERCEPTION_STALE", f"인식 결과가 {age:.0f}초 전 것 (> {max_age:.0f}초) → 다시 관찰")
+        products = self._load_catalog().products
+        objects, warns = scene_from_instances(insts, products, self._cfg.motion.table_z_m, pr.get("detections"))
+        for w in warns:
+            self.get_logger().warn(w)
+        # 이름만 있는 물건은 YOLO 클래스 → DB 상품으로 (철자가 조금 달라도)
+        fixed = []
+        for o in objects:
+            if o.product_id not in products:
+                pid, name, note = resolve_class(o.product_id, products, self._class_map)
+                if pid:
+                    o = replace(o, product_id=pid)
+            fixed.append(o)
+        self.get_logger().info(f"[{order_id}] MongoDB 인식 결과 {pr.get('perception_result_id')}: "
+                               f"{[o.product_id for o in fixed]}")
+        return fixed, products
 
     def _ontology_fallback(self, why: str) -> dict[str, ProductInfo]:
         """db_server 가 없을 때: 패키지 config 의 시드 파일로 물건 크기 · 온톨로지를 쓴다."""
@@ -449,6 +503,21 @@ class PlannerNode(Node):
         return cat
 
     def _get_boxes(self) -> list:
+        boxes = self._get_box_specs()
+        if self._p("box.use_db_corners"):
+            # 상자 놓는 자리 = DB Box.corners (꼭짓점 4개) → 상자별 BoxPose (2026-11-28)
+            poses = box_poses_from_specs(boxes)
+            if poses != self._cfg.box_poses:
+                self._cfg = replace(self._cfg, box_poses=poses)
+                for bid, bp in poses.items():
+                    self.get_logger().info(f"상자 {bid} 놓는 자리 (DB corners): 원점 ({bp.x * 1000:.1f}, {bp.y * 1000:.1f}, "
+                                           f"{bp.z * 1000:.1f}) mm, yaw {math.degrees(bp.yaw):.2f}°")
+            missing = [b.box_id for b in boxes if b.box_id not in poses]
+            if missing:
+                self.get_logger().warn(f"상자 {missing}: DB corners 없음 → box_pose 파라미터 자리 사용")
+        return boxes
+
+    def _get_box_specs(self) -> list:
         if self._p("db.source") != "service":
             return (self._catalog or self._load_catalog()).boxes
         try:
@@ -586,7 +655,7 @@ class PlannerNode(Node):
         msg.warnings = list(r.warnings) + ([] if r.success else [f"{r.error_code}: {r.message}"])
         if r.box is None:
             return msg
-        bp = self._cfg.box_pose
+        bp = self._cfg.pose_for(r.box)                 # 상자별 놓는 자리 (DB corners)
         msg.box_id = r.box.box_id
         msg.box_inner_mm = Vector3(x=r.box.inner_mm[0], y=r.box.inner_mm[1], z=r.box.inner_mm[2])
         msg.box_pose = PoseMsg()
@@ -637,7 +706,7 @@ class PlannerNode(Node):
         clear = Marker()
         clear.action = Marker.DELETEALL
         arr.markers.append(clear)
-        bp = self._cfg.box_pose
+        bp = self._cfg.pose_for(r.box) if r.box is not None else self._cfg.box_pose
         q = quat_from_yaw(bp.yaw)
 
         def cube(mid, center_mm, size_mm, rgba, ns) -> Marker:

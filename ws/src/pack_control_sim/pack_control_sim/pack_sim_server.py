@@ -59,7 +59,7 @@ class PackSimServer(Node):
             "base_frame": "base_link",               # 로봇 베이스 frame (두산 RViz 와 맞춤)
             "shelf_frame": "shelf",                  # 계획 좌표계 (/plan/markers 등)
             "speed_mm_s": 250.0,                     # RViz 애니메이션 속도
-            "table_z_m": d.table_z_m,
+            "table_z_m": 0.0348,                     # 작업대 홈 평균 (2026-11-28 실측, packing_planner/workbench.py)
             "shelf_to_base": list(d.shelf_to_base),
             "finger_axis": d.finger_axis,
             "station": list(d.station),
@@ -67,6 +67,18 @@ class PackSimServer(Node):
             "dsr.robot_id": "dsr01", "dsr.model": "m0609",
             "dsr.vel": 60.0, "dsr.acc": 60.0,        # movel 속도 mm/s, 가속도 mm/s²
             "dsr.home_j": [0.0, 0.0, 90.0, 0.0, 90.0, 0.0],
+            "dsr.item_pause_s": 0.0,                 # 물건 하나 끝날 때마다 쉬는 시간 (실제 로봇 첫 시험에서 확인용)
+            # 그리퍼 (2026-11-28): log = 기록만 (에뮬레이터 · 물건 없이 경로 시험) / onrobot = RG2 실제 동작
+            #   onrobot: 팀 코드 ws/src/test/common/onrobot.py (Modbus TCP, 컴퓨트 박스 192.168.1.1:502)
+            "gripper.mode": "log",
+            "gripper.ip": "192.168.1.1", "gripper.port": 502,
+            "gripper.force_n": 10.0,                 # 쥐는 힘 N. 2026-11-28 실물: 40N 이면 상자가 찌그러져 10N
+            "gripper.squeeze_mm": 3.0,               # 쥘 때 물건 폭보다 이만큼만 더 닫음 (실물 시험 값)
+            "gripper.settle_s": 0.3,                 # 명령 뒤 움직임 시작까지 기다리는 시간
+            "gripper.timeout_s": 5.0,                # 움직임이 끝날 때까지 기다리는 최대 시간 (상태 레지스터 busy 비트)
+            "gripper.check_grip": True,              # 쥔 뒤 '잡힘' 비트가 없으면 GRASP_FAILED 로 멈춤 (onrobot 일 때)
+            "gripper.open_at_start": True,           # 서버 시작 때 (home 뒤) 그리퍼를 끝까지 연다
+            "gripper.module_dir": "~/cobot2/ws/src/test",   # common/onrobot.py 가 있는 폴더
         }.items():
             self.declare_parameter(name, val)
         p = lambda n: self.get_parameter(n).value
@@ -85,6 +97,10 @@ class PackSimServer(Node):
         self._dsr = None
         if self.backend == "dsr":
             self._dsr = self._init_dsr()
+        self._rg = self._init_gripper()
+        if self.get_parameter("gripper.open_at_start").value:
+            self.get_logger().info("그리퍼를 끝까지 열고 시작")
+            self._gripper(110.0)
         ActionServer(self, Pack, "/pack", execute_callback=self._execute,
                      goal_callback=lambda g: GoalResponse.ACCEPT,
                      cancel_callback=lambda g: CancelResponse.ACCEPT,
@@ -96,10 +112,13 @@ class PackSimServer(Node):
         """두산 API 는 전역 노드(g_node)로 서비스를 부른다 → executor 에 넣지 않는 별도 노드를 쓴다 (API 요약 #8)."""
         try:
             import DR_init
-            DR_init.__dsr__id = self.get_parameter("dsr.robot_id").value
-            DR_init.__dsr__model = self.get_parameter("dsr.model").value
-            node = rclpy.create_node("pack_sim_dsr", namespace=DR_init.__dsr__id)
-            DR_init.__dsr__node = node
+            # setattr: 클래스 안에서 DR_init.__dsr__id 로 쓰면 파이썬 이름 바꾸기(name mangling)로
+            #   DR_init._PackSimServer__dsr__id 가 되어 두산 라이브러리가 못 읽는다 (2026-11-28 가상 로봇 시험에서 발견)
+            rid = self.get_parameter("dsr.robot_id").value
+            setattr(DR_init, "__dsr__id", rid)
+            setattr(DR_init, "__dsr__model", self.get_parameter("dsr.model").value)
+            node = rclpy.create_node("pack_sim_dsr", namespace=rid)
+            setattr(DR_init, "__dsr__node", node)
             from DSR_ROBOT2 import movej, movel, mwait   # noqa: F401 (DR_init 설정 뒤에 import)
         except Exception as e:   # 두산 워크스페이스를 source 하지 않았거나 컨트롤러가 없음
             self.get_logger().error(f"두산 API 를 못 불러와 rviz 로 대신 실행: {e!r} "
@@ -117,9 +136,63 @@ class PackSimServer(Node):
                                  acc=self.get_parameter("dsr.acc").value)
         return ret is None or ret == 0
 
-    def _gripper(self, width_mm: float) -> None:
-        """시뮬레이션: 폭만 기록. 실제 제어는 RG2 명령 + 쥔 폭으로 파지 성공 확인 (onrobot / 디지털 출력)."""
-        self.get_logger().info(f"   그리퍼 {'닫기' if width_mm <= 0 else f'{width_mm:.0f}mm'}")
+    def _init_gripper(self):
+        """gripper.mode = onrobot 이면 팀 RG2 모듈(Modbus TCP)에 연결. 실패하면 log 로 내려가고 알린다."""
+        if self.get_parameter("gripper.mode").value != "onrobot":
+            return None
+        import os
+        import sys
+        d = os.path.expanduser(self.get_parameter("gripper.module_dir").value)
+        if d not in sys.path:
+            sys.path.insert(0, d)
+        try:
+            from common.onrobot import RG
+            rg = RG("rg2", self.get_parameter("gripper.ip").value, str(self.get_parameter("gripper.port").value))
+            w = rg.get_width()
+            self.get_logger().info(f"RG2 연결 ({self.get_parameter('gripper.ip').value}), 지금 폭 {w} mm")
+            return rg
+        except Exception as e:   # pymodbus 없음 · 연결 실패
+            self.get_logger().error(f"RG2 연결 실패 → 그리퍼는 기록만 함: {e!r}")
+            return None
+
+    def _wait_gripper(self) -> None:
+        """RG2 상태 레지스터의 busy 비트가 꺼질 때까지 (timeout_s). 팀 observe_pick.py 의 wait_gripper 와 같은 방식."""
+        end = time.monotonic() + self.get_parameter("gripper.timeout_s").value
+        time.sleep(self.get_parameter("gripper.settle_s").value)
+        while time.monotonic() < end:
+            try:
+                if not self._rg.get_status()[0]:
+                    return
+            except Exception as e:   # 읽기 실패는 기다리기만 하고 넘어감
+                self.get_logger().warn(f"RG2 상태 읽기 실패: {e!r}")
+                return
+            time.sleep(0.1)
+        self.get_logger().warn("RG2 움직임이 시간 안에 끝나지 않음")
+
+    def _gripped(self) -> bool:
+        """'잡힘' 비트 (내부 · 외부 grip detected). 그리퍼가 없으면(log) 항상 True."""
+        if self._rg is None:
+            return True
+        try:
+            return bool(self._rg.get_status()[1])
+        except Exception as e:
+            self.get_logger().warn(f"RG2 상태 읽기 실패: {e!r} → 잡힘 확인 생략")
+            return True
+
+    def _gripper(self, width_mm: float, closing: bool = False) -> None:
+        """width_mm: 벌릴 폭 (0 = 끝까지 닫기). closing: 물건을 쥐는 명령이면 True (폭보다 squeeze_mm 더 닫고 힘으로 멈춤)."""
+        p = lambda n: self.get_parameter(n).value
+        what = "닫기" if width_mm <= 0 else (f"쥐기 {width_mm:.0f}mm" if closing else f"벌리기 {width_mm:.0f}mm")
+        self.get_logger().info(f"   그리퍼 {what}")
+        if self._rg is None:
+            return
+        force = int(round(p("gripper.force_n") * 10))                 # 0.1 N 단위
+        if width_mm <= 0:
+            self._rg.close_gripper(force)
+        else:
+            target = max(0.0, width_mm - (p("gripper.squeeze_mm") if closing else 0.0))
+            self._rg.move_gripper(int(round(min(target, 110.0) * 10)), force)   # 0.1 mm 단위
+        self._wait_gripper()
 
     def _perceive_after_push(self, item_id: str) -> None:
         """밀어서 넘어뜨린 뒤 다시 인식할 자리. 시뮬레이션은 예측 위치를 그대로 쓴다."""
@@ -159,7 +232,16 @@ class PackSimServer(Node):
                     mp.instance_id, k, len(ids), step.stage
                 goal_handle.publish_feedback(fb)
                 if step.kind == "gripper":
-                    self._gripper(step.width_mm)
+                    closing = step.name == "close"
+                    self._gripper(step.width_mm, closing=closing)
+                    # 물체를 잡으면 닫는다: 집는 자리에서 닫은 뒤 실제로 잡혔는지 확인 (RG2 '잡힘' 비트)
+                    if (closing and step.width_mm > 0 and step.stage == "grasp" and self._rg is not None
+                            and self.get_parameter("gripper.check_grip").value and not self._gripped()):
+                        self.get_logger().warn(f"{mp.instance_id}: 닫았지만 잡히지 않음 → GRASP_FAILED")
+                        self._gripper(110.0)                 # 다시 열어 둠 (물건은 작업대에 그대로)
+                        return self._finish(goal_handle, plan, make_result(
+                            ids, done, mp.instance_id, "grasp", "GRASP_FAILED",
+                            message=f"{mp.instance_id} 잡기 실패 (grip 감지 안 됨)"), ok=False)
                 elif step.kind == "perceive":
                     self._perceive_after_push(mp.instance_id)
                 elif step.kind == "move":
@@ -170,6 +252,8 @@ class PackSimServer(Node):
                             ids, done, mp.instance_id, _stage(step.name), "ABORTED",
                             message=f"movel 실패 ({step.name})"), ok=False)
             self._place_item(mp)
+            if self.get_parameter("dsr.item_pause_s").value > 0:
+                time.sleep(self.get_parameter("dsr.item_pause_s").value)
             done.append(mp.instance_id)
         return self._finish(goal_handle, plan, make_result(ids, done), ok=True)
 
@@ -304,3 +388,7 @@ def main(args=None) -> None:
     finally:
         node.destroy_node()
         rclpy.try_shutdown()
+
+
+if __name__ == "__main__":
+    main()

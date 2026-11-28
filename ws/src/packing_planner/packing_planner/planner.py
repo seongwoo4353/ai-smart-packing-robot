@@ -36,6 +36,7 @@ UNREACHABLE = "UNREACHABLE"
 # 상자는 사용자가 고른다 (결정사항 2026-11-27 공통): 알고리즘이 고르거나 바꾸지 않는다
 BOX_NOT_SELECTED = "BOX_NOT_SELECTED"   # 상자를 안 고름 → /alert "상자를 고르세요"
 BOX_TOO_SMALL = "BOX_TOO_SMALL"         # 고른 상자에 다 안 들어감 → /alert "더 큰 상자로 바꾸세요", 주문 중단
+TABLE_LAYOUT_INVALID = "TABLE_LAYOUT_INVALID"   # 시작 시 작업대 배치 제약 위반 (판 밖 · 겹침 · 상자 놓는 자리 안)
 UNKNOWN_BOX = "UNKNOWN_BOX"             # 고른 box_id 가 상자 목록에 없음
 BOX_LABELS = {"B001": "소(1호)", "B002": "중(2호)", "B003": "대(2-1호)",   # DB box_id (2026-11-27)
               "1": "소(1호)", "2": "중(2호)", "2-1": "대(2-1호)"}
@@ -72,7 +73,17 @@ class PlannerConfig:
     packing: PackingConfig = PackingConfig()
     motion: MotionConfig = MotionConfig()
     icepack: IcePackConfig = IcePackConfig()
-    box_pose: BoxPose = BoxPose(0.45, -0.30, 0.0, 0.0)  # [확인 필요] 선반 좌표계, 인지 측정값으로 대체
+    box_pose: BoxPose = BoxPose(0.45, -0.30, 0.0, 0.0)  # 상자별 자리(box_poses)가 없을 때 쓰는 기본값
+    # 상자별 놓는 자리 (2026-11-28 DB Box.corners → box_frame.box_pose_from_corners): {box_id: BoxPose}
+    box_poses: dict = field(default_factory=dict)
+    # 시작 시 작업대 배치 제약 (판 안 · 물건끼리 안 겹침 · 상자 놓는 자리 밖): off | warn | error
+    table_check: str = "off"
+    keepout_margin_mm: float = 10.0       # 상자 놓는 자리 둘레 여유
+    board_mm: tuple | None = None          # 작업대 판 ((x_min, x_max), (y_min, y_max)) mm. None 이면 판 검사 안 함
+
+    def pose_for(self, box) -> BoxPose:
+        """그 상자를 놓는 자리 (상자 좌표계 원점). DB 꼭짓점이 없으면 box_pose."""
+        return self.box_poses.get(getattr(box, "box_id", box), self.box_pose)
     min_confidence: float = 0.6
     dim_tolerance_mm: float = 10.0
     fp_reject_mm: float = 40.0         # 측정 크기가 DB 와 이만큼 넘게 다르면 YOLO 오검출로 보고 제외 [제안]
@@ -184,7 +195,7 @@ def _try_boxes(items: list[Item], boxes: list[Box], objs: dict[str, SceneObj], c
             planned: list[PlannedItem] = []
             ordered = reorder_by_priority(sol.placements, box, cfg.gripper, cfg.packing)
             for seq, pl in enumerate(ordered, start=1):
-                pi = plan_item_motion(seq, pl, objs[pl.item.instance_id], box, cfg.box_pose,
+                pi = plan_item_motion(seq, pl, objs[pl.item.instance_id], box, cfg.pose_for(box),
                                       cfg.gripper, cfg.motion, max_table_h)
                 if not pi.reachable:
                     reason = f"{box.box_id}: {pi.instance_id} {pi.unreachable_pose} 도달 불가"
@@ -215,6 +226,34 @@ def _phase_mask(o: ProductInfo, phase: int) -> ProductInfo:
     return o
 
 
+def pick_xy_in_box(obj, bp: BoxPose) -> tuple[float, float]:
+    """집을 자리(선반 좌표계 m) → 상자 좌표계 mm. [5단계] 동작 시간 계산용 (상자 밖 좌표)."""
+    c_, s_ = math.cos(bp.yaw), math.sin(bp.yaw)
+    dx, dy = (obj.x_m - bp.x) * 1000.0, (obj.y_m - bp.y) * 1000.0
+    return (c_ * dx + s_ * dy, -s_ * dx + c_ * dy)
+
+
+def _items_for_box(items: list[Item], objs: dict[str, SceneObj], cfg: PlannerConfig, box) -> list[Item]:
+    """상자마다 놓는 자리가 다르면(DB corners) 집는 자리를 그 상자 좌표계로 다시 계산한다."""
+    if not cfg.box_poses:
+        return items
+    bp = cfg.pose_for(box)
+    return [replace(i, pick_xy_mm=pick_xy_in_box(objs[i.instance_id], bp)) if i.instance_id in objs else i
+            for i in items]
+
+
+def table_layout_problems(objects: list[SceneObj], products: dict[str, ProductInfo], boxes, cfg: PlannerConfig
+                          ) -> list[str]:
+    """시작 시 작업대 배치 제약 (2026-11-28): 판 안 · 물건끼리 안 겹침 · 상자 놓는 자리 밖."""
+    from .box_frame import box_region, check_table_layout
+    regions = {}
+    for b in boxes:
+        bx = to_box(b)
+        if bx.box_id in cfg.box_poses or not cfg.box_poses:
+            regions[bx.box_id] = box_region(cfg.pose_for(bx), bx.inner_mm, cfg.keepout_margin_mm)
+    return check_table_layout(objects, products, regions, cfg.board_mm)
+
+
 def _executable(pls: list[Placement], box: Box, pcfg: PackingConfig, objs: dict[str, SceneObj], cfg: PlannerConfig,
                 table_h: float, fixed: list[Placement] = ()) -> list[str]:
     """완성된 배치(pls, 앞쪽 len(fixed) 개는 이미 놓인 물건)를 실행할 수 있는지. 반환: 오류 목록."""
@@ -226,7 +265,7 @@ def _executable(pls: list[Placement], box: Box, pcfg: PackingConfig, objs: dict[
         obj = objs.get(pl.item.instance_id)
         if obj is None:
             continue
-        pi = plan_item_motion(k, pl, obj, box, cfg.box_pose, cfg.gripper, cfg.motion, table_h, cfg.tipping)
+        pi = plan_item_motion(k, pl, obj, box, cfg.pose_for(box), cfg.gripper, cfg.motion, table_h, cfg.tipping)
         if not pi.reachable:
             return [f"{pl.item.instance_id}: {pi.unreachable_pose} 도달 불가"]
     return assign_tool_push(ordered, box, cfg.gripper, pcfg, list(fixed))[1]
@@ -300,13 +339,7 @@ def _prepare_items(order: dict[str, int], objects: list[SceneObj], products: dic
 
     prio = loading_priority(pairs, cfg.packing)
     lim = cfg.gripper.max_open_mm - cfg.gripper.open_margin_mm
-    bp = cfg.box_pose
-    c_, s_ = math.cos(bp.yaw), math.sin(bp.yaw)
-
-    def pick_in_box(obj) -> tuple[float, float]:
-        """집을 자리(선반 좌표계 m) → 상자 좌표계 mm. [5단계] 동작 시간 계산용 (상자 밖 좌표)."""
-        dx, dy = (obj.x_m - bp.x) * 1000.0, (obj.y_m - bp.y) * 1000.0
-        return (c_ * dx + s_ * dy, -s_ * dx + c_ * dy)
+    pick_in_box = lambda obj: pick_xy_in_box(obj, cfg.box_pose)   # 상자별 자리는 상자를 고를 때 다시 계산 (_items_for_box)
 
     items = []
     for obj, o in pairs:
@@ -377,7 +410,17 @@ def plan_in_boxes(order: dict[str, int], objects: list[SceneObj], products: dict
 
     한 상자 적재 (allow_partial, 2026-11-27): 가장 큰 상자에도 다 안 들어가면(NO_FEASIBLE_BOX)
     가장 큰 상자 하나에 들어가는 만큼만 계획하고 남은 물건을 res.leftover 로 돌려준다 (_plan_partial)."""
+    if cfg.table_check in ("warn", "error"):
+        probs = table_layout_problems(objects, products, boxes, cfg)
+        if probs and cfg.table_check == "error":
+            return PlanResult(False, TABLE_LAYOUT_INVALID,
+                              "작업대 배치 제약 위반 (물건을 판 안 · 서로 안 겹치게 · 상자 놓는 자리 밖에 두세요): "
+                              + "; ".join(probs[:4]))
+    else:
+        probs = []
     res = _plan_in_boxes_all(order, objects, products, boxes, cfg, pack_mode, preferred_box)
+    if probs:
+        res.warnings = [f"작업대 배치: {p}" for p in probs] + res.warnings
     if res.success or not allow_partial or res.error_code != NO_FEASIBLE_BOX or not boxes:
         return res
     part = _plan_partial(order, objects, products, boxes, cfg, pack_mode)
@@ -475,7 +518,8 @@ def _plan_in_boxes_all(order: dict[str, int], objects: list[SceneObj], products:
         def select(its_, pcfg_):
             if use_exact and not group:
                 return select_box_exact(its_, boxes, cfg.gripper, pcfg_, preferred_box, cfg.exact_time_budget_s,
-                                        accept=lambda pls_, box_: executable(pls_, box_, pcfg_))
+                                        accept=lambda pls_, box_: executable(pls_, box_, pcfg_),
+                                        items_for=lambda box_: _items_for_box(its_, objs, cfg, box_))
             return select_box_ems(its_, boxes, cfg.gripper, pcfg_, preferred_box, group)
 
         all_faces = cfg.tipping.enabled and cfg.tipping.all_faces
@@ -513,7 +557,7 @@ def _plan_in_boxes_all(order: dict[str, int], objects: list[SceneObj], products:
             ordered = r.placements if group else reorder_by_priority(r.placements, r.box, cfg.gripper,
                                                                      cfg.packing, size_first)
             h = max(i.dims_mm[2] for i in its)
-            planned = [plan_item_motion(seq, pl, objs[pl.item.instance_id], r.box, cfg.box_pose, cfg.gripper,
+            planned = [plan_item_motion(seq, pl, objs[pl.item.instance_id], r.box, cfg.pose_for(r.box), cfg.gripper,
                                         cfg.motion, h, cfg.tipping) for seq, pl in enumerate(ordered, 1)]
             errors = validate_plan(planned, r.box, cfg.gripper, cfg.packing, cfg.motion)   # D5 유효성 검사
             errors += _apply_tool_push(planned, r.box, cfg)
@@ -549,7 +593,7 @@ def _plan_in_boxes_all(order: dict[str, int], objects: list[SceneObj], products:
             box, pls, trs = select_box(items, boxes, cfg.gripper, cfg.packing, cfg.rule, group)
             traces = [t.summary() for t in trs]
             if box is not None:
-                planned = [plan_item_motion(seq, pl, objs[pl.item.instance_id], box, cfg.box_pose, cfg.gripper,
+                planned = [plan_item_motion(seq, pl, objs[pl.item.instance_id], box, cfg.pose_for(box), cfg.gripper,
                                             cfg.motion, max_table_h) for seq, pl in enumerate(pls, 1)]
                 errors = validate_plan(planned, box, cfg.gripper, cfg.packing, cfg.motion)
                 errors += _apply_tool_push(planned, box, cfg)
@@ -688,6 +732,7 @@ def replan_remaining(prev: PlanResult, completed_count: int, failed_item_id: str
         return exact_pack(its, box, cfg.gripper, pcfg, ems_ if ems_.complete else None,
                           cfg.exact_time_budget_s, obstacles, accept=acc) if use_exact else (ems_ if ems_.complete else None)
 
+    items = _items_for_box(items, objs, cfg, box)        # 이 상자 놓는 자리 기준 집는 자리
     if cfg.tipping.enabled and cfg.tipping.all_faces:   # 가로 · 세로 · 높이 면 모두 (2026-11-27)
         items = [replace(i, allow_tipping=tip_eligible(i, cfg.packing)) for i in items]
         r = pack(items, replace(cfg.packing, allow_tipping=True))
@@ -712,7 +757,7 @@ def replan_remaining(prev: PlanResult, completed_count: int, failed_item_id: str
     size_first = lambda p: (round(p.pos_mm[2], 1), TEMP_RANK.get(p.item.temperature, 2), -p.item.volume)
     ordered = new if group else reorder_by_priority(new, box, cfg.gripper, cfg.packing, size_first, obstacles)
     h = max(i.dims_mm[2] for i in items)
-    planned = [plan_item_motion(len(in_box) + k, pl, objs[pl.item.instance_id], box, cfg.box_pose, cfg.gripper,
+    planned = [plan_item_motion(len(in_box) + k, pl, objs[pl.item.instance_id], box, cfg.pose_for(box), cfg.gripper,
                                 cfg.motion, h, cfg.tipping) for k, pl in enumerate(ordered, 1)]
     errors = validate_plan(planned, box, cfg.gripper, cfg.packing, cfg.motion, obstacles)
     errors += _apply_tool_push(planned, box, cfg, list(obstacles))

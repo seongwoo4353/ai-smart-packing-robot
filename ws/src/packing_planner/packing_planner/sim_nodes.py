@@ -37,11 +37,19 @@ class FakePerception(Node):
         super().__init__("fake_perception", **kwargs)
         self.declare_parameter("plan_frame", "shelf")
         self.declare_parameter("default_inventory", '{"빼빼로": 1, "오레오": 1, "몽쉘": 1, "마이쮸": 1}')   # 실제 물건 1개씩
-        self.declare_parameter("origin_m", [0.15, -0.18])
-        self.declare_parameter("table_z_m", 0.034)
+        self.declare_parameter("layout", "holes")       # holes: 작업대 Y− 쪽 홈 위 (2026-11-28 실측) / rows: 이전 줄 배치
+        self.declare_parameter("origin_m", [0.15, -0.18])   # rows 일 때만
+        self.declare_parameter("table_z_m", -1.0)           # < 0 이면 작업대 실측 평면 (holes) / 0.034 (rows)
         # 실제 YOLO 처럼 클래스 이름만 보내기: {"P001": "peppero_almond", ...} (JSON). 비어 있으면 product_id 를 보냄
         self.declare_parameter("class_names", "")
         self._products = load_product_seed(*seed_paths())
+        # 상자 놓는 자리 (시드 = DB Box.corners) 는 피해서 물건을 둔다 (2026-11-28 제약)
+        from .box_frame import box_poses_from_specs, box_region
+        from .ontology import load_box_seed
+        from .planner import to_box
+        specs = load_box_seed(seed_paths()[0])
+        poses = box_poses_from_specs(specs)
+        self._keepout = [box_region(poses[b.box_id], to_box(b).inner_mm, 10.0) for b in specs if b.box_id in poses]
         self._inventory = json.loads(self.get_parameter("default_inventory").value)
         self.create_subscription(String, "/perception/inventory", self._on_inventory, LATCHED)
         self.create_service(PerceptionObjects, "/perception/objects", self._on_objects)
@@ -55,9 +63,11 @@ class FakePerception(Node):
             self.get_logger().warn(f"/perception/inventory 해석 실패: {msg.data!r} ({e})")
 
     def _on_objects(self, req, res):
+        tz = self.get_parameter("table_z_m").value
         objs, warns = inventory_to_scene(self._inventory, self._products,
                                          tuple(self.get_parameter("origin_m").value),
-                                         table_z_m=self.get_parameter("table_z_m").value)
+                                         table_z_m=None if tz < 0 else tz,
+                                         layout=self.get_parameter("layout").value, keepout=self._keepout)
         for w in warns:
             self.get_logger().warn(w)
         res.header.frame_id = self.get_parameter("plan_frame").value

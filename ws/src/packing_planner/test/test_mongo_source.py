@@ -147,3 +147,46 @@ def test_missing_db_product_filled_from_seed():
     assert set(cat.products) == {"P001", "P002", "P003", "P004"}
     assert cat.products[db_products[0]["product_id"]].height_mm == 99
     assert any("P004" in w and "시드" in w for w in cat.warnings)
+
+
+# ---------------------------------------------------------------- MongoDB 인식 결과 → 작업대 물건 (2026-11-28, observe_pick.py)
+def _inst(iid, pid, cls, x, y, z, yaw):
+    return {"instance_id": iid, "product_id": pid, "class_name": cls, "perception_result_id": "PR_T", "yaw_deg": yaw,
+            "instance_pose": {"position": {"x": x, "y": y, "z": z}, "orientation": {"x": 0, "y": 0, "z": 0, "w": 1},
+                              "frame_id": "base"}}
+
+
+def test_scene_from_instances_flat_and_standing():
+    import math
+    from packing_planner.box_selector import measure_from_pose
+    from packing_planner.mongo_source import scene_from_instances
+    from packing_planner.ontology import load_product_seed
+    products = load_product_seed(*seed_paths())
+    insts = [_inst("I1", "P002", "OREO_original", 400.0, -200.0, 34 + 52, 30.0),   # 오레오 눕힘, 윗면 86mm
+             _inst("I2", "P004", "pie", 300.0, -300.0, 34 + 202, 0.0),             # 몽쉘 옆으로 세움, 윗면 236mm
+             _inst("I3", None, "peppero_almond", 250.0, -150.0, 34 + 25, -90.0)]   # product_id 없음 → 이름
+    objs, warns = scene_from_instances(insts, products, 0.034, [{"class_name": "OREO_original", "confidence": 0.93}])
+    o1, o2, o3 = objs
+    assert (o1.x_m, o1.y_m) == pytest.approx((0.400, -0.200)) and o1.confidence == pytest.approx(0.93)
+    assert o1.z_m == pytest.approx(0.034 + 0.026)                       # 중심 = 작업면 + 높이/2
+    L, W, H, yaw = measure_from_pose((0.222, 0.052, 0.052), o1.quat)
+    assert (L, H) == pytest.approx((222, 52)) and math.degrees(yaw) == pytest.approx(30.0, abs=1e-6)
+    L, W, H, _ = measure_from_pose((0.235, 0.202, 0.058), o2.quat)     # 옆으로 세움 → 높이 = width 202
+    assert H == pytest.approx(202) and o2.z_m == pytest.approx(0.034 + 0.101)
+    assert any("옆으로 세워" in w for w in warns)
+    assert o3.product_id == "peppero_almond"                            # 노드가 resolve_class 로 P001 을 찾음
+
+
+def test_planner_plans_from_db_instances():
+    from packing_planner.mongo_source import scene_from_instances
+    from packing_planner.ontology import load_box_seed, load_product_seed
+    from packing_planner.planner import plan_in_boxes
+    from packing_planner.transforms import BoxPose
+    products = load_product_seed(*seed_paths())
+    insts = [_inst("I1", "P001", "peppero_almond", 232.0, -224.0, 59.0, 0.0),
+             _inst("I2", "P003", "jelly_red", 213.0, -514.0, 46.0, 0.0)]
+    objs, _ = scene_from_instances(insts, products, 0.034)
+    res = plan_in_boxes({"P001": 1, "P003": 1}, objs, products, load_box_seed(seed_paths()[0]),
+                        PlannerConfig(box_pose=BoxPose(0.30, -0.25, 0.0, 0.0)))
+    assert res.success and res.box.box_id == "B001"
+    assert {it.instance_id for it in res.items} == {"I1", "I2"}

@@ -242,13 +242,16 @@ def exact_pack(items: list[Item], box: Box, grip: GripperSpec, cfg: PackingConfi
 #   EMS 가 못 넣은 상자도 분기 한정은 끝까지 찾아본다 (그리디가 놓친 배치를 찾을 수 있음)
 # =============================================================================================
 def select_box_exact(items: list[Item], boxes: list[Box], grip: GripperSpec, cfg: PackingConfig,
-                     preferred_box_id: str = "", time_budget_s: float = 2.0, accept=None
+                     preferred_box_id: str = "", time_budget_s: float = 2.0, accept=None, items_for=None
                      ) -> tuple[ExactResult | None, list[str]]:
     """accept(placements, box) -> 오류 목록: 배치를 실행할 수 있는지 (손가락 자리 · 도구로 밀어 넣을 길).
-    분기 한정이 실행할 수 있는 배치 중에서만 답을 고른다."""
+    분기 한정이 실행할 수 있는 배치 중에서만 답을 고른다.
+    items_for(box) -> 물건 목록: 상자마다 놓는 자리가 달라 집는 자리(동작 시간용)를 상자별로 바꿀 때."""
+    all_items = items
     traces: list[str] = []
     for b in sorted(boxes, key=lambda b: (b.box_id != preferred_box_id, b.volume)):
         bx = Box(b.box_id, (max(b.inner_mm[:2]), min(b.inner_mm[:2]), b.inner_mm[2]))
+        items = items_for(bx) if items_for else all_items
         why = quick_reject(items, bx, cfg)                                    # [3]
         if why:
             traces.append(f"{b.box_id}: 빠른 탈락 ({why})")

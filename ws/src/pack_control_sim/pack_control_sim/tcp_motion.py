@@ -42,7 +42,7 @@ class ControlConfig:
     transit_clearance_mm: float = 80.0       # 이동 높이 여유
     grasp_depth_max_mm: float = 20.0         # 파지 깊이 = min(20, 0.6 × 높이)
     release_gap_mm: float = 2.0              # 놓을 때 바닥 위 띄우는 높이
-    finger_axis: str = "y"                   # RG2 손가락이 닫히는 TCP 축 (x | y) [확인 필요]
+    finger_axis: str = "x"                   # RG2 손가락이 닫히는 TCP 축. 2026-11-28 실물: "x" (아래 보는 자세에서 도구 x 방향 = A − C + 180°)
     tool_b_deg: float = 180.0                # 툴이 아래를 향함
     station: tuple[float, float, float] = (0.40, -0.05, 0.0)   # 멈춤턱 x, y [m], 미는 방향 yaw [deg] [확인 필요]
     stopper_height_mm: float = 8.0
