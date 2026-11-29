@@ -23,7 +23,11 @@ db_server: 실제 MongoDB · 온톨로지를 쓰는 DB 노드 (integration_mock 
     요청 order_id, instances_json (ProductInstance 배열) → success, message
     좌표가 m 면 mm 로 바꾸고, product_id 가 비면 class_name 으로 채움 (db_server/instances.py)
 
-아직 안 한 것 (mock_db 에만 있음): /db/box, /db/save_run, /db/order 구독
+- Topic   /db/order        std_msgs/String (구독) : 음성 노드 Order JSON → order_id 로 upsert
+- Service /db/save_run     packing_interfaces/srv/SaveRun : 적재 완료 · 실패 → PackingResult upsert + Order 갱신
+- Service /db/box          packing_interfaces/srv/DbBox   : 상자 목록 (size "" = 전체, 작은 것부터)
+  (db_server/records.py, 형식은 integration_mock/mock_db.py 와 같음. box_id 는 DB 값 B001 · B002 · B003)
+→ mock_db 가 하던 일을 모두 실제 MongoDB 로 한다. mock_db 와 동시에 띄우지 않는다
 
 파라미터
 - ontology_path : packing.ttl 경로 (기본: 현재 폴더에서 위로 data/ontology/packing.ttl 찾기)
@@ -34,9 +38,12 @@ db_server: 실제 MongoDB · 온톨로지를 쓰는 DB 노드 (integration_mock 
 """
 import rclpy
 from rclpy.node import Node
+from std_msgs.msg import String
 
-from packing_interfaces.srv import OntologyDict, SaveInstances
+from packing_interfaces.msg import BoxSpec
+from packing_interfaces.srv import DbBox, OntologyDict, SaveInstances, SaveRun
 from db_server.instances import save_instances
+from db_server.records import list_boxes, save_order, save_run
 from db_server.ontology_dict import DB_NAME, find_upward, make_response, mongo_uri
 
 
@@ -55,6 +62,9 @@ class DbServer(Node):
 
         self.create_service(OntologyDict, "/ontology/dict", self.on_ontology_dict)
         self.create_service(SaveInstances, "/db/save_instances", self.on_save_instances)
+        self.create_service(SaveRun, "/db/save_run", self.on_save_run)
+        self.create_service(DbBox, "/db/box", self.on_box)
+        self.create_subscription(String, "/db/order", self.on_order, 10)
         self._db = None
         self.get_logger().info(f"db_server 준비 (온톨로지 {self.ttl or '없음'}, MongoDB {'설정됨' if self.uri else '없음'})")
 
@@ -78,6 +88,40 @@ class DbServer(Node):
             res.success, res.message = save_instances(db, req.instances_json, req.order_id)
         (self.get_logger().info if res.success else self.get_logger().warn)(
             f"/db/save_instances {req.order_id or '-'} → {res.message}")
+        return res
+
+    def on_order(self, msg):
+        db = self.db()
+        if db is None:
+            self.get_logger().error("/db/order 받음, 그런데 MongoDB 연결 안 됨 → 저장 못 함")
+            return
+        ok, m = save_order(db, msg.data)
+        (self.get_logger().info if ok else self.get_logger().error)(f"/db/order → {m}")
+
+    def on_save_run(self, req, res):
+        db = self.db()
+        if db is None:
+            res.success, res.message = False, "DB_ERROR: MongoDB 연결 안 됨"
+        else:
+            res.success, res.message = save_run(db, req.order_id, req.packing_result_json, req.order_json)
+        (self.get_logger().info if res.success and "경고" not in res.message else self.get_logger().warn)(
+            f"/db/save_run {req.order_id or '-'} → {res.message}")
+        return res
+
+    def on_box(self, req, res):
+        db = self.db()
+        if db is None:
+            res.success, res.message = False, "DB_ERROR: MongoDB 연결 안 됨"
+            return res
+        boxes, res.message = list_boxes(db, req.size)
+        for b in boxes:
+            m = BoxSpec()
+            m.box_id, m.box_name, m.size, m.label = b["box_id"], b["box_name"], b["size"], b["label"]
+            m.length, m.width, m.height = b["length"], b["width"], b["height"]
+            m.outer_mm.x, m.outer_mm.y, m.outer_mm.z = (float(v) for v in b["outer_mm"])
+            res.boxes.append(m)
+        res.success = bool(res.boxes)
+        self.get_logger().info(f"/db/box size={req.size!r} → {res.message}")
         return res
 
     def on_ontology_dict(self, req, res):
