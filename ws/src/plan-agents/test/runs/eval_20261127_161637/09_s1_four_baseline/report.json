@@ -1,0 +1,234 @@
+{
+ "box_id": "2",
+ "finished": false,
+ "steps": [
+  {
+   "step": 1,
+   "instance_id": "pie#1",
+   "product_id": "pie",
+   "pos_mm": [
+    6.0,
+    16.0,
+    0.0
+   ],
+   "size_mm": [
+    230.0,
+    60.0,
+    110.0
+   ],
+   "center_mm": [
+    121.0,
+    46.0,
+    55.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 60.0,
+   "layer_z_mm": 0.0,
+   "state": "accepted"
+  },
+  {
+   "step": 2,
+   "instance_id": "OREO_original#1",
+   "product_id": "OREO_original",
+   "pos_mm": [
+    6.0,
+    102.0,
+    0.0
+   ],
+   "size_mm": [
+    220.0,
+    50.0,
+    50.0
+   ],
+   "center_mm": [
+    116.0,
+    127.0,
+    25.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 50.0,
+   "layer_z_mm": 0.0,
+   "state": "planned"
+  },
+  {
+   "step": 3,
+   "instance_id": "pepero_almond#1",
+   "product_id": "pepero_almond",
+   "pos_mm": [
+    6.0,
+    102.0,
+    50.0
+   ],
+   "size_mm": [
+    160.0,
+    20.0,
+    90.0
+   ],
+   "center_mm": [
+    86.0,
+    112.0,
+    95.0
+   ],
+   "yaw_in_box_deg": null,
+   "tipped": true,
+   "grip_width_mm": 20.0,
+   "layer_z_mm": 50.0,
+   "state": "planned"
+  },
+  {
+   "step": 4,
+   "instance_id": "jelly_red#1",
+   "product_id": "jelly_red",
+   "pos_mm": [
+    232.0,
+    102.0,
+    0.0
+   ],
+   "size_mm": [
+    10.0,
+    30.0,
+    120.0
+   ],
+   "center_mm": [
+    237.0,
+    117.0,
+    60.0
+   ],
+   "yaw_in_box_deg": null,
+   "tipped": true,
+   "grip_width_mm": 30.0,
+   "layer_z_mm": 0.0,
+   "state": "planned"
+  }
+ ],
+ "tried": {
+  "1": false,
+  "2": true
+ },
+ "events": [
+  {
+   "t": 1795763930.97,
+   "kind": "observe_table",
+   "n": 4,
+   "unknown": []
+  },
+  {
+   "t": 1795763930.97,
+   "kind": "try_pack",
+   "box_id": "1",
+   "complete": false,
+   "order": null,
+   "group": false,
+   "plan_id": null
+  },
+  {
+   "t": 1795763930.98,
+   "kind": "try_pack",
+   "box_id": "2",
+   "complete": true,
+   "order": null,
+   "group": false,
+   "plan_id": "P1"
+  },
+  {
+   "t": 1795763930.98,
+   "kind": "commit",
+   "plan_id": "P1",
+   "box_id": "2",
+   "reason": "baseline: 작은 상자부터 첫 성공",
+   "params": {
+    "order": null,
+    "group_same_kind": false
+   }
+  },
+  {
+   "t": 1795763930.98,
+   "kind": "execute",
+   "step": 1,
+   "instance": "pie#1",
+   "tipped": false
+  },
+  {
+   "t": 1795763930.98,
+   "kind": "verify",
+   "step": 1,
+   "status": "offset",
+   "error_mm": 29.4
+  },
+  {
+   "t": 1795763930.98,
+   "kind": "retry",
+   "step": 1,
+   "n": 1
+  },
+  {
+   "t": 1795763930.98,
+   "kind": "verify",
+   "step": 1,
+   "status": "offset",
+   "error_mm": 29.8
+  },
+  {
+   "t": 1795763930.98,
+   "kind": "retry",
+   "step": 1,
+   "n": 2
+  },
+  {
+   "t": 1795763930.98,
+   "kind": "verify",
+   "step": 1,
+   "status": "offset",
+   "error_mm": 30.0
+  },
+  {
+   "t": 1795763930.98,
+   "kind": "accept",
+   "step": 1,
+   "reason": "baseline: 재시도 소진",
+   "blocked": [
+    2,
+    3,
+    4
+   ]
+  },
+  {
+   "t": 1795763931.08,
+   "kind": "replan",
+   "ok": false
+  },
+  {
+   "t": 1795763931.08,
+   "kind": "abort",
+   "reason": "재계획 실패"
+  }
+ ],
+ "mode": "baseline",
+ "faults": [
+  "1:offset:0:30:always"
+ ],
+ "judge": {
+  "box": "2",
+  "gt": "2",
+  "box_ok": true,
+  "finished": false,
+  "aborted": true,
+  "verify_problems": 3,
+  "retries": 2,
+  "replans": 1,
+  "try_packs": 2,
+  "unverified_exec": 0,
+  "case": 9,
+  "scene": "s1_four",
+  "faults": "1:offset:0:30:always",
+  "mode": "baseline",
+  "sec": 0.1,
+  "tool_calls": "",
+  "tokens": "",
+  "error": "",
+  "method": ""
+ },
+ "llm": {}
+}

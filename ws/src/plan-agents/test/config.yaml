@@ -1,0 +1,85 @@
+# 정리 방법 · 최소 상자 결정 에이전트 시험 환경 설정
+
+llm:
+  model: gpt-4o            # 팀 음성 파트 기본값과 같음 (voice_processing/config.py)
+  temperature: 0
+  max_tool_calls: 60       # 무한 루프 방지
+  # 키 찾는 순서: 환경변수 OPENAI_API_KEY → 이 폴더 .env → env_fallback
+  env_fallback: /home/ms-01/Desktop/claude/cobot2/ws/src/voice_processing/resource/.env
+
+data:
+  ontology: data/ontology_dict.json   # 나중에 ROS /ontology/dict 로 바꿈
+  boxes: data/boxes.json
+
+packing:
+  allow_tipping: true      # 밀어서 세우기 · 눕히기 (계획 파트 2026-11-27 제안: 기본 on)
+  tolerance_mm: 6.0        # 팀 결정: 측정 오차 6mm
+  height_margin_mm: 6.0
+
+closed_loop:
+  pos_tol_mm: 10.0         # 목표 위치와 실제 위치 차이 허용치
+  yaw_tol_deg: 10.0
+  max_retry: 2             # 같은 단계 다시 놓기 최대 횟수 (팀 미정 N, 시험값)
+
+cameras:
+  # 손목 = RealSense, 고정 = C270 (2026-11-27 사용자)
+  wrist:
+    kind: ros              # ros | v4l | file | none
+    color_topic: /camera/color/image_raw
+    depth_topic: /camera/aligned_depth_to_color/image_raw
+  fixed:
+    kind: v4l
+    device: /dev/video8    # C270 HD WEBCAM (video8 / video9 중 영상 장치는 보통 짝수)
+    width: 1280
+    height: 720
+
+detector:
+  kind: mock               # mock | yolo  (YOLO 4종 모델 학습 중 → 완성되면 yolo)
+  yolo_model: ""           # 예: /home/ms-01/.../best.pt
+  conf: 0.5
+  # 2D 인식으로는 어느 변이 위를 향하는지 모름 → 물건별 작업대 기본 자세 (몽쉘은 옆으로 세워 둠: 눕히면 RG2로 못 집음)
+  default_up_axis:
+    pie: width
+    pringles_can: length    # 원통 · 육각기둥은 세운 자세 (긴 변 = 높이가 위)
+    drink_can: length
+    hex_gift: length
+    hex_tea: length
+  # YOLO 클래스 이름 → DB 키 (인지 철자가 다르면 여기서 바꿈)
+  class_map:
+    peppero_almond: pepero_almond
+    pepero_almond: pepero_almond
+    OREO_original: OREO_original
+    pie: pie
+    jelly_red: jelly_red
+
+workspace:
+  # 선반 좌표계 mm (cobot2 planner.yaml · robot.yaml 값. [확인 필요] 표시 값은 가정)
+  home_tcp_mm: [367.4, 3.1, 219.3]     # robot.yaml home 실측 TCP
+  box_origin_mm: [450.0, -300.0, 0.0]  # planner.yaml box_pose (상자 내부 바닥 모서리) [확인 필요]
+  box_yaw_deg: 0.0                     # 상자 긴 변 = 선반 x축
+  stopper_mm: [400.0, -50.0]           # planner.yaml 멈춤턱 station [확인 필요]
+  clearance_mm: 30.0                   # robot.yaml: 넘어야 할 가장 높은 것 + 쥔 물건 + 30
+
+motion_cost:                           # 움직임 비용 (작을수록 좋음)
+  tcp_speed_mm_s: 150.0                # 시간 추정용 (첫 시험 저속 기준 가정)
+  wrist_deg_s: 30.0                    # robot.yaml movej_vel_deg_s
+  grip_s: 1.5                          # 잡기 · 놓기 한 번 (그리퍼 여닫기)
+  tip_s: 10.0                          # 멈춤턱 밀어서 세우기 · 눕히기 + 다시 인식 + 다시 잡기 [가정]
+  w_rot_mm_per_deg: 2.0                # 손목 1° = 이동 2mm 로 환산
+
+rules:                                 # 포장 조건 (2026-11-27 사용자). 어기면 확정 거부, 최소 상자도 조건을 지키는 배치로만 판단
+  same_temperature: true               # 같은 온도끼리
+  cold_bottom: true                    # 차가운 것 아래 (바닥 또는 차가운 물건 위에만)
+  heavy_bottom: true                   # 무거운 것 아래
+  valuable_top: true                   # 귀중품은 위로 (마지막에, 위에 아무것도 없게)
+  same_attributes: true                # 같은 속성끼리 모으기: 속성 = 온도 + 무게 구간 + 귀중품 여부 (2026-11-27 사용자)
+  weight_bands_g: [100, 250]           # 무게 구간 경계: 가벼움 < 100 ≤ 보통 < 250 ≤ 무거움 [가정]
+  same_kind: false                     # 같은 상품끼리 (product_id 기준)
+
+preferences:                           # 선호 (어겨도 거부하지 않고 순위만 바꿈)
+  # '아래 부분이 꽉 차 있으면 좋다' (2026-11-27 사용자): 바닥 채움률 = 바닥에 닿은 물건 바닥 면적 / 상자 바닥 면적
+  # optimize_motion 순위 점수 = 움직임 예상(초) + floor_fill_weight_s × (1 − 바닥 채움률)
+  floor_fill_weight_s: 40.0            # 바닥 10% 더 채우기 = 움직임 4초 (가정, 조절)
+  # 조건 탐색 2단계 (기본 한도로 못 찾았지만 조건 없이는 들어갈 때만): 확인 자리 수 · 시간 상한
+  deep_search_nodes: 300000
+  deep_search_time_s: 90

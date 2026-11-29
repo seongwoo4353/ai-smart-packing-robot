@@ -1,0 +1,70 @@
+{
+ "description": "빼빼로 2 + 마이쮸 2",
+ "fixed_camera": [
+  {
+   "class": "peppero_almond",
+   "conf": 0.9,
+   "bbox_xyxy": [
+    100,
+    200,
+    220,
+    300
+   ],
+   "up_axis": "depth",
+   "table_xy_mm": [
+    320.0,
+    120.0
+   ],
+   "table_yaw_deg": 0.0
+  },
+  {
+   "class": "peppero_almond",
+   "conf": 0.9,
+   "bbox_xyxy": [
+    250,
+    200,
+    370,
+    300
+   ],
+   "up_axis": "depth",
+   "table_xy_mm": [
+    430.0,
+    120.0
+   ],
+   "table_yaw_deg": 90.0
+  },
+  {
+   "class": "jelly_red",
+   "conf": 0.9,
+   "bbox_xyxy": [
+    400,
+    200,
+    520,
+    300
+   ],
+   "up_axis": "depth",
+   "table_xy_mm": [
+    540.0,
+    120.0
+   ],
+   "table_yaw_deg": 0.0
+  },
+  {
+   "class": "jelly_red",
+   "conf": 0.9,
+   "bbox_xyxy": [
+    550,
+    200,
+    670,
+    300
+   ],
+   "up_axis": "depth",
+   "table_xy_mm": [
+    650.0,
+    120.0
+   ],
+   "table_yaw_deg": 90.0
+  }
+ ],
+ "_note": "table_xy_mm · table_yaw_deg: 선반 좌표계(mm, deg) 가정값. 실제는 인지(고정 카메라 + 보정)에서"
+}

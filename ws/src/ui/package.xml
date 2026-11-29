@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>ui</name>
+  <version>0.0.1</version>
+  <description>Phase 1 간이 웹 UI (FastAPI): 사용자 모드(음성 주문 · 대시보드) + 개발자 모드(시스템 점검 · 그래프 · 노드 · 파라미터)</description>
+  <maintainer email="todo@todo.todo">cobot2 team</maintainer>
+  <license>TODO</license>
+
+  <depend>rclpy</depend>
+  <depend>std_msgs</depend>
+  <depend>std_srvs</depend>
+  <depend>action_msgs</depend>
+  <depend>rcl_interfaces</depend>
+  <depend>packing_interfaces</depend>
+  <exec_depend>python3-fastapi</exec_depend>
+  <exec_depend>python3-uvicorn</exec_depend>
+  <!-- 안내 방송 announcer: pip edge-tts (없으면 로그만) · ffmpeg(ffplay) · alsa-utils(aplay) -->
+  <exec_depend>ffmpeg</exec_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

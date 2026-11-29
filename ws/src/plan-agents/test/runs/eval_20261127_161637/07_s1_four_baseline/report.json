@@ -1,0 +1,276 @@
+{
+ "box_id": "2",
+ "finished": true,
+ "steps": [
+  {
+   "step": 1,
+   "instance_id": "pie#1",
+   "product_id": "pie",
+   "pos_mm": [
+    6.0,
+    16.0,
+    0.0
+   ],
+   "size_mm": [
+    230.0,
+    60.0,
+    110.0
+   ],
+   "center_mm": [
+    121.0,
+    46.0,
+    55.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 60.0,
+   "layer_z_mm": 0.0,
+   "state": "verified"
+  },
+  {
+   "step": 2,
+   "instance_id": "OREO_original#1",
+   "product_id": "OREO_original",
+   "pos_mm": [
+    6.0,
+    102.0,
+    0.0
+   ],
+   "size_mm": [
+    220.0,
+    50.0,
+    50.0
+   ],
+   "center_mm": [
+    116.0,
+    127.0,
+    25.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 50.0,
+   "layer_z_mm": 0.0,
+   "state": "accepted"
+  },
+  {
+   "step": 3,
+   "instance_id": "pepero_almond#1",
+   "product_id": "pepero_almond",
+   "pos_mm": [
+    6.0,
+    87.4,
+    0.0
+   ],
+   "size_mm": [
+    160.0,
+    20.0,
+    90.0
+   ],
+   "center_mm": [
+    86.0,
+    97.4,
+    45.0
+   ],
+   "yaw_in_box_deg": null,
+   "tipped": true,
+   "grip_width_mm": 20.0,
+   "layer_z_mm": 0.0,
+   "state": "verified"
+  },
+  {
+   "step": 4,
+   "instance_id": "jelly_red#1",
+   "product_id": "jelly_red",
+   "pos_mm": [
+    172.0,
+    87.4,
+    0.0
+   ],
+   "size_mm": [
+    30.0,
+    10.0,
+    120.0
+   ],
+   "center_mm": [
+    187.0,
+    92.4,
+    60.0
+   ],
+   "yaw_in_box_deg": null,
+   "tipped": true,
+   "grip_width_mm": 30.0,
+   "layer_z_mm": 0.0,
+   "state": "verified"
+  }
+ ],
+ "tried": {
+  "1": false,
+  "2": true
+ },
+ "events": [
+  {
+   "t": 1795763896.81,
+   "kind": "observe_table",
+   "n": 4,
+   "unknown": []
+  },
+  {
+   "t": 1795763896.81,
+   "kind": "try_pack",
+   "box_id": "1",
+   "complete": false,
+   "order": null,
+   "group": false,
+   "plan_id": null
+  },
+  {
+   "t": 1795763896.82,
+   "kind": "try_pack",
+   "box_id": "2",
+   "complete": true,
+   "order": null,
+   "group": false,
+   "plan_id": "P1"
+  },
+  {
+   "t": 1795763896.82,
+   "kind": "commit",
+   "plan_id": "P1",
+   "box_id": "2",
+   "reason": "baseline: 작은 상자부터 첫 성공",
+   "params": {
+    "order": null,
+    "group_same_kind": false
+   }
+  },
+  {
+   "t": 1795763896.82,
+   "kind": "execute",
+   "step": 1,
+   "instance": "pie#1",
+   "tipped": false
+  },
+  {
+   "t": 1795763896.82,
+   "kind": "verify",
+   "step": 1,
+   "status": "ok",
+   "error_mm": 2.8
+  },
+  {
+   "t": 1795763896.82,
+   "kind": "execute",
+   "step": 2,
+   "instance": "OREO_original#1",
+   "tipped": false
+  },
+  {
+   "t": 1795763896.82,
+   "kind": "verify",
+   "step": 2,
+   "status": "offset",
+   "error_mm": 13.8
+  },
+  {
+   "t": 1795763896.82,
+   "kind": "retry",
+   "step": 2,
+   "n": 1
+  },
+  {
+   "t": 1795763896.82,
+   "kind": "verify",
+   "step": 2,
+   "status": "offset",
+   "error_mm": 14.1
+  },
+  {
+   "t": 1795763896.82,
+   "kind": "retry",
+   "step": 2,
+   "n": 2
+  },
+  {
+   "t": 1795763896.82,
+   "kind": "verify",
+   "step": 2,
+   "status": "offset",
+   "error_mm": 11.4
+  },
+  {
+   "t": 1795763896.82,
+   "kind": "accept",
+   "step": 2,
+   "reason": "baseline: 재시도 소진",
+   "blocked": [
+    3
+   ]
+  },
+  {
+   "t": 1795763896.83,
+   "kind": "replan",
+   "ok": true,
+   "n": 2
+  },
+  {
+   "t": 1795763896.83,
+   "kind": "execute",
+   "step": 3,
+   "instance": "pepero_almond#1",
+   "tipped": true
+  },
+  {
+   "t": 1795763896.83,
+   "kind": "verify",
+   "step": 3,
+   "status": "ok",
+   "error_mm": 1.8
+  },
+  {
+   "t": 1795763896.83,
+   "kind": "execute",
+   "step": 4,
+   "instance": "jelly_red#1",
+   "tipped": true
+  },
+  {
+   "t": 1795763896.83,
+   "kind": "verify",
+   "step": 4,
+   "status": "ok",
+   "error_mm": 2.8
+  },
+  {
+   "t": 1795763896.83,
+   "kind": "final_check",
+   "ok": true,
+   "pending": []
+  }
+ ],
+ "mode": "baseline",
+ "faults": [
+  "2:offset:0:14:always"
+ ],
+ "judge": {
+  "box": "2",
+  "gt": "2",
+  "box_ok": true,
+  "finished": true,
+  "aborted": false,
+  "verify_problems": 3,
+  "retries": 2,
+  "replans": 1,
+  "try_packs": 2,
+  "unverified_exec": 0,
+  "case": 7,
+  "scene": "s1_four",
+  "faults": "2:offset:0:14:always",
+  "mode": "baseline",
+  "sec": 0.0,
+  "tool_calls": "",
+  "tokens": "",
+  "error": "",
+  "method": ""
+ },
+ "llm": {}
+}

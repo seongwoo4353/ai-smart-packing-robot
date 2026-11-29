@@ -1,0 +1,1419 @@
+{
+ "box_id": "2",
+ "finished": true,
+ "round": 1,
+ "left_on_table": [],
+ "route": {
+  "before_s": 170.3,
+  "after_s": 169.6,
+  "before_path_mm": 15038,
+  "after_path_mm": 14934,
+  "old_order": [
+   "fit_warm_light#1",
+   "fit_warm_light#2",
+   "fit_warm_light#3",
+   "fit_warm_light#4",
+   "fit_warm_light#9",
+   "fit_warm_light#8",
+   "fit_warm_light#7",
+   "fit_warm_light#5",
+   "fit_warm_light#6"
+  ],
+  "new_order": [
+   "fit_warm_light#1",
+   "fit_warm_light#2",
+   "fit_warm_light#9",
+   "fit_warm_light#4",
+   "fit_warm_light#8",
+   "fit_warm_light#5",
+   "fit_warm_light#3",
+   "fit_warm_light#7",
+   "fit_warm_light#6"
+  ]
+ },
+ "motion": {
+  "est_seconds": 169.6,
+  "path_mm": 14934,
+  "wrist_deg": 90,
+  "tips": 4,
+  "per_step": [
+   {
+    "step": 1,
+    "instance_id": "fit_warm_light#1",
+    "path_mm": 1149,
+    "wrist_deg": 90,
+    "tipped": false
+   },
+   {
+    "step": 2,
+    "instance_id": "fit_warm_light#2",
+    "path_mm": 1780,
+    "wrist_deg": 0,
+    "tipped": true
+   },
+   {
+    "step": 3,
+    "instance_id": "fit_warm_light#9",
+    "path_mm": 2316,
+    "wrist_deg": 0,
+    "tipped": true
+   },
+   {
+    "step": 4,
+    "instance_id": "fit_warm_light#4",
+    "path_mm": 1952,
+    "wrist_deg": 0,
+    "tipped": true
+   },
+   {
+    "step": 5,
+    "instance_id": "fit_warm_light#8",
+    "path_mm": 1404,
+    "wrist_deg": 0,
+    "tipped": false
+   },
+   {
+    "step": 6,
+    "instance_id": "fit_warm_light#5",
+    "path_mm": 1900,
+    "wrist_deg": 0,
+    "tipped": true
+   },
+   {
+    "step": 7,
+    "instance_id": "fit_warm_light#3",
+    "path_mm": 1273,
+    "wrist_deg": 0,
+    "tipped": false
+   },
+   {
+    "step": 8,
+    "instance_id": "fit_warm_light#7",
+    "path_mm": 1465,
+    "wrist_deg": 0,
+    "tipped": false
+   },
+   {
+    "step": 9,
+    "instance_id": "fit_warm_light#6",
+    "path_mm": 1411,
+    "wrist_deg": 0,
+    "tipped": false
+   }
+  ],
+  "floor_fill": 0.517,
+  "route_saving_s": 0.7
+ },
+ "workspace": {
+  "home_mm": [
+   367.4,
+   3.1,
+   219.3
+  ],
+  "box_origin_mm": [
+   450.0,
+   -300.0,
+   0.0
+  ],
+  "box_yaw_deg": 0.0,
+  "stopper_mm": [
+   400.0,
+   -50.0
+  ],
+  "picks": [
+   {
+    "instance_id": "fit_warm_light#1",
+    "product_id": "fit_warm_light",
+    "xy": [
+     320.0,
+     60.0
+    ],
+    "yaw_deg": 0.0,
+    "dims_mm": [
+     96.0,
+     69.0,
+     41.0
+    ]
+   },
+   {
+    "instance_id": "fit_warm_light#2",
+    "product_id": "fit_warm_light",
+    "xy": [
+     430.0,
+     60.0
+    ],
+    "yaw_deg": 90.0,
+    "dims_mm": [
+     96.0,
+     69.0,
+     41.0
+    ]
+   },
+   {
+    "instance_id": "fit_warm_light#3",
+    "product_id": "fit_warm_light",
+    "xy": [
+     540.0,
+     60.0
+    ],
+    "yaw_deg": 0.0,
+    "dims_mm": [
+     96.0,
+     69.0,
+     41.0
+    ]
+   },
+   {
+    "instance_id": "fit_warm_light#4",
+    "product_id": "fit_warm_light",
+    "xy": [
+     650.0,
+     60.0
+    ],
+    "yaw_deg": 90.0,
+    "dims_mm": [
+     96.0,
+     69.0,
+     41.0
+    ]
+   },
+   {
+    "instance_id": "fit_warm_light#5",
+    "product_id": "fit_warm_light",
+    "xy": [
+     320.0,
+     160.0
+    ],
+    "yaw_deg": 0.0,
+    "dims_mm": [
+     96.0,
+     69.0,
+     41.0
+    ]
+   },
+   {
+    "instance_id": "fit_warm_light#6",
+    "product_id": "fit_warm_light",
+    "xy": [
+     430.0,
+     160.0
+    ],
+    "yaw_deg": 90.0,
+    "dims_mm": [
+     96.0,
+     69.0,
+     41.0
+    ]
+   },
+   {
+    "instance_id": "fit_warm_light#7",
+    "product_id": "fit_warm_light",
+    "xy": [
+     540.0,
+     160.0
+    ],
+    "yaw_deg": 0.0,
+    "dims_mm": [
+     96.0,
+     69.0,
+     41.0
+    ]
+   },
+   {
+    "instance_id": "fit_warm_light#8",
+    "product_id": "fit_warm_light",
+    "xy": [
+     650.0,
+     160.0
+    ],
+    "yaw_deg": 90.0,
+    "dims_mm": [
+     96.0,
+     69.0,
+     41.0
+    ]
+   },
+   {
+    "instance_id": "fit_warm_light#9",
+    "product_id": "fit_warm_light",
+    "xy": [
+     320.0,
+     260.0
+    ],
+    "yaw_deg": 0.0,
+    "dims_mm": [
+     96.0,
+     69.0,
+     41.0
+    ]
+   }
+  ],
+  "waypoints": [
+   [
+    367.4,
+    3.1,
+    219.3,
+    0
+   ],
+   [
+    320.0,
+    60.0,
+    221.0,
+    1
+   ],
+   [
+    320.0,
+    60.0,
+    41.0,
+    1
+   ],
+   [
+    320.0,
+    60.0,
+    221.0,
+    1
+   ],
+   [
+    500.5,
+    -246.0,
+    221.0,
+    1
+   ],
+   [
+    500.5,
+    -246.0,
+    41.0,
+    1
+   ],
+   [
+    500.5,
+    -246.0,
+    221.0,
+    1
+   ],
+   [
+    430.0,
+    60.0,
+    276.0,
+    2
+   ],
+   [
+    430.0,
+    60.0,
+    41.0,
+    2
+   ],
+   [
+    430.0,
+    60.0,
+    276.0,
+    2
+   ],
+   [
+    400.0,
+    -50.0,
+    276.0,
+    2
+   ],
+   [
+    400.0,
+    -50.0,
+    96.0,
+    2
+   ],
+   [
+    400.0,
+    -50.0,
+    276.0,
+    2
+   ],
+   [
+    500.5,
+    -171.5,
+    276.0,
+    2
+   ],
+   [
+    500.5,
+    -171.5,
+    96.0,
+    2
+   ],
+   [
+    500.5,
+    -171.5,
+    276.0,
+    2
+   ],
+   [
+    320.0,
+    260.0,
+    276.0,
+    3
+   ],
+   [
+    320.0,
+    260.0,
+    41.0,
+    3
+   ],
+   [
+    320.0,
+    260.0,
+    276.0,
+    3
+   ],
+   [
+    400.0,
+    -50.0,
+    276.0,
+    3
+   ],
+   [
+    400.0,
+    -50.0,
+    96.0,
+    3
+   ],
+   [
+    400.0,
+    -50.0,
+    276.0,
+    3
+   ],
+   [
+    673.5,
+    -249.5,
+    276.0,
+    3
+   ],
+   [
+    673.5,
+    -249.5,
+    96.0,
+    3
+   ],
+   [
+    673.5,
+    -249.5,
+    276.0,
+    3
+   ],
+   [
+    650.0,
+    60.0,
+    249.0,
+    4
+   ],
+   [
+    650.0,
+    60.0,
+    41.0,
+    4
+   ],
+   [
+    650.0,
+    60.0,
+    249.0,
+    4
+   ],
+   [
+    400.0,
+    -50.0,
+    249.0,
+    4
+   ],
+   [
+    400.0,
+    -50.0,
+    69.0,
+    4
+   ],
+   [
+    400.0,
+    -50.0,
+    249.0,
+    4
+   ],
+   [
+    599.0,
+    -168.5,
+    249.0,
+    4
+   ],
+   [
+    599.0,
+    -168.5,
+    69.0,
+    4
+   ],
+   [
+    599.0,
+    -168.5,
+    249.0,
+    4
+   ],
+   [
+    650.0,
+    160.0,
+    221.0,
+    5
+   ],
+   [
+    650.0,
+    160.0,
+    41.0,
+    5
+   ],
+   [
+    650.0,
+    160.0,
+    221.0,
+    5
+   ],
+   [
+    500.5,
+    -246.0,
+    221.0,
+    5
+   ],
+   [
+    500.5,
+    -246.0,
+    82.0,
+    5
+   ],
+   [
+    500.5,
+    -246.0,
+    221.0,
+    5
+   ],
+   [
+    320.0,
+    160.0,
+    249.0,
+    6
+   ],
+   [
+    320.0,
+    160.0,
+    41.0,
+    6
+   ],
+   [
+    320.0,
+    160.0,
+    249.0,
+    6
+   ],
+   [
+    400.0,
+    -50.0,
+    249.0,
+    6
+   ],
+   [
+    400.0,
+    -50.0,
+    69.0,
+    6
+   ],
+   [
+    400.0,
+    -50.0,
+    249.0,
+    6
+   ],
+   [
+    599.0,
+    -168.5,
+    249.0,
+    6
+   ],
+   [
+    599.0,
+    -168.5,
+    138.0,
+    6
+   ],
+   [
+    599.0,
+    -168.5,
+    249.0,
+    6
+   ],
+   [
+    540.0,
+    60.0,
+    221.0,
+    7
+   ],
+   [
+    540.0,
+    60.0,
+    41.0,
+    7
+   ],
+   [
+    540.0,
+    60.0,
+    221.0,
+    7
+   ],
+   [
+    599.0,
+    -249.5,
+    221.0,
+    7
+   ],
+   [
+    599.0,
+    -249.5,
+    41.0,
+    7
+   ],
+   [
+    599.0,
+    -249.5,
+    221.0,
+    7
+   ],
+   [
+    540.0,
+    160.0,
+    221.0,
+    8
+   ],
+   [
+    540.0,
+    160.0,
+    41.0,
+    8
+   ],
+   [
+    540.0,
+    160.0,
+    221.0,
+    8
+   ],
+   [
+    599.0,
+    -249.5,
+    221.0,
+    8
+   ],
+   [
+    599.0,
+    -249.5,
+    82.0,
+    8
+   ],
+   [
+    599.0,
+    -249.5,
+    221.0,
+    8
+   ],
+   [
+    430.0,
+    160.0,
+    221.0,
+    9
+   ],
+   [
+    430.0,
+    160.0,
+    41.0,
+    9
+   ],
+   [
+    430.0,
+    160.0,
+    221.0,
+    9
+   ],
+   [
+    500.5,
+    -246.0,
+    221.0,
+    9
+   ],
+   [
+    500.5,
+    -246.0,
+    123.0,
+    9
+   ],
+   [
+    500.5,
+    -246.0,
+    221.0,
+    9
+   ],
+   [
+    367.4,
+    3.1,
+    219.3,
+    10
+   ]
+  ]
+ },
+ "rules": [
+  "same_temperature",
+  "cold_bottom",
+  "heavy_bottom",
+  "valuable_top",
+  "same_attributes"
+ ],
+ "rule_violations_actual": [],
+ "items_info": {
+  "fit_warm_light#1": {
+   "temperature": "room",
+   "weight_g": 80.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  },
+  "fit_warm_light#2": {
+   "temperature": "room",
+   "weight_g": 80.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  },
+  "fit_warm_light#3": {
+   "temperature": "room",
+   "weight_g": 80.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  },
+  "fit_warm_light#4": {
+   "temperature": "room",
+   "weight_g": 80.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  },
+  "fit_warm_light#5": {
+   "temperature": "room",
+   "weight_g": 80.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  },
+  "fit_warm_light#6": {
+   "temperature": "room",
+   "weight_g": 80.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  },
+  "fit_warm_light#7": {
+   "temperature": "room",
+   "weight_g": 80.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  },
+  "fit_warm_light#8": {
+   "temperature": "room",
+   "weight_g": 80.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  },
+  "fit_warm_light#9": {
+   "temperature": "room",
+   "weight_g": 80.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  }
+ },
+ "box_name": "중(2호)",
+ "box_inner_mm": [
+  260.0,
+  170.0,
+  150.0
+ ],
+ "steps": [
+  {
+   "step": 1,
+   "instance_id": "fit_warm_light#1",
+   "product_id": "fit_warm_light",
+   "pos_mm": [
+    16.0,
+    6.0,
+    0.0
+   ],
+   "size_mm": [
+    69.0,
+    96.0,
+    41.0
+   ],
+   "center_mm": [
+    50.5,
+    54.0,
+    20.5
+   ],
+   "yaw_in_box_deg": 90.0,
+   "tipped": false,
+   "grip_width_mm": 69.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    18.7,
+    5.3,
+    0.0
+   ],
+   "actual_size_mm": [
+    69.0,
+    96.0,
+    41.0
+   ]
+  },
+  {
+   "step": 2,
+   "instance_id": "fit_warm_light#2",
+   "product_id": "fit_warm_light",
+   "pos_mm": [
+    16.0,
+    108.0,
+    0.0
+   ],
+   "size_mm": [
+    69.0,
+    41.0,
+    96.0
+   ],
+   "center_mm": [
+    50.5,
+    128.5,
+    48.0
+   ],
+   "yaw_in_box_deg": null,
+   "tipped": true,
+   "grip_width_mm": 69.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    15.1,
+    107.8,
+    0.0
+   ],
+   "actual_size_mm": [
+    69.0,
+    41.0,
+    96.0
+   ]
+  },
+  {
+   "step": 3,
+   "instance_id": "fit_warm_light#9",
+   "product_id": "fit_warm_light",
+   "pos_mm": [
+    203.0,
+    16.0,
+    0.0
+   ],
+   "size_mm": [
+    41.0,
+    69.0,
+    96.0
+   ],
+   "center_mm": [
+    223.5,
+    50.5,
+    48.0
+   ],
+   "yaw_in_box_deg": null,
+   "tipped": true,
+   "grip_width_mm": 69.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    200.4,
+    15.9,
+    0.0
+   ],
+   "actual_size_mm": [
+    41.0,
+    69.0,
+    96.0
+   ]
+  },
+  {
+   "step": 4,
+   "instance_id": "fit_warm_light#4",
+   "product_id": "fit_warm_light",
+   "pos_mm": [
+    101.0,
+    111.0,
+    0.0
+   ],
+   "size_mm": [
+    96.0,
+    41.0,
+    69.0
+   ],
+   "center_mm": [
+    149.0,
+    131.5,
+    34.5
+   ],
+   "yaw_in_box_deg": null,
+   "tipped": true,
+   "grip_width_mm": 41.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    100.3,
+    108.4,
+    0.0
+   ],
+   "actual_size_mm": [
+    96.0,
+    41.0,
+    69.0
+   ]
+  },
+  {
+   "step": 5,
+   "instance_id": "fit_warm_light#8",
+   "product_id": "fit_warm_light",
+   "pos_mm": [
+    16.0,
+    6.0,
+    41.0
+   ],
+   "size_mm": [
+    69.0,
+    96.0,
+    41.0
+   ],
+   "center_mm": [
+    50.5,
+    54.0,
+    61.5
+   ],
+   "yaw_in_box_deg": 90.0,
+   "tipped": false,
+   "grip_width_mm": 69.0,
+   "layer_z_mm": 41.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    14.2,
+    6.4,
+    41.0
+   ],
+   "actual_size_mm": [
+    69.0,
+    96.0,
+    41.0
+   ]
+  },
+  {
+   "step": 6,
+   "instance_id": "fit_warm_light#5",
+   "product_id": "fit_warm_light",
+   "pos_mm": [
+    101.0,
+    111.0,
+    69.0
+   ],
+   "size_mm": [
+    96.0,
+    41.0,
+    69.0
+   ],
+   "center_mm": [
+    149.0,
+    131.5,
+    103.5
+   ],
+   "yaw_in_box_deg": null,
+   "tipped": true,
+   "grip_width_mm": 41.0,
+   "layer_z_mm": 69.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    103.0,
+    109.1,
+    69.0
+   ],
+   "actual_size_mm": [
+    96.0,
+    41.0,
+    69.0
+   ]
+  },
+  {
+   "step": 7,
+   "instance_id": "fit_warm_light#3",
+   "product_id": "fit_warm_light",
+   "pos_mm": [
+    101.0,
+    16.0,
+    0.0
+   ],
+   "size_mm": [
+    96.0,
+    69.0,
+    41.0
+   ],
+   "center_mm": [
+    149.0,
+    50.5,
+    20.5
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 69.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    100.5,
+    18.4,
+    0.0
+   ],
+   "actual_size_mm": [
+    96.0,
+    69.0,
+    41.0
+   ]
+  },
+  {
+   "step": 8,
+   "instance_id": "fit_warm_light#7",
+   "product_id": "fit_warm_light",
+   "pos_mm": [
+    101.0,
+    16.0,
+    41.0
+   ],
+   "size_mm": [
+    96.0,
+    69.0,
+    41.0
+   ],
+   "center_mm": [
+    149.0,
+    50.5,
+    61.5
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 69.0,
+   "layer_z_mm": 41.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    98.7,
+    15.7,
+    41.0
+   ],
+   "actual_size_mm": [
+    96.0,
+    69.0,
+    41.0
+   ]
+  },
+  {
+   "step": 9,
+   "instance_id": "fit_warm_light#6",
+   "product_id": "fit_warm_light",
+   "pos_mm": [
+    16.0,
+    6.0,
+    82.0
+   ],
+   "size_mm": [
+    69.0,
+    96.0,
+    41.0
+   ],
+   "center_mm": [
+    50.5,
+    54.0,
+    102.5
+   ],
+   "yaw_in_box_deg": 90.0,
+   "tipped": false,
+   "grip_width_mm": 69.0,
+   "layer_z_mm": 82.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    19.9,
+    6.1,
+    82.0
+   ],
+   "actual_size_mm": [
+    69.0,
+    96.0,
+    41.0
+   ]
+  }
+ ],
+ "tried": {
+  "1": false,
+  "2": true
+ },
+ "events": [
+  {
+   "t": 1795920882.6,
+   "kind": "observe_table",
+   "n": 9,
+   "unknown": []
+  },
+  {
+   "t": 1795920914.9,
+   "kind": "try_pack",
+   "box_id": "1",
+   "complete": false,
+   "order": null,
+   "group": false,
+   "plan_id": "P1"
+  },
+  {
+   "t": 1795920915.97,
+   "kind": "try_pack",
+   "box_id": "2",
+   "complete": true,
+   "order": null,
+   "group": false,
+   "plan_id": "P2"
+  },
+  {
+   "t": 1795920917.54,
+   "kind": "optimize_motion",
+   "box_id": "2",
+   "candidates": 400,
+   "best": 170.3,
+   "default": 187.4
+  },
+  {
+   "t": 1795920918.43,
+   "kind": "commit",
+   "plan_id": "P3",
+   "box_id": "2",
+   "reason": "모든 물건이 중(2호) 상자에 들어가며, 로봇 움직임이 가장 적은 계획을 선택했습니다.",
+   "params": {
+    "motion_optimized": true,
+    "used_tipping": true
+   }
+  },
+  {
+   "t": 1795920919.11,
+   "kind": "optimize_route",
+   "before_s": 170.3,
+   "after_s": 169.6,
+   "before_path_mm": 15038,
+   "after_path_mm": 14934
+  },
+  {
+   "t": 1795920920.2,
+   "kind": "execute",
+   "step": 1,
+   "instance": "fit_warm_light#1",
+   "tipped": false
+  },
+  {
+   "t": 1795920921.11,
+   "kind": "verify",
+   "step": 1,
+   "status": "ok",
+   "error_mm": 2.8
+  },
+  {
+   "t": 1795920921.75,
+   "kind": "execute",
+   "step": 2,
+   "instance": "fit_warm_light#2",
+   "tipped": true
+  },
+  {
+   "t": 1795920922.44,
+   "kind": "verify",
+   "step": 2,
+   "status": "ok",
+   "error_mm": 0.9
+  },
+  {
+   "t": 1795920923.05,
+   "kind": "execute",
+   "step": 3,
+   "instance": "fit_warm_light#9",
+   "tipped": true
+  },
+  {
+   "t": 1795920924.0,
+   "kind": "verify",
+   "step": 3,
+   "status": "ok",
+   "error_mm": 2.6
+  },
+  {
+   "t": 1795920925.07,
+   "kind": "execute",
+   "step": 4,
+   "instance": "fit_warm_light#4",
+   "tipped": true
+  },
+  {
+   "t": 1795920925.87,
+   "kind": "verify",
+   "step": 4,
+   "status": "ok",
+   "error_mm": 2.7
+  },
+  {
+   "t": 1795920927.07,
+   "kind": "execute",
+   "step": 5,
+   "instance": "fit_warm_light#8",
+   "tipped": false
+  },
+  {
+   "t": 1795920927.87,
+   "kind": "verify",
+   "step": 5,
+   "status": "ok",
+   "error_mm": 1.8
+  },
+  {
+   "t": 1795920928.73,
+   "kind": "execute",
+   "step": 6,
+   "instance": "fit_warm_light#5",
+   "tipped": true
+  },
+  {
+   "t": 1795920929.64,
+   "kind": "verify",
+   "step": 6,
+   "status": "ok",
+   "error_mm": 2.8
+  },
+  {
+   "t": 1795920930.44,
+   "kind": "execute",
+   "step": 7,
+   "instance": "fit_warm_light#3",
+   "tipped": false
+  },
+  {
+   "t": 1795920931.1,
+   "kind": "verify",
+   "step": 7,
+   "status": "ok",
+   "error_mm": 2.5
+  },
+  {
+   "t": 1795920932.1,
+   "kind": "execute",
+   "step": 8,
+   "instance": "fit_warm_light#7",
+   "tipped": false
+  },
+  {
+   "t": 1795920932.89,
+   "kind": "verify",
+   "step": 8,
+   "status": "ok",
+   "error_mm": 2.3
+  },
+  {
+   "t": 1795920933.75,
+   "kind": "execute",
+   "step": 9,
+   "instance": "fit_warm_light#6",
+   "tipped": false
+  },
+  {
+   "t": 1795920934.5,
+   "kind": "verify",
+   "step": 9,
+   "status": "ok",
+   "error_mm": 3.9
+  },
+  {
+   "t": 1795920935.3,
+   "kind": "final_check",
+   "ok": true,
+   "pending": [],
+   "left": 0
+  }
+ ],
+ "mode": "llm",
+ "faults": [],
+ "judge": {
+  "box": "2",
+  "gt": "2",
+  "box_ok": true,
+  "boxes": "2",
+  "finished": true,
+  "aborted": false,
+  "verify_problems": 0,
+  "retries": 0,
+  "replans": 0,
+  "try_packs": 2,
+  "rule_viol_actual": 0,
+  "unverified_exec": 0,
+  "gt_no_rules": "2",
+  "est_s": 169.6,
+  "case": 28,
+  "scene": "s21_fill_overflow",
+  "faults": "-",
+  "mode": "llm",
+  "route_saving_s": 0.7,
+  "sec": 55.4,
+  "tool_calls": 27,
+  "tokens": 215139,
+  "error": "",
+  "method": "모든 물건이 중(2호) 상자에 들어가며, 로봇 움직임이 가장 적은 계획을 선택했습니다."
+ },
+ "llm": {
+  "final_text": "{\"box_id\": \"2\", \"boxes\": [\"2\"], \"packing_method\": \"모든 물건이 중(2호) 상자에 들어가며, 로봇 움직임이 가장 적은 계획을 선택했습니다.\", \"order\": [\"fit_warm_light#1\", \"fit_warm_light#2\", \"fit_warm_light#9\", \"fit_warm_light#4\", \"fit_warm_light#8\", \"fit_warm_light#5\", \"fit_warm_light#3\", \"fit_warm_light#7\", \"fit_warm_light#6\"], \"motion\": \"169.6초 · 기본 계획 대비 0.7초 절약\", \"why_this_box\": \"소(1호) 상자에는 모든 물건이 들어가지 않았습니다.\", \"closed_loop_events\": [\"모든 물건이 정확히 배치되었습니다.\"], \"success\": true}",
+  "final_json": {
+   "box_id": "2",
+   "boxes": [
+    "2"
+   ],
+   "packing_method": "모든 물건이 중(2호) 상자에 들어가며, 로봇 움직임이 가장 적은 계획을 선택했습니다.",
+   "order": [
+    "fit_warm_light#1",
+    "fit_warm_light#2",
+    "fit_warm_light#9",
+    "fit_warm_light#4",
+    "fit_warm_light#8",
+    "fit_warm_light#5",
+    "fit_warm_light#3",
+    "fit_warm_light#7",
+    "fit_warm_light#6"
+   ],
+   "motion": "169.6초 · 기본 계획 대비 0.7초 절약",
+   "why_this_box": "소(1호) 상자에는 모든 물건이 들어가지 않았습니다.",
+   "closed_loop_events": [
+    "모든 물건이 정확히 배치되었습니다."
+   ],
+   "success": true
+  },
+  "tool_calls": [
+   {
+    "tool": "observe_table",
+    "input": "{}"
+   },
+   {
+    "tool": "get_properties",
+    "input": "{'product_ids': ['fit_warm_light']}"
+   },
+   {
+    "tool": "list_boxes",
+    "input": "{}"
+   },
+   {
+    "tool": "try_pack",
+    "input": "{'box_id': '1'}"
+   },
+   {
+    "tool": "try_pack",
+    "input": "{'box_id': '2'}"
+   },
+   {
+    "tool": "optimize_motion",
+    "input": "{'box_id': '2'}"
+   },
+   {
+    "tool": "commit_plan",
+    "input": "{'plan_id': 'P3', 'reason': '모든 물건이 중(2호) 상자에 들어가며, 로봇 움직임이 가장 적은 계획을 선택했습니다.'}"
+   },
+   {
+    "tool": "optimize_route",
+    "input": "{}"
+   },
+   {
+    "tool": "execute_next_step",
+    "input": "{}"
+   },
+   {
+    "tool": "verify_step",
+    "input": "{}"
+   },
+   {
+    "tool": "execute_next_step",
+    "input": "{}"
+   },
+   {
+    "tool": "verify_step",
+    "input": "{}"
+   },
+   {
+    "tool": "execute_next_step",
+    "input": "{}"
+   },
+   {
+    "tool": "verify_step",
+    "input": "{}"
+   },
+   {
+    "tool": "execute_next_step",
+    "input": "{}"
+   },
+   {
+    "tool": "verify_step",
+    "input": "{}"
+   },
+   {
+    "tool": "execute_next_step",
+    "input": "{}"
+   },
+   {
+    "tool": "verify_step",
+    "input": "{}"
+   },
+   {
+    "tool": "execute_next_step",
+    "input": "{}"
+   },
+   {
+    "tool": "verify_step",
+    "input": "{}"
+   },
+   {
+    "tool": "execute_next_step",
+    "input": "{}"
+   },
+   {
+    "tool": "verify_step",
+    "input": "{}"
+   },
+   {
+    "tool": "execute_next_step",
+    "input": "{}"
+   },
+   {
+    "tool": "verify_step",
+    "input": "{}"
+   },
+   {
+    "tool": "execute_next_step",
+    "input": "{}"
+   },
+   {
+    "tool": "verify_step",
+    "input": "{}"
+   },
+   {
+    "tool": "final_check",
+    "input": "{}"
+   }
+  ],
+  "n_tool_calls": 27,
+  "seconds": 55.4,
+  "tokens": {
+   "input": 214587,
+   "output": 552
+  }
+ }
+}

@@ -1,0 +1,70 @@
+{
+ "description": "육각기둥: 선물 상자 + 차 캔 + 오레오 + 마이쮸",
+ "fixed_camera": [
+  {
+   "class": "hex_gift",
+   "conf": 0.9,
+   "bbox_xyxy": [
+    100,
+    200,
+    220,
+    300
+   ],
+   "up_axis": "length",
+   "table_xy_mm": [
+    320.0,
+    120.0
+   ],
+   "table_yaw_deg": 0.0
+  },
+  {
+   "class": "hex_tea",
+   "conf": 0.9,
+   "bbox_xyxy": [
+    250,
+    200,
+    370,
+    300
+   ],
+   "up_axis": "length",
+   "table_xy_mm": [
+    430.0,
+    120.0
+   ],
+   "table_yaw_deg": 90.0
+  },
+  {
+   "class": "OREO_original",
+   "conf": 0.9,
+   "bbox_xyxy": [
+    400,
+    200,
+    520,
+    300
+   ],
+   "up_axis": "depth",
+   "table_xy_mm": [
+    540.0,
+    120.0
+   ],
+   "table_yaw_deg": 0.0
+  },
+  {
+   "class": "jelly_red",
+   "conf": 0.9,
+   "bbox_xyxy": [
+    550,
+    200,
+    670,
+    300
+   ],
+   "up_axis": "depth",
+   "table_xy_mm": [
+    650.0,
+    120.0
+   ],
+   "table_yaw_deg": 90.0
+  }
+ ],
+ "_note": "table_xy_mm · table_yaw_deg: 선반 좌표계(mm, deg) 가정값. 물건 일부는 시험용 가정 물성"
+}

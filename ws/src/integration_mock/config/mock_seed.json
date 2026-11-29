@@ -1,0 +1,134 @@
+{
+  "_note": "통합 테스트용 가짜 데이터 (2026-11-27 통합). 물성 딕셔너리(결정 2026-11-27): key = 인식 결과 영어 이름 = DB Product.product_name (대소문자 그대로), product_id = DB P001~P004, box_id = DB B001 · B002 · B003 (1 : B001, 2 : B002, 3 : B003, 호수는 post_no) (갱신: 2026-11-29 통합), size = [가로(length, 가장 긴 변), 세로(width), 깊이(height)] mm, temperature = cool(냉장·냉동) / warm(상온) / hot. 크기는 계획 파트 seed와 같은 가정값 [실측 필요]. 상자는 우체국 1 · 2 · 2-1호 내부 실측(data/box/실측_data). 위치 m.",
+  "products": [
+    {
+      "key": "pepero_almond",
+      "product_id": "P001",
+      "product_name": "빼빼로",
+      "size": [
+        160,
+        90,
+        20
+      ],
+      "temperature": "warm"
+    },
+    {
+      "key": "OREO_original",
+      "product_id": "P002",
+      "product_name": "오레오",
+      "size": [
+        220,
+        50,
+        50
+      ],
+      "temperature": "warm"
+    },
+    {
+      "key": "pie",
+      "product_id": "P004",
+      "product_name": "몽쉘",
+      "size": [
+        230,
+        110,
+        60
+      ],
+      "temperature": "warm"
+    },
+    {
+      "key": "jelly_red",
+      "product_id": "P003",
+      "product_name": "마이쮸",
+      "size": [
+        120,
+        30,
+        10
+      ],
+      "temperature": "warm"
+    }
+  ],
+  "boxes": [
+    {
+      "box_id": "B001",
+      "box_name": "우체국 1호",
+      "size": "small",
+      "label": "소",
+      "width": 180,
+      "length": 211,
+      "height": 90,
+      "outer_mm": [
+        220,
+        190,
+        90
+      ],
+      "post_no": "1"
+    },
+    {
+      "box_id": "B002",
+      "box_name": "우체국 2호",
+      "size": "medium",
+      "label": "중",
+      "width": 170,
+      "length": 260,
+      "height": 150,
+      "outer_mm": [
+        270,
+        180,
+        150
+      ],
+      "post_no": "2"
+    },
+    {
+      "box_id": "B003",
+      "box_name": "우체국 2-1호",
+      "size": "large",
+      "label": "대",
+      "width": 245,
+      "length": 340,
+      "height": 100,
+      "outer_mm": [
+        350,
+        250,
+        100
+      ],
+      "post_no": "2-1"
+    }
+  ],
+  "_table_note": "선반 위 물건 (가짜 인식 결과). 선반 기준 좌표계 shelf, x · y 는 m, yaw 는 deg. 몽쉘은 눕히면 RG2로 못 집어서 기본 목록에서 뺐다",
+  "table": [
+    {
+      "product_id": "P001",
+      "class_name": "pepero_almond",
+      "x": 0.3,
+      "y": -0.1,
+      "yaw_deg": 0
+    },
+    {
+      "product_id": "P001",
+      "class_name": "pepero_almond",
+      "x": 0.42,
+      "y": -0.1,
+      "yaw_deg": 0
+    },
+    {
+      "product_id": "P002",
+      "class_name": "OREO_original",
+      "x": 0.54,
+      "y": -0.1,
+      "yaw_deg": 0
+    },
+    {
+      "product_id": "P003",
+      "class_name": "jelly_red",
+      "x": 0.3,
+      "y": -0.2,
+      "yaw_deg": 0
+    },
+    {
+      "product_id": "P003",
+      "class_name": "jelly_red",
+      "x": 0.42,
+      "y": -0.2,
+      "yaw_deg": 0
+    }
+  ]
+}

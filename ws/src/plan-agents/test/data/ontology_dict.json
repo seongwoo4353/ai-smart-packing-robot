@@ -1,0 +1,292 @@
+{
+ "_note": "/ontology/dict 응답(dict_json)과 같은 모양. 크기 [가로(가장 긴 변), 세로, 깊이(가장 짧은 변)] mm, 온도 cool/warm/hot. 값 출처: ws/src/packing_planner/config/mongo_seed.json (실측 필요). weight_g 는 다음 Phase 용 가정값. valuable: 귀중품 여부. _test 표시 항목은 조건 시험용 가정값(실측 아님, 형태는 감싸는 상자로 근사). shape: box/cylinder/hex_prism. 원통 · 육각기둥 size 는 감싸는 크기 [높이, 지름(또는 대각), 지름(또는 대각)], grip_width_mm = 실제로 잡는 폭(원통 지름 · 육각 변 사이)",
+ "pepero_almond": {
+  "name": "빼빼로",
+  "size": [
+   160,
+   90,
+   20
+  ],
+  "temperature": "warm",
+  "weight_g": 45,
+  "valuable": false
+ },
+ "OREO_original": {
+  "name": "오레오",
+  "size": [
+   220,
+   50,
+   50
+  ],
+  "temperature": "warm",
+  "weight_g": 110,
+  "valuable": false
+ },
+ "pie": {
+  "name": "몽쉘",
+  "size": [
+   230,
+   110,
+   60
+  ],
+  "temperature": "warm",
+  "weight_g": 200,
+  "valuable": false
+ },
+ "jelly_red": {
+  "name": "마이쮸",
+  "size": [
+   120,
+   30,
+   10
+  ],
+  "temperature": "warm",
+  "weight_g": 44,
+  "valuable": false
+ },
+ "banana_milk": {
+  "name": "바나나우유",
+  "size": [
+   130,
+   75,
+   75
+  ],
+  "temperature": "cool",
+  "weight_g": 260,
+  "valuable": false,
+  "_test": "Phase 2 물건, 원통(단지)형을 감싸는 상자로 근사. 가정값"
+ },
+ "candy_case": {
+  "name": "사탕 케이스",
+  "size": [
+   110,
+   70,
+   30
+  ],
+  "temperature": "warm",
+  "weight_g": 90,
+  "valuable": true,
+  "_test": "Phase 3 귀중품. 가정값"
+ },
+ "ice_box": {
+  "name": "아이스 박스",
+  "size": [
+   160,
+   85,
+   60
+  ],
+  "temperature": "cool",
+  "weight_g": 350,
+  "valuable": false,
+  "_test": "냉장 · 냉동 시험용. 가정값. 폭 ≤ 90mm (RG2 최대 110 − 여유 20) 로 잡을 수 있게"
+ },
+ "ice_bar": {
+  "name": "아이스크림 바 상자",
+  "size": [
+   140,
+   70,
+   30
+  ],
+  "temperature": "cool",
+  "weight_g": 150,
+  "valuable": false,
+  "_test": "냉동 시험용. 가정값"
+ },
+ "watch_box": {
+  "name": "시계 상자",
+  "size": [
+   100,
+   80,
+   60
+  ],
+  "temperature": "warm",
+  "weight_g": 150,
+  "valuable": true,
+  "_test": "귀중품 시험용. 가정값"
+ },
+ "ring_case": {
+  "name": "반지 케이스",
+  "size": [
+   70,
+   70,
+   45
+  ],
+  "temperature": "warm",
+  "weight_g": 60,
+  "valuable": true,
+  "_test": "귀중품 시험용. 가정값"
+ },
+ "pringles_can": {
+  "name": "원통 과자 통",
+  "shape": "cylinder",
+  "size": [
+   125,
+   75,
+   75
+  ],
+  "grip_width_mm": 75,
+  "temperature": "warm",
+  "weight_g": 110,
+  "valuable": false,
+  "_test": "원통형 시험용. 프링글스 정규 통(높이 230)은 세우면 어느 상자에도 안 들어가 작은 통으로 가정"
+ },
+ "drink_can": {
+  "name": "음료 캔",
+  "shape": "cylinder",
+  "size": [
+   122,
+   66,
+   66
+  ],
+  "grip_width_mm": 66,
+  "temperature": "cool",
+  "weight_g": 370,
+  "valuable": false,
+  "_test": "원통형 · 냉장 시험용. 355ml 캔 가정"
+ },
+ "hex_gift": {
+  "name": "육각 선물 상자",
+  "shape": "hex_prism",
+  "size": [
+   100,
+   90,
+   90
+  ],
+  "grip_width_mm": 78,
+  "temperature": "warm",
+  "weight_g": 250,
+  "valuable": false,
+  "_test": "육각기둥 시험용. 대각 90 · 변 사이 78 · 높이 100. 바닥은 대각 정사각형으로 보수적으로 계산"
+ },
+ "hex_tea": {
+  "name": "육각 차 캔",
+  "shape": "hex_prism",
+  "size": [
+   90,
+   70,
+   70
+  ],
+  "grip_width_mm": 61,
+  "temperature": "warm",
+  "weight_g": 120,
+  "valuable": false,
+  "_test": "육각기둥 시험용. 대각 70 · 변 사이 61 · 높이 90"
+ },
+ "block_warm_light": {
+  "name": "시험 블록 (상온 · 가벼움)",
+  "shape": "box",
+  "size": [
+   100,
+   60,
+   40
+  ],
+  "temperature": "warm",
+  "weight_g": 50,
+  "valuable": false,
+  "_test": "크기 같고 온도 · 무게만 다른 시험 블록. 가정값"
+ },
+ "block_warm_heavy": {
+  "name": "시험 블록 (상온 · 무거움)",
+  "shape": "box",
+  "size": [
+   100,
+   60,
+   40
+  ],
+  "temperature": "warm",
+  "weight_g": 300,
+  "valuable": false,
+  "_test": "크기 같고 온도 · 무게만 다른 시험 블록. 가정값"
+ },
+ "block_cool_light": {
+  "name": "시험 블록 (냉장 · 가벼움)",
+  "shape": "box",
+  "size": [
+   100,
+   60,
+   40
+  ],
+  "temperature": "cool",
+  "weight_g": 50,
+  "valuable": false,
+  "_test": "크기 같고 온도 · 무게만 다른 시험 블록. 가정값"
+ },
+ "block_cool_heavy": {
+  "name": "시험 블록 (냉장 · 무거움)",
+  "shape": "box",
+  "size": [
+   100,
+   60,
+   40
+  ],
+  "temperature": "cool",
+  "weight_g": 300,
+  "valuable": false,
+  "_test": "크기 같고 온도 · 무게만 다른 시험 블록. 가정값"
+ },
+ "block_hot_mid": {
+  "name": "시험 블록 (따뜻함 · 보통)",
+  "shape": "box",
+  "size": [
+   100,
+   60,
+   40
+  ],
+  "temperature": "hot",
+  "weight_g": 150,
+  "valuable": false,
+  "_test": "크기 같고 온도 · 무게만 다른 시험 블록. 가정값"
+ },
+ "fit_warm_light": {
+  "name": "딱맞음 블록 (상온 · 가벼움)",
+  "shape": "box",
+  "size": [
+   96,
+   69,
+   41
+  ],
+  "temperature": "warm",
+  "weight_g": 80,
+  "valuable": false,
+  "_test": "1호(211×180×90)에 2×2×2 = 8개가 손가락 자리 · 측정 여유만 남기고 빈틈없이 들어가게 맞춘 크기 (폭 70 이면 안 들어감). 가정값"
+ },
+ "fit_warm_heavy": {
+  "name": "딱맞음 블록 (상온 · 무거움)",
+  "shape": "box",
+  "size": [
+   96,
+   69,
+   41
+  ],
+  "temperature": "warm",
+  "weight_g": 300,
+  "valuable": false,
+  "_test": "1호(211×180×90)에 2×2×2 = 8개가 손가락 자리 · 측정 여유만 남기고 빈틈없이 들어가게 맞춘 크기 (폭 70 이면 안 들어감). 가정값"
+ },
+ "fit_cool_light": {
+  "name": "딱맞음 블록 (냉장 · 가벼움)",
+  "shape": "box",
+  "size": [
+   96,
+   69,
+   41
+  ],
+  "temperature": "cool",
+  "weight_g": 80,
+  "valuable": false,
+  "_test": "1호(211×180×90)에 2×2×2 = 8개가 손가락 자리 · 측정 여유만 남기고 빈틈없이 들어가게 맞춘 크기 (폭 70 이면 안 들어감). 가정값"
+ },
+ "fit_cool_heavy": {
+  "name": "딱맞음 블록 (냉장 · 무거움)",
+  "shape": "box",
+  "size": [
+   96,
+   69,
+   41
+  ],
+  "temperature": "cool",
+  "weight_g": 300,
+  "valuable": false,
+  "_test": "1호(211×180×90)에 2×2×2 = 8개가 손가락 자리 · 측정 여유만 남기고 빈틈없이 들어가게 맞춘 크기 (폭 70 이면 안 들어감). 가정값"
+ }
+}

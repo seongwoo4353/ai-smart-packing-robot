@@ -1,0 +1,7 @@
+# [제안] 계획 파트 초안 (docs/Phase별 흐름도 통신 표 기준). 확정은 통합 파트 docs/인터페이스.md
+# /plan/confirm  ⑥ UI → ④ 계획 (Phase 2~). 미리 보기 확인·취소
+string order_id
+bool confirm
+---
+bool accepted
+string message
