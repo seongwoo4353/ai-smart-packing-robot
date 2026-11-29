@@ -30,7 +30,9 @@ def ros():
     os.environ.pop("CYCLONEDDS_URI", None)
     rclpy.init()
     planner = PlannerNode(parameter_overrides=[Parameter("service_timeout_s", value=0.5),
-                                               Parameter("db.source", value="seed")])   # 시드 = MongoDB 내보내기
+                                               Parameter("db.source", value="seed"),   # 시드 = MongoDB 내보내기
+                                               Parameter("confirm.required", value=False),
+                                               Parameter("pack.per_item", value=False)])   # 한 goal 에 전부
     perception = FakePerception()
     sim = PackSimServer(parameter_overrides=[Parameter("speed_mm_s", value=100000.0)])
     client = rclpy.create_node("test_client")
@@ -78,4 +80,7 @@ def test_db_packable_set_simulated_in_rviz_backend(ros):
     assert {"box", "items", "tcp_path", "gripper"} <= ns
     # 다 놓인 뒤: 물건 4개 모두 상자 근처(로봇 베이스 기준 x 0.45~0.71, y −0.30~−0.13)에 있어야 함
     items = [m for m in last.markers if m.ns == "items"]
-    assert len(items) == 3 and all(0.44 < m.pose.position.x < 0.72 and -0.31 < m.pose.position.y < -0.12 for m in items)
+    # 상자 안 (2026-11-28 기본 상자 자리: 작업대 Y+ 쪽, plan.box_pose 기준)
+    bx, by = plan.box_pose.position.x, plan.box_pose.position.y
+    ix, iy = plan.box_inner_mm.x / 1000, plan.box_inner_mm.y / 1000
+    assert len(items) == 3 and all(bx < m.pose.position.x < bx + ix and by < m.pose.position.y < by + iy for m in items)

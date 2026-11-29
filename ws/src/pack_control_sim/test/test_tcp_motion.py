@@ -31,7 +31,8 @@ def _motions(inv, box="B002", ccfg=ControlConfig()):
 def test_normal_item_sequence_and_heights():
     res, tasks, ms = _motions({"마이쮸": 1}, "B001")
     names = [s.name for s in ms[0].steps]
-    assert names == ["open", "pre_grasp", "grasp", "close", "lift", "pre_place", "place", "open", "retreat"]
+    assert names == ["open", "pre_grasp", "grasp", "close", "lift", "pre_place", "place", "open", "retreat",
+                     "close_idle"]
     mv = {s.name: s for s in ms[0].steps if s.kind == "move"}
     # 마이쮸 실측 높이 12: 파지 깊이 7.2 → 집기 z = 작업면 34 + (12 − 7.2) = 38.8mm, 놓기 z = 4.8 + 2 = 6.8mm
     assert mv["grasp"].posx[2] == pytest.approx(38.8)
@@ -39,7 +40,8 @@ def test_normal_item_sequence_and_heights():
     assert mv["pre_grasp"].posx[2] == mv["lift"].posx[2] > mv["grasp"].posx[2]
     assert all(s.posx[4] == pytest.approx(180.0) for s in mv.values())          # 툴이 아래를 향함
     grip = [s for s in ms[0].steps if s.kind == "gripper"]
-    assert [g.width_mm for g in grip] == [51.0, 31.0, 51.0]                     # 벌림 · 쥠 · 벌림 (실측 폭 31)
+    # 2026-11-28: DB 너비 31 + 20 = 51 로 열고 → 31 로 쥠 → 놓을 때 51 → 물러난 뒤 닫음(0)
+    assert [g.width_mm for g in grip] == [51.0, 31.0, 51.0, 0.0]
 
 
 def test_db_packable_set_all_reachable():
@@ -108,8 +110,143 @@ def test_pie_push_down_sequence():
     names = [s.name for s in m.steps]
     assert names[-5:] == ["close", "push_pre", "push_start", "push_end", "push_retreat"]
     mv = {s.name: s for s in m.steps if s.kind == "move"}
-    assert mv["grasp"].posx[2] == pytest.approx(34 + 202 - 20)        # 세운 높이 202, 파지 깊이 20
-    assert mv["place"].posx[2] == pytest.approx(0 + 202 - 20 + 2)      # 세운 채 상자 바닥에
+    # 세운 높이 202, 파지 깊이 20 (작업대 실측 평면 높이라 1mm 안쪽 차이)
+    assert mv["grasp"].posx[2] == pytest.approx(34 + 202 - 20, abs=1.0)
+    assert mv["place"].posx[2] == pytest.approx(0 + 202 - 20 + 2, abs=1.0)   # 세운 채 상자 바닥에
     assert mv["push_start"].posx[2] > 100                              # 2-1호 벽 높이 100 보다 위를 민다
     assert mv["push_start"].posx[2] == mv["push_end"].posx[2]
-    assert [g.width_mm for g in m.steps if g.kind == "gripper"][:2] == [78.0, 58.0]   # 두께 58 + 여유 20
+    # 두께 58 (DB 높이) + 20 = 78 로 열고 58 을 쥠. 세워 놓을 때 벌림 78
+    grips = [g.width_mm for g in m.steps if g.kind == "gripper"]
+    assert grips[:3] == [78.0, 58.0, 78.0]
+
+
+
+def test_dsr_init_not_name_mangled():
+    """클래스 안에서 DR_init.__dsr__id 로 쓰면 name mangling 으로 두산 라이브러리가 못 읽는다 (2026-11-28 가상 로봇에서 발견)."""
+    import pathlib
+    import re
+    src = (pathlib.Path(__file__).parents[1] / "pack_control_sim" / "pack_sim_server.py").read_text(encoding="utf-8")
+    assert not re.search(r"DR_init\.__dsr__\w+\s*=", src)
+    for k in ("__dsr__id", "__dsr__model", "__dsr__node"):
+        assert f'setattr(DR_init, "{k}"' in src
+
+
+
+def test_gripper_commands_for_onrobot():
+    """gripper.mode = onrobot: 벌리기 = 그 폭, 쥐기 = 폭 − squeeze, 0 = 끝까지 닫기 (0.1mm · 0.1N 단위)."""
+    from types import SimpleNamespace as NS
+    from pack_control_sim.pack_sim_server import PackSimServer
+    calls = []
+    rg = NS(move_gripper=lambda w, f: calls.append(("move", w, f)), close_gripper=lambda f: calls.append(("close", f)))
+    params = {"gripper.force_n": 20.0, "gripper.squeeze_mm": 5.0, "gripper.settle_s": 0.0}
+    fake = NS(_rg=rg, get_parameter=lambda n: NS(value=params[n]), get_logger=lambda: NS(info=lambda *_: None),
+              _wait_gripper=lambda: None)
+    PackSimServer._gripper(fake, 110.0)
+    PackSimServer._gripper(fake, 31.0, closing=True)
+    PackSimServer._gripper(fake, 0.0, closing=True)
+    assert calls == [("move", 1100, 200), ("move", 260, 200), ("close", 200)]
+
+
+def test_robot_test_launch_parses():
+    import importlib.util
+    import pathlib
+    p = pathlib.Path(__file__).parents[1] / "launch" / "robot_test.launch.py"
+    spec = importlib.util.spec_from_file_location("robot_test_launch", p)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    ld = mod.generate_launch_description()
+    names = {e.name for e in ld.entities if hasattr(e, "name")}
+    assert {"mode", "host", "gripper", "box_x", "vel"} <= names
+
+
+def test_finger_axis_x_matches_real_robot_formula():
+    """2026-11-28 실물 (observe_pick.py): 아래 보는 자세에서 도구 x 방향 = (A − C) + 180°, 손가락은 도구 x 로 닫힘.
+    → 손가락이 닫히는 선이 베이스 yaw d 이면 posx 의 (A − C) ≡ d − 180 (mod 180, 평행 그리퍼라 180° 대칭)."""
+    import math
+    from pack_control_sim.tcp_motion import ControlConfig, _move, tcp_yaw
+    cfg = ControlConfig()
+    assert cfg.finger_axis == "x"
+    for d in (0.0, 30.0, 90.0, -45.0):
+        st = _move("t", (0.4, -0.2, 0.2), tcp_yaw(math.radians(d), cfg), cfg)
+        a, b, c = st.posx[3:6]
+        assert abs(abs(b) - 180.0) < 1e-6
+        diff = ((a - c) - (d - 180.0)) % 180.0
+        assert min(diff, 180.0 - diff) < 1e-6
+
+
+def test_gripper_waits_and_detects_grip():
+    """onrobot: 명령 뒤 busy 비트가 꺼질 때까지 기다리고, '잡힘' 비트로 잡았는지 본다."""
+    from types import SimpleNamespace as NS
+    from pack_control_sim.pack_sim_server import PackSimServer
+    status = iter([[1, 0], [1, 0], [0, 1]])
+    calls = []
+    rg = NS(move_gripper=lambda w, f: calls.append(("move", w, f)), close_gripper=lambda f: None,
+            get_status=lambda: next(status, [0, 1]))
+    params = {"gripper.force_n": 10.0, "gripper.squeeze_mm": 3.0, "gripper.settle_s": 0.0, "gripper.timeout_s": 2.0}
+    log = NS(info=lambda *_: None, warn=lambda *_: None)
+    fake = NS(_rg=rg, get_parameter=lambda n: NS(value=params[n]), get_logger=lambda: log)
+    fake._wait_gripper = lambda: PackSimServer._wait_gripper(fake)
+    PackSimServer._gripper(fake, 52.0, closing=True)
+    assert calls == [("move", 490, 100)]                                      # 52 − 3 = 49mm, 10N
+    assert PackSimServer._gripped(fake) is True
+    fake._rg = NS(get_status=lambda: [0, 0])
+    assert PackSimServer._gripped(fake) is False
+    fake._rg = None
+    assert PackSimServer._gripped(fake) is True                               # 그리퍼 없음(log) 이면 확인 생략
+
+
+def test_robot_test_launch_gripper_auto():
+    import pathlib
+    src = (pathlib.Path(__file__).parents[1] / "launch" / "robot_test.launch.py").read_text(encoding="utf-8")
+    assert '("gripper", "auto")' in src and '"onrobot" if a["mode"] == "real" else "log"' in src
+    assert '("box_x", "")' in src and '"box.use_db_corners": True' in src      # 기본: 상자마다 DB corners 자리
+
+
+@pytest.mark.parametrize("over", [{}, {"mode": "real", "host": "192.168.1.100", "box_x": "0.3", "box_y": "0.1",
+                                       "perception": "mongo", "gripper": "log"},
+                                  {"control": "robot", "dry_run": "false", "tcp": "none"}])
+def test_robot_test_launch_setup_runs(over):
+    """launch 설정 함수(_setup)를 실제로 돌려 본다 (문자열 · 인자 실수 잡기)."""
+    import importlib.util
+    import pathlib
+    from launch import LaunchContext
+    p = pathlib.Path(__file__).parents[1] / "launch" / "robot_test.launch.py"
+    spec = importlib.util.spec_from_file_location("robot_test_launch2", p)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    ctx = LaunchContext()
+    for e in mod.generate_launch_description().entities:
+        if hasattr(e, "default_value") and hasattr(e, "name"):
+            ctx.launch_configurations[e.name] = over.get(e.name, "".join(
+                x.perform(ctx) for x in e.default_value) if e.default_value else "")
+    try:
+        actions = mod._setup(ctx)
+    except Exception as e:                                  # 패키지가 설치 안 된 환경만 넘어감
+        if "PackageNotFound" in type(e).__name__ or "package" in str(e).lower():
+            pytest.skip(f"설치된 패키지 없음: {e}")
+        raise
+    assert actions
+
+
+def test_gripper_starts_closed_and_returns_closed():
+    """2026-11-28: /pack 서버는 그리퍼를 닫고 시작, 물건마다 열고 → 쥐고 → 놓은 뒤 다시 닫음."""
+    import pathlib
+    from types import SimpleNamespace as NS
+    from pack_control_sim.pack_sim_server import PackSimServer
+    src = (pathlib.Path(__file__).parents[1] / "pack_control_sim" / "pack_sim_server.py").read_text(encoding="utf-8")
+    assert '"gripper.start_closed": True' in src and "self._gripper(0.0)" in src
+    calls = []
+    rg = NS(move_gripper=lambda w, f: calls.append(("move", w)), close_gripper=lambda f: calls.append(("close", f)))
+    params = {"gripper.force_n": 10.0, "gripper.squeeze_mm": 3.0}
+    fake = NS(_rg=rg, get_parameter=lambda n: NS(value=params[n]), get_logger=lambda: NS(info=lambda *_: None),
+              _wait_gripper=lambda: None)
+    PackSimServer._gripper(fake, 0.0)                         # 시작: 닫기
+    assert calls == [("close", 100)]
+
+
+def test_robot_test_launch_control_robot_uses_robot_control():
+    """2026-11-29: control:=robot 이면 pack_sim_server 대신 robot_control pack_server 를 띄운다."""
+    import pathlib
+    src = (pathlib.Path(__file__).parents[1] / "launch" / "robot_test.launch.py").read_text(encoding="utf-8")
+    assert 'package="robot_control", executable="pack_server"' in src
+    assert '("control", "sim")' in src and '("dry_run", "true")' in src

@@ -15,6 +15,8 @@ DB(MongoDB Product)에서 받는 값
   ④ 집을 때 TCP 위치 (선반 좌표계)  = 물체 중심 + R(물체 yaw) · ③                      pick_grip_point
      놓을 때 TCP 위치 (상자 좌표계)  = 놓일 자리 바닥 중심 + (상자 축으로 바꾼 ③)          place_grip_point_box
      TCP 높이는 이전과 같다: 윗면 − 쥐는 깊이 min(20, 0.6 × 높이)
+  ④-2 쥐는 폭 = DB 크기에서 손가락이 닫히는 방향의 길이 (무게중심을 지나는 선 위, 상자형이라 어디서나 같음)
+       벌림 폭 = 쥐는 폭 + 20 (최대 110) → 그만큼 열고 내려가 쥐는 폭까지 닫아서 잡는다 (grip_and_open_mm)
   ⑤ 남는 회전력 확인: 쥐는 축 방향 무게중심 어긋남 · 손가락 폭 제한으로 못 맞춘 양      residual_moment_arm_mm
 
 한계 [확인 필요]
@@ -54,6 +56,16 @@ def grip_offset_local(dims_mm: Sequence[float], com_off: Sequence[float], grip_a
     off = [0.0, 0.0]
     off[other] = max(-lim, min(lim, float(com_off[other])))
     return (off[0], off[1])
+
+
+def grip_and_open_mm(db_dims_mm: Sequence[float], grip_axis_local: int, open_margin_mm: float = 20.0,
+                     max_open_mm: float = 110.0, grip_width_override_mm: float = 0.0) -> tuple[float, float]:
+    """④-2 DB 크기 → (쥐는 폭, 벌림 폭) mm. grip_axis_local: 손가락이 닫히는 물건 로컬 축 (0 길이 · 1 너비 · 2 높이).
+    grip_width_override_mm: 온톨로지 grip_width_mm (비정형 물건의 실제 쥐는 부분, 너비 축에만)."""
+    w = float(db_dims_mm[grip_axis_local])
+    if grip_axis_local == 1 and grip_width_override_mm > 0:
+        w = float(grip_width_override_mm)
+    return w, min(w + open_margin_mm, max_open_mm)
 
 
 def residual_moment_arm_mm(com_off: Sequence[float], grip_off: Sequence[float]) -> float:

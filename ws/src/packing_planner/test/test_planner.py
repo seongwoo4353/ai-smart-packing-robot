@@ -581,21 +581,31 @@ def test_tipping_only_when_needed_if_all_faces_off():
     assert res.success and not any(it.placement.tipped for it in res.items)
 
 
-def test_all_faces_default_uses_face_that_covers_more_floor():
-    """2026-11-27: 가로 · 세로 · 높이 면을 모두 바닥 면 후보로. 70×150×88 은 150×88 면을 바닥에 두면 바닥을 더 덮는다."""
-    assert PlannerConfig().tipping.all_faces is True
-    cfg = PlannerConfig(tipping=TippingConfig(enabled=True, station=(0.35, -0.45, 0.0)))
+def test_all_faces_option_uses_face_that_covers_more_floor():
+    """all_faces=True(선택): 가로 · 세로 · 높이 면을 같은 기준으로. 70×150×88 은 150×88 면을 바닥에 두면 바닥을 더 덮는다."""
+    assert PlannerConfig().tipping.all_faces is False                # 기본: 더 작은 상자에 들어갈 때만 세움
+    cfg = PlannerConfig(tipping=TippingConfig(enabled=True, all_faces=True, station=(0.35, -0.45, 0.0)))
     res = create_plan({"tall": 1}, TALL_OBJ, TALL, BOXES, cfg, "simple", "B002")
     assert res.success
     p = res.items[0].placement
     assert p.tipped and p.size_mm[0] * p.size_mm[1] == pytest.approx(150 * 88)
 
 
+# 세우면 더 작은 상자에 들어가는 예 (2026-11-28 규칙): 250 × 80 × 40 물건,
+#   좁은 상자 S 260 × 60 × 100 (눕히면 폭 80 이 안 들어가고, 옆으로 세우면 높이 80 · 폭 40 + 손가락 틈으로 들어감) / 큰 상자 L 300 × 120 × 50
+SLIM = {"slim": ProductInfo("slim", "납작한 상자", 80, 250, 40, 200)}
+SLIM_OBJ = [SceneObj("INST-1", "slim", 0.9, 0.25, -0.45, 0.054, 0, (0.25, 0.08, 0.04), (0, 0, 0, 1))]
+SLIM_BOXES = [BoxSpec("S", "좁은 상자", 60, 260, 100), BoxSpec("L", "큰 상자", 120, 300, 50)]
+
+
 def test_tipping_on_gives_smaller_box_with_push_steps():
-    res = plan_in_boxes({"tall": 1}, TALL_OBJ, TALL, BOXES, TIP_ON)
-    assert res.success and res.box.box_id == "B001"
+    flat = plan_in_boxes({"slim": 1}, SLIM_OBJ, SLIM, SLIM_BOXES,
+                         PlannerConfig(tipping=TippingConfig(enabled=False)))
+    assert flat.success and flat.box.box_id == "L"                    # 눕히면 큰 상자
+    res = plan_in_boxes({"slim": 1}, SLIM_OBJ, SLIM, SLIM_BOXES, TIP_ON)
+    assert res.success and res.box.box_id == "S"                      # 세우면 더 작은 상자 → 세움 채택
     it = res.items[0]
-    assert it.placement.tipped and it.placement.size_mm[2] == 70
+    assert it.placement.tipped and it.placement.size_mm[2] == 80
     assert all(n in it.poses for n in TIP_STEP_NAMES)
     assert all(p.position[1] <= 0 for p in it.poses.values())          # 선반 좌표계 Y−
     ps, pe = it.poses["push_start"].position, it.poses["push_end"].position

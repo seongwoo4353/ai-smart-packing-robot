@@ -69,8 +69,9 @@ def test_tasks_from_plan_basic():
         p = it.placement
         assert t.min_corner_mm == pytest.approx(p.pos_mm)
         assert t.floor_mm == pytest.approx(p.pos_mm[2]) and t.height_mm == pytest.approx(p.size_mm[2])
-        # 2026-11-28: 집으러 갈 때 최대로 벌림, 상자 안에서 놓을 때 쥐는 폭 + 20
-        assert t.open_width_mm == pytest.approx(110) and t.release_width_mm == pytest.approx(min(t.grip_width_mm + 20, 110))
+        # 2026-11-28: 벌림 = DB 크기로 정한 쥐는 폭 + 20 (집으러 갈 때 · 놓을 때 같음)
+        assert t.open_width_mm == pytest.approx(min(t.grip_width_mm + 20, 110))
+        assert t.release_width_mm == pytest.approx(t.open_width_mm)
         assert -math.pi / 2 - 1e-9 < t.pick_grip_yaw_rad <= math.pi / 2 + 1e-9
 
 

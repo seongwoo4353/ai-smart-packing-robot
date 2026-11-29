@@ -163,3 +163,81 @@ def _fill_from_seed(cat: Catalog, mongo_path: str, ontology: dict[str, dict]) ->
             cat.products[pid] = info
             cat.warnings.append(f"MongoDB 에 없는 상품 {pid}({info.product_name}) → 시드 값 사용 "
                                 f"({info.width_mm:.0f}×{info.length_mm:.0f}×{info.height_mm:.0f})")
+
+
+# --------------------------------------------------------------------------- 인식 결과 (2026-11-28)
+# 인지 시험 스크립트(observe_pick.py, 관찰 자세에서 YOLO + 깊이 + 핸드-아이 보정)가 MongoDB 에 저장한 값을 계획 입력으로 쓴다.
+#   PerceptionResult {perception_result_id, created_at, robot_posx, detections[{class_name, product_id, confidence, ...}]}
+#   ProductInstance  {instance_id, product_id, class_name, perception_result_id, yaw_deg,
+#                     instance_pose {position {x, y, z} mm (로봇 베이스, z = 윗면 높이), orientation (yaw 쿼터니언), frame_id "base"},
+#                     measured_size_mm [긴 변, 짧은 변]}
+#   yaw_deg = DB length 방향 (스크립트가 화면 긴 변과 DB length · width 를 맞춰 둠) → 계획의 물건 로컬 x 와 같다
+def fetch_latest_perception(uri: str, db_name: str = DEFAULT_DB, timeout_ms: int = 5000) -> tuple[dict | None, list[dict]]:
+    """가장 최근 PerceptionResult 와 그 ProductInstance 목록. 없으면 (None, [])."""
+    from pymongo import MongoClient   # 필요할 때만
+    client = MongoClient(uri, serverSelectionTimeoutMS=timeout_ms)
+    try:
+        db = client[db_name]
+        pr = db.PerceptionResult.find_one({}, {"_id": 0}, sort=[("created_at", -1)])
+        if pr is None:
+            return None, []
+        insts = list(db.ProductInstance.find({"perception_result_id": pr["perception_result_id"]}, {"_id": 0}))
+        return pr, insts
+    finally:
+        client.close()
+
+
+def _resting_axis(top_mm: float, dims: tuple[float, float, float], tol_mm: float) -> int:
+    """작업면 위로 잰 윗면 높이 → 위를 향한 물건 로컬 축 (0 = length 세움, 1 = width 옆으로 세움, 2 = 눕힘).
+    가장 가까운 치수를 고르고, tol 안에 드는 게 없으면 눕힘으로 본다."""
+    k = min(range(3), key=lambda i: abs(dims[i] - top_mm))
+    return k if abs(dims[k] - top_mm) <= tol_mm else 2
+
+
+def scene_from_instances(instances: list[dict], products: dict[str, ProductInfo], table_z_m: float = 0.034,
+                         detections: list[dict] | None = None, stand_tol_mm: float = 15.0):
+    """ProductInstance 문서 → SceneObj 목록 (선반 좌표계 = 로봇 베이스 가정, m).
+
+    - x, y: 저장된 중심 (mm → m)
+    - 자세: yaw_deg(= length 방향) 로 수평 회전. 윗면 높이 − 작업면 으로 눕힘 / 옆으로 세움(몽쉘) / 세움을 판단해
+      쿼터니언에 넣는다 → 계획이 DB 크기 + 쿼터니언으로 높이 · 긴 변을 다시 구함 (planner._prepare_items (b))
+    - z: 물건 중심 높이 = 작업면 + 위를 향한 치수 / 2
+    product_id 가 비어 있으면 class_name 을 넣어 둔다 (노드가 resolve_class 로 DB 상품을 찾음).
+    반환: (objects, warnings)"""
+    import math
+
+    from .grasp import SceneObj
+    from .transforms import quat_from_yaw, quat_multiply
+    conf_of = {}
+    for d in detections or []:
+        conf_of.setdefault(d.get("class_name"), float(d.get("confidence", 0.9) or 0.9))
+    by_name = {p.product_name: p for p in products.values()}
+    out, warns = [], []
+    for ins in instances:
+        pose = (ins.get("instance_pose") or {}).get("position") or {}
+        if not all(k in pose for k in ("x", "y", "z")):
+            warns.append(f"{ins.get('instance_id')}: 위치 없음 → 건너뜀")
+            continue
+        pid = ins.get("product_id") or ""
+        info = products.get(pid) or by_name.get(ins.get("class_name", ""))
+        label = pid or ins.get("class_name", "")
+        yaw = math.radians(float(ins.get("yaw_deg", 0.0) or 0.0))
+        q = quat_from_yaw(yaw)
+        z_center = float(pose["z"]) / 1000.0
+        if info is not None:
+            dims = (info.length_mm, info.width_mm, info.height_mm)        # 로컬 x = length, y = width, z = height
+            top = float(pose["z"]) - table_z_m * 1000.0
+            up = _resting_axis(top, dims, stand_tol_mm)
+            if up == 1:      # 옆으로 세움: 로컬 x 축으로 90° → width 가 위 (sim_scene.STAND_ON_SIDE 와 같음)
+                q = quat_multiply(q, (math.sin(math.pi / 4), 0.0, 0.0, math.cos(math.pi / 4)))
+                warns.append(f"{ins.get('instance_id')}({label}): 윗면 {top:.0f}mm ≈ width {dims[1]:.0f} → 옆으로 세워 둔 것으로 봄")
+            elif up == 0:    # 세움: 로컬 y 축으로 90° → length 가 위
+                q = quat_multiply(q, (0.0, math.sin(math.pi / 4), 0.0, math.cos(math.pi / 4)))
+                warns.append(f"{ins.get('instance_id')}({label}): 윗면 {top:.0f}mm ≈ length {dims[0]:.0f} → 세워 둔 것으로 봄")
+            z_center = table_z_m + dims[up] / 2000.0
+        else:
+            warns.append(f"{ins.get('instance_id')}: 상품 '{label}' 이 DB 에 없음 (계획에서 UNKNOWN_PRODUCT)")
+        out.append(SceneObj(ins.get("instance_id", ""), label, conf_of.get(ins.get("class_name"), 0.9),
+                            float(pose["x"]) / 1000.0, float(pose["y"]) / 1000.0, z_center, yaw,
+                            (0.0, 0.0, 0.0), q, ins.get("perception_result_id", "")))
+    return out, warns

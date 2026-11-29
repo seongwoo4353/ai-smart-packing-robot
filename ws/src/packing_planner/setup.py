@@ -26,6 +26,7 @@ setup(
             "planner = packing_planner.packing_planner_node:main",
             "fake_perception = packing_planner.sim_nodes:perception_main",   # 시험용
             "fake_pack = packing_planner.sim_nodes:pack_main",               # 시험용
+            "confirm_popup = packing_planner.plan_confirm_popup:main",       # 계획 확인 팝업 (네 / 아니오)
         ],
     },
 )

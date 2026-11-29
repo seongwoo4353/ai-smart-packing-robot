@@ -180,7 +180,7 @@ def _overlap_xy(a: PickPlaceTask, b_corner, b_size) -> float:
 
 def check_tasks(tasks: list[PickPlaceTask], box_inner_mm: tuple[float, float, float],
                 grip: GripperSpec = GripperSpec(), fixed: list[tuple[tuple, tuple]] | None = None,
-                tol_mm: float = 1.0) -> list[str]:
+                tol_mm: float = 1.0, enforce_negative_y: bool = False) -> list[str]:
     """/pack goal 약속 검사. 계획은 보내기 전에, 제어는 받았을 때 같은 함수로 본다. 빈 목록 = 문제 없음.
 
     fixed: 이미 상자에 있는 물건 [(최소 모서리, 크기)] — 재계획 goal 의 지지 검사용 (모르면 None → 지지 검사 생략)."""
@@ -194,6 +194,14 @@ def check_tasks(tasks: list[PickPlaceTask], box_inner_mm: tuple[float, float, fl
     placed = [] if fixed is None else list(fixed)
     for t in tasks:
         tag = f"#{t.sequence} {t.instance_id}"
+        if t.place_method == "box_transfer":
+            # 상자 운반: 벽을 쥠 (쥐는 폭 = 벽 두께), 상자 가운데를 테이프 자리 가운데에 (box_transfer.py)
+            if t.grip_axis_in_box not in ("x", "y") or not grip.min_grip_mm - tol_mm <= t.grip_width_mm <= \
+                    t.open_width_mm + tol_mm or t.open_width_mm > grip.max_open_mm + tol_mm:
+                errs.append(f"{tag}: 상자 운반 그리퍼 값 이상 (쥐기 {t.grip_width_mm:.0f} / 벌림 {t.open_width_mm:.0f})")
+            if t.grip_pick_xyz_m is None or t.grip_place_box_mm is None:
+                errs.append(f"{tag}: 상자 운반에 잡을 위치(grip point) 없음")
+            continue
         allowed = ("length", "width", "height") if (t.tipped or t.place_method == "push_down") else ("length", "width")
         if t.grip_axis_on_object not in allowed:
             errs.append(f"{tag}: grip_axis_on_object={t.grip_axis_on_object!r}")
@@ -216,7 +224,7 @@ def check_tasks(tasks: list[PickPlaceTask], box_inner_mm: tuple[float, float, fl
             hi = lo[k] + t.placed_size_mm[k]
             if lo[k] < -tol_mm or hi > box_inner_mm[k] + tol_mm:
                 errs.append(f"{tag}: 상자 {name} 범위 밖 ({lo[k]:.0f}~{hi:.0f} / {box_inner_mm[k]:.0f}mm)")
-        if t.pick_xyz_m[1] > 1e-6:
+        if enforce_negative_y and t.pick_xyz_m[1] > 1e-6:
             errs.append(f"{tag}: 집는 위치 y={t.pick_xyz_m[1]:.3f}m (선반 Y− 규칙 위반)")
         if t.place_method == "tool_push":
             if t.push_axis_in_box not in ("x", "y") or t.push_dir not in (1, -1) or t.push_distance_mm <= 0 \

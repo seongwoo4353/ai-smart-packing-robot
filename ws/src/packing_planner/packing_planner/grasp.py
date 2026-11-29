@@ -23,7 +23,7 @@ class MotionConfig:
     table_z_m: float = 0.034                # 작업면 높이. 제어 실측 Z 34~36mm (선반 좌표계 = BASE 가정) [확인 필요]
     transit_clearance_mm: float = 80.0
     release_gap_mm: float = 2.0
-    finger_axis: str = "y"                  # RG2 장착 방향. 계획 안 미리 보기용 (실제 손목 회전은 제어)
+    finger_axis: str = "x"                  # RG2 손가락이 닫히는 도구 축. 2026-11-28 실물 실험으로 "x" (계획 미리 보기 · 도달 검사용)
     robot_base_in_shelf_m: tuple[float, float, float] = (0.0, 0.0, 0.0)  # [확인 필요] 보정 후 값
     reach_max_mm: float = 724.0             # 제어 실측 도달 범위 끝 (작업대 평면도 X 274~724) [확인 필요]
     reach_min_mm: float = 200.0
@@ -122,7 +122,9 @@ def plan_item_motion(sequence: int, pl: Placement, obj: SceneObj, box: Box, box_
         "retreat": Pose((px, py, transit_z), q_place),
     }
     bad = next((n for n in POSE_NAMES if not is_reachable(poses[n].position, cfg)), "")
-    open_w = grip.approach_open_mm(pl.grip_width_mm)        # 잡는 위치를 중심으로 최대로 벌리고 내려가 닫는다
+    # 쥐는 폭 = DB 크기 (무게중심을 지나는 선에서 손가락이 닫히는 방향의 물건 길이, Item.grip_width)
+    # 벌림 = 쥐는 폭 + 여유 20 (최대 110) 으로 열고 내려가 → 쥐는 폭까지 닫아서 잡는다
+    open_w = grip.approach_open_mm(pl.grip_width_mm)
     return PlannedItem(sequence, pl, obj.instance_id, pl.item.product_id, poses, open_w,
                        pl.grip_width_mm, reachable=not bad, unreachable_pose=bad, pick_obj=obj,
                        release_width_mm=grip.release_open_mm(pl.grip_width_mm),
@@ -153,7 +155,9 @@ def plan_item_motion(sequence: int, pl: Placement, obj: SceneObj, box: Box, box_
 @dataclass(frozen=True)
 class TippingConfig:
     enabled: bool = True                                    # 기본 on (2026-11-27 계획): 보통 자세로 실패하면 밀어서 세우기 · 눕히기
-    all_faces: bool = True                                  # 2026-11-27 계획: 처음부터 가로 · 세로 · 높이 면을 모두 써서 배치 (6방향)
+    # 세우기 규칙 (2026-11-28): 눕힌 자세(가로 · 세로)로 먼저 계획하고, 세우면 **더 작은 상자**에 들어갈 때만 세운다
+    #   (눕혀서는 어느 상자에도 안 들어가면 세운 계획을 씀). True 면 처음부터 6방향을 모두 같은 기준으로 비교
+    all_faces: bool = False
                                                             #   False 면 이전처럼 보통 자세로 안 될 때만 방향을 바꿈
     method: str = "push"                                    # 밀어서 넘어뜨리기
     station: tuple[float, float, float] = (0.40, -0.05, 0.0)  # 멈춤턱 중심 x, y (m), 미는 방향 yaw (deg). 도달 724mm 안 가정값 [확인 필요]

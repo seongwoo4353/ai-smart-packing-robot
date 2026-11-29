@@ -118,10 +118,14 @@ class BoxSpec:
     width: float              # 계획: 상자 내부 짧은 변
     length: float             # 계획: 상자 내부 긴 변
     height: float
+    # 상자 놓는 자리 안쪽 바닥 꼭짓점 4개 (2026-11-28 DB Box.corners, 로봇 베이스 mm (x, y, z)) — box_frame.box_pose_from_corners
+    corners: tuple = ()
 
     @classmethod
     def from_doc(cls, d: dict) -> "BoxSpec":
-        return cls(d["box_id"], d.get("box_name", ""), float(d["width"]), float(d["length"]), float(d["height"]))
+        corners = tuple((_num(c["x"]), _num(c["y"]), _num(c.get("z", 0.0))) for c in d.get("corners") or ()
+                        if isinstance(c, dict) and "x" in c and "y" in c)
+        return cls(d["box_id"], d.get("box_name", ""), _num(d["width"]), _num(d["length"]), _num(d["height"]), corners)
 
 
 # --------------------------------------------------------------------------- 4. PerceptionResult (인지 파트가 씀)
