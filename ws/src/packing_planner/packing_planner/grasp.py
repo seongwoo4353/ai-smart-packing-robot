@@ -155,7 +155,9 @@ def plan_item_motion(sequence: int, pl: Placement, obj: SceneObj, box: Box, box_
 @dataclass(frozen=True)
 class TippingConfig:
     enabled: bool = True                                    # 기본 on (2026-11-27 계획): 보통 자세로 실패하면 밀어서 세우기 · 눕히기
-    all_faces: bool = True                                  # 2026-11-27 계획: 처음부터 가로 · 세로 · 높이 면을 모두 써서 배치 (6방향)
+    # 세우기 규칙 (2026-11-28): 눕힌 자세(가로 · 세로)로 먼저 계획하고, 세우면 **더 작은 상자**에 들어갈 때만 세운다
+    #   (눕혀서는 어느 상자에도 안 들어가면 세운 계획을 씀). True 면 처음부터 6방향을 모두 같은 기준으로 비교
+    all_faces: bool = False
                                                             #   False 면 이전처럼 보통 자세로 안 될 때만 방향을 바꿈
     method: str = "push"                                    # 밀어서 넘어뜨리기
     station: tuple[float, float, float] = (0.40, -0.05, 0.0)  # 멈춤턱 중심 x, y (m), 미는 방향 yaw (deg). 도달 724mm 안 가정값 [확인 필요]

@@ -203,7 +203,8 @@ def test_robot_test_launch_gripper_auto():
 
 
 @pytest.mark.parametrize("over", [{}, {"mode": "real", "host": "192.168.1.100", "box_x": "0.3", "box_y": "0.1",
-                                       "perception": "mongo", "gripper": "log"}])
+                                       "perception": "mongo", "gripper": "log"},
+                                  {"control": "robot", "dry_run": "false", "tcp": "none"}])
 def test_robot_test_launch_setup_runs(over):
     """launch 설정 함수(_setup)를 실제로 돌려 본다 (문자열 · 인자 실수 잡기)."""
     import importlib.util
@@ -241,3 +242,11 @@ def test_gripper_starts_closed_and_returns_closed():
               _wait_gripper=lambda: None)
     PackSimServer._gripper(fake, 0.0)                         # 시작: 닫기
     assert calls == [("close", 100)]
+
+
+def test_robot_test_launch_control_robot_uses_robot_control():
+    """2026-11-29: control:=robot 이면 pack_sim_server 대신 robot_control pack_server 를 띄운다."""
+    import pathlib
+    src = (pathlib.Path(__file__).parents[1] / "launch" / "robot_test.launch.py").read_text(encoding="utf-8")
+    assert 'package="robot_control", executable="pack_server"' in src
+    assert '("control", "sim")' in src and '("dry_run", "true")' in src

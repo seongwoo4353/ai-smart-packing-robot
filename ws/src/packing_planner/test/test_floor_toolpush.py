@@ -46,7 +46,7 @@ def pl(item, pos, size, gb=1, clr=50.0):
 def test_defaults_no_gap_no_finger_clearance_all_faces():
     assert PCFG.tolerance_mm == 0.0 and PCFG.height_margin_mm == 0.0
     assert GRIP.finger_clearance_mm == 0.0 and GRIP.finger_need_mm == 10.0
-    assert CFG.tipping.all_faces is True
+    assert CFG.tipping.all_faces is False                            # 세움은 더 작은 상자에 들어갈 때만 (2026-11-28)
     assert PCFG.w_floor == 1.0 and PCFG.w_motion_s < 0.01            # 바닥 덮기가 먼저, 시간은 작게
 
 
@@ -208,3 +208,31 @@ def test_no_partial_when_user_fixed_the_box():
     inv = {"P001": 1, "P002": 1, "P003": 1, "P004": 1}
     res = create_plan(inv, scene(inv), PRODUCTS, BOXES, CFG, "simple", "B001")
     assert not res.success and res.error_code == "BOX_TOO_SMALL" and res.leftover == {}
+
+
+# ------------------------------------------------------------------ 세우기 규칙 (2026-11-28): 더 작은 상자에 들어갈 때만 세움
+def test_no_standing_when_flat_fits_same_box():
+    """빼빼로 · 오레오 · 마이쮸: 눕혀서 2호에 들어감 → 세우지 않음 (6방향 같은 기준이면 마이쮸를 세웠음)."""
+    res = plan({"P001": 1, "P002": 1, "P003": 1})
+    assert res.success and res.box.box_id == "B002"
+    assert not any(it.placement.tipped for it in res.items)
+    from packing_planner.grasp import TippingConfig
+    all6 = plan({"P001": 1, "P002": 1, "P003": 1}, replace(CFG, tipping=TippingConfig(all_faces=True)))
+    assert all6.success and all6.box.box_id == "B002"                 # 같은 상자 → 기본 규칙은 눕힘을 고름
+
+
+def test_standing_when_it_gives_smaller_box():
+    """250 × 80 × 40: 눕히면 큰 상자(300 × 120 × 50), 옆으로 세우면(높이 80) 좁은 상자(260 × 60 × 100) → 세움 채택."""
+    from packing_planner.db_schema import BoxSpec
+    from packing_planner.grasp import TippingConfig
+    from packing_planner.ontology import ProductInfo
+    slim = {"slim": ProductInfo("slim", "납작한 상자", 80, 250, 40, 200)}
+    obj = [SceneObj("INST-1", "slim", 0.9, 0.25, -0.15, 0.054, 0.0, (0.25, 0.08, 0.04), (0, 0, 0, 1))]
+    boxes = [BoxSpec("S", "좁은 상자", 60, 260, 100), BoxSpec("L", "큰 상자", 120, 300, 50)]
+    cfg = replace(CFG, tipping=TippingConfig(enabled=True, station=(0.35, -0.10, 0.0)))
+    flat = plan_in_boxes({"slim": 1}, obj, slim, boxes, replace(cfg, tipping=TippingConfig(enabled=False)))
+    res = plan_in_boxes({"slim": 1}, obj, slim, boxes, cfg)
+    assert flat.success and flat.box.box_id == "L"
+    assert res.success and res.box.box_id == "S"
+    assert any(it.placement.tipped for it in res.items)
+    assert any("방향을 바꿔" in w for w in res.warnings)

@@ -126,7 +126,7 @@ DEFAULTS = {
     "motion.robot_base_in_shelf_m": [0.0, 0.0, 0.0],
     "motion.reach_max_mm": 724.0, "motion.reach_min_mm": 200.0,
     "motion.enforce_negative_y": False,   # 2026-11-28 작업대 실측: 물건은 Y−, 상자는 Y+ 쪽 → Y− 만 쓰는 규칙 끔
-    "tipping.enabled": True, "tipping.all_faces": True, "tipping.station": [0.40, -0.05, 0.0], "tipping.stopper_height_mm": 8.0,
+    "tipping.enabled": True, "tipping.all_faces": False, "tipping.station": [0.40, -0.05, 0.0], "tipping.stopper_height_mm": 8.0,
     "tipping.push_height_ratio": 0.8, "tipping.push_margin_mm": 15.0,
     "icepack.enabled": True, "icepack.product_id": "icepack", "icepack.dims_mm": [150.0, 100.0, 20.0],
     "icepack.weight_g": 300.0, "icepack.count": 1, "icepack.pick_pose": [0.20, -0.60, 0.0, 0.0],

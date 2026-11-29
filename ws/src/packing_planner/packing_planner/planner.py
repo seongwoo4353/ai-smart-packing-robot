@@ -548,10 +548,11 @@ def _plan_in_boxes_all(order: dict[str, int], objects: list[SceneObj], products:
             if all_faces and r is not None and any(p.tipped for p in r.placements):
                 n_tip = sum(1 for p in r.placements if p.tipped)
                 warnings.append(f"가로 · 세로 · 높이 면을 모두 써서 물건 방향을 바꿈(밀어서 세우기 · 눕히기 {n_tip}개)")
-            # ------------------------------------------------------------ 밀어서 세우기 · 눕히기 (기본 on)
-            # 물건의 가로 · 세로 · 높이를 바꾼 6방향을 허용해 다시 푼다 (멈춤턱에 대고 밀어 넘어뜨린 뒤 다시 잡음).
-            # 채택: 보통 자세로 안 될 때(고른 상자 하나에 실패 → 자세를 바꿔 다시), 또는 여러 상자 중 더 작은 상자가 될 때.
-            # 보통 자세로 되면 쓰지 않는다 (밀기 · 재인식 · 재파지 동작을 늘릴 이유가 없음)
+            # ------------------------------------------------------------ 세우기 (2026-11-28 규칙, all_faces=False 기본)
+            # ① 눕힌 자세(가로 0° · 세로 90°)만으로 가장 작은 상자 r
+            # ② 가로 · 세로 · 높이 면 6방향(세움 포함)으로 가장 작은 상자 r2
+            # → r2 가 **더 작은 상자**면 세운 계획 채택, 아니면 눕힌 계획 (같은 상자면 세우지 않음: 밀기 · 재인식 동작이 늘어서)
+            #   눕혀서는 어느 상자에도 안 들어가면(r 없음) 세운 계획
             if cfg.tipping.enabled and not all_faces:
                 tip_its = [replace(i, allow_tipping=tip_eligible(i, cfg.packing)) for i in its]
                 r2, trs2 = select(tip_its, replace(cfg.packing, allow_tipping=True))
