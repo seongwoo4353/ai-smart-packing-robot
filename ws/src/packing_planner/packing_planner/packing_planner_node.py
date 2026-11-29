@@ -93,7 +93,9 @@ DEFAULTS = {
     # 인식 결과를 어디서 받을지 (2026-11-28): service = /perception/objects (인지 노드 · 가짜 인지)
     #   mongo = MongoDB 의 가장 최근 PerceptionResult · ProductInstance (인지 시험 스크립트 observe_pick.py 가 저장)
     "perception.source": "service",
-    "perception.max_age_s": 0.0,          # mongo: 이보다 오래된 인식 결과면 거절 (0 = 검사 안 함)
+    "perception.max_age_s": 0.0,
+    # /perception/objects 응답을 기다리는 시간 (2026-11-29 통합: 실제 인지는 관찰 자세 이동 + 여러 장 촬영이라 수십 초)
+    "perception.timeout_s": 60.0,          # mongo: 이보다 오래된 인식 결과면 거절 (0 = 검사 안 함)
     "ui_box.topic": "/ui/box_select",                       # UI 화면 상자 선택 (latched)
     "ui_box.priority": "order",   # "order": 주문 JSON box_id 우선 (음성 노드가 '말로 지정 > UI' 로 정해 넣음, 2026-11-27 통합)
     # 결정 2026-11-27 오후 (HT): 항상 다 들어가는 가장 작은 상자 자동 선택, 사용자 지정 안 씀 (UI · 음성 상자 지정 삭제됨).
@@ -527,7 +529,7 @@ class PlannerNode(Node):
             raise PlanningError("PERCEPTION_UNAVAILABLE", "/perception/objects 응답 없음")
         preq = PerceptionObjects.Request()
         preq.order_id = order_id
-        pres = _wait(self._perc_cli.call_async(preq), timeout, "/perception/objects")
+        pres = _wait(self._perc_cli.call_async(preq), max(timeout, self._p("perception.timeout_s")), "/perception/objects")
         if not pres.success:
             raise PlanningError("PERCEPTION_FAILED", pres.message)
         # MongoDB 상품 목록을 먼저 읽어 YOLO 클래스 이름 → product_id · product_name 을 DB 에서 찾는다 (2026-11-27)

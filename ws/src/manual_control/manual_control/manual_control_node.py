@@ -205,7 +205,11 @@ class ManualControl(Node):
 
     # ---------- 알리기 ----------
     def report(self, cmd, ok, text, code):
-        (self.get_logger().info if ok else self.get_logger().warning)(text)
+        # rclpy 는 한 호출 자리에서 로그 수준을 바꾸면 ValueError → 수준별로 다른 줄
+        if ok:
+            self.get_logger().info(text)
+        else:
+            self.get_logger().warning(text)
         self.alert_pub.publish(String(data=json.dumps(
             {"kind": "manual", "text": text, "order_id": None, "code": f"{cmd}_{code}"}, ensure_ascii=False)))
         self.state.update({"mode": self.mode, "last_command": cmd, "last_result": text, "ok": ok,

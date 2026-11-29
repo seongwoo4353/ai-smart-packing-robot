@@ -1,19 +1,29 @@
-"""통합 launch: 한 터미널에서 시스템 전체를 띄운다.
+"""통합 launch: 시스템 전체를 이 파일 하나로 띄운다. 규칙: docs/launch_운영규칙.md
 
-  ros2 launch cobot2_bringup system.launch.py                       # mode:=mock (기본): 가짜 인지 · DB · 제어 + 계획
-  ros2 launch cobot2_bringup system.launch.py mode:=real            # 실제: 계획 + 음성 (로봇 · 카메라는 따로 또는 robot:=true)
-  ros2 launch cobot2_bringup system.launch.py mode:=real robot:=true camera:=true host:=192.168.1.100
-  ros2 launch cobot2_bringup system.launch.py dev_pin:=1234 port:=8000
+  ros2 launch cobot2_bringup system.launch.py                                  # mode:=mock (기본): 가짜 인지 · DB · 제어
+  ros2 launch cobot2_bringup system.launch.py mode:=sim                        # 두산 에뮬레이터 + 실제 DB + 제어 pack_server
+  ros2 launch cobot2_bringup system.launch.py mode:=real host:=192.168.1.100   # 실제 로봇 (dry_run: 움직이지 않음)
+  ros2 launch cobot2_bringup system.launch.py mode:=real host:=192.168.1.100 arm:=true   # 실제로 움직임
+  ros2 launch cobot2_bringup system.launch.py mode:=real voice:=off control:=sim         # 스위치만 바꾸기
 
-항상 띄우는 것
-  system_check (profile = mode) · manual_control (멈춰 · 홈으로 · 직접 교시) · web_ui (http://localhost:<port>, 개발자 모드 #dev)
-mode:=mock    integration_mock mock_all.launch.py (mock_perception · mock_db · mock_control · planner)
-mode:=real    planner (+ voice:=true 면 voice_order). DB · 인지 · 제어 실제 노드는 각 파트가 만들면 여기에 넣는다
-robot:=true   ~/cobot2_ws 의 m0609_rg2_bringup bringup.launch.py (mode:=real host:=<host>, camera:=<camera>)
-              설치돼 있지 않으면 경고만 하고 넘어간다. 따로 띄울 때는 기존처럼 roboton · realsense
+mode 별 기본 묶음 (cobot2_bringup/profiles.py PROFILES)
+  mode  | robot   camera perception db   control confirm voice announce
+  mock  | none    off    mock       mock mock    auto    off   off
+  sim   | virtual off    fake       real robot   ui      off   auto
+  real  | real    on     real       real robot   ui      on    auto
 
-인자: mode(mock|real) voice(auto|true|false, auto = real 일 때만) robot(false) camera(false) host(192.168.1.100)
-      port(8000) ui_host(127.0.0.1) dev_pin("") gate(true) fail_at(0, mock 시험용)
+스위치 (빈 값 = mode 기본)
+  robot(none|virtual|real) camera(off|on) perception(mock|fake|mongo|real) db(mock|real)
+  control(mock|sim|robot) confirm(ui|popup|auto) voice(off|on) announce(off|auto|edge|openai|console)
+  ui(off|on) check(off|on)
+그 밖
+  arm(false)      robot:=real 에서 true 여야 실제로 움직임 (안전 기본값)
+  host(192.168.1.100) vel(30) acc(30)  로봇 주소 · 속도 (vel · acc 는 control:=sim 에만 들어감)
+  repo_root("")   저장소 위치. 비우면 COBOT2_ROOT → 설치 위치에서 위로 data/ontology/packing.ttl 찾기
+  port(8000) ui_host(127.0.0.1) dev_pin("") gate(true)  웹 UI
+  fail_at(0)      control:=mock 실패 시험 (몇 번째 물건에서 실패)
+
+항상 띄우는 것: planner · manual_control (+ check:=on 이면 system_check, ui:=on 이면 web_ui)
 """
 import os
 
@@ -24,60 +34,60 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
+from cobot2_bringup.profiles import CHOICES, plan_nodes, resolve, summary
 
-def share(pkg, *parts):
+ARGS = [("mode", "mock"), *[(k, "") for k in CHOICES], ("arm", "false"), ("host", "192.168.1.100"),
+        ("vel", "30"), ("acc", "30"), ("repo_root", ""), ("port", "8000"), ("ui_host", "127.0.0.1"),
+        ("dev_pin", ""), ("gate", "true"), ("fail_at", "0")]
+
+
+def _share(pkg, *parts):
     return os.path.join(get_package_share_directory(pkg), *parts)
 
 
-def truthy(v):
-    return str(v).lower() in ("true", "1", "yes", "on")
+def _include(pkg, launch_file, args, missing_msg):
+    try:
+        return IncludeLaunchDescription(PythonLaunchDescriptionSource(_share(pkg, "launch", launch_file)),
+                                        launch_arguments=args.items())
+    except PackageNotFoundError:
+        return LogInfo(msg=missing_msg)
 
 
 def _setup(context):
-    a = {k: LaunchConfiguration(k).perform(context) for k in
-         ("mode", "voice", "robot", "camera", "host", "port", "ui_host", "dev_pin", "gate", "fail_at")}
-    mode = a["mode"]
-    if mode not in ("mock", "real"):
-        raise RuntimeError(f"mode 는 mock 또는 real: {mode}")
-    actions = [LogInfo(msg=f"[cobot2_bringup] mode={mode} → UI http://{a['ui_host']}:{a['port']}  (개발자 모드 #dev)")]
+    a = {k: LaunchConfiguration(k).perform(context) for k, _ in ARGS}
+    a["_search_from"] = get_package_share_directory("cobot2_bringup")
+    s = resolve(a)
+    actions = [LogInfo(msg=summary(s)),
+               LogInfo(msg=f"[cobot2_bringup] UI http://{a['ui_host']}:{a['port']}  (개발자 모드 #dev)")]
+    actions += [LogInfo(msg=f"[cobot2_bringup] 경고: {w}") for w in s.warnings]
+    sw = s.switches
 
-    # ---- 로봇 bringup (선택)
-    if truthy(a["robot"]):
-        try:
-            actions.append(IncludeLaunchDescription(
-                PythonLaunchDescriptionSource(share("m0609_rg2_bringup", "launch", "bringup.launch.py")),
-                launch_arguments={"mode": "real", "host": a["host"], "camera": a["camera"]}.items()))
-        except PackageNotFoundError:
-            actions.append(LogInfo(msg="[cobot2_bringup] m0609_rg2_bringup 없음 (~/cobot2_ws source?) → 로봇은 따로 띄우세요"))
+    # ---- 로봇 (두산 bringup, ~/cobot2_ws source 필요)
+    if sw["robot"] != "none":
+        if sw["robot"] == "real":
+            actions.append(LogInfo(msg="[cobot2_bringup] 실제 로봇: 비상정지 옆에 사람, 작업 영역 비우기, 처음엔 느리게"))
+        actions.append(_include("dsr_bringup2", "dsr_bringup2_rviz.launch.py",
+                                {"mode": sw["robot"], "host": a["host"] if sw["robot"] == "real" else "127.0.0.1",
+                                 "model": "m0609", "name": "dsr01"},
+                                "[cobot2_bringup] dsr_bringup2 없음 → source ~/cobot2_ws/install/setup.bash 후 다시"))
+    # ---- 카메라 (RealSense, 토픽 /camera/camera/...)
+    if sw["camera"] == "on":
+        actions.append(_include("realsense2_camera", "rs_launch.py", {"align_depth.enable": "true"},
+                                "[cobot2_bringup] realsense2_camera 없음 → 카메라는 따로 띄우세요"))
 
-    # ---- 파트 노드
-    if mode == "mock":
-        actions.append(IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(share("integration_mock", "launch", "mock_all.launch.py")),
-            launch_arguments={"fail_at": a["fail_at"]}.items()))
-    else:
-        actions.append(Node(package="packing_planner", executable="planner", name="planner", output="screen",
-                            parameters=[share("packing_planner", "config", "planner.yaml")]))
-    voice = a["voice"].lower()
-    if voice == "true" or (voice == "auto" and mode == "real"):
-        actions.append(Node(package="voice_processing", executable="voice_order", name="voice_order_node",
-                            output="screen"))
-
-    # ---- 공통: 점검 · 조작 · UI
-    actions.append(Node(package="system_check", executable="system_check", name="system_check", output="screen",
-                        parameters=[share("system_check", "config", f"{mode}.yaml")]))
-    actions.append(Node(package="manual_control", executable="manual_control", name="manual_control",
-                        output="screen", parameters=[share("manual_control", "config", "manual_control.yaml")]))
-    ui_args = ["--host", a["ui_host"], "--port", a["port"]] + ([] if truthy(a["gate"]) else ["--no-gate"])
-    env = {"UI_DEV_PIN": a["dev_pin"]} if a["dev_pin"] else {}
-    actions.append(Node(package="ui", executable="web_ui", name="web_ui", output="screen",
-                        arguments=ui_args, additional_env=env))
+    # ---- 노드 (계획 · 인지 · DB · 제어 · 확인 · 음성 · 조작 · 점검 · UI)
+    for n in plan_nodes(s, a):
+        params = []
+        if n.get("config"):
+            params.append(_share(n["config"][0], n["config"][1]))
+        if n["params"]:
+            params.append(n["params"])
+        actions.append(Node(package=n["package"], executable=n["executable"], name=n["name"], output="screen",
+                            parameters=params, arguments=n.get("arguments", []),
+                            additional_env=n.get("env") or None))
     return actions
 
 
 def generate_launch_description():
-    args = [("mode", "mock"), ("voice", "auto"), ("robot", "false"), ("camera", "false"),
-            ("host", "192.168.1.100"), ("port", "8000"), ("ui_host", "127.0.0.1"), ("dev_pin", ""),
-            ("gate", "true"), ("fail_at", "0")]
-    return LaunchDescription([DeclareLaunchArgument(k, default_value=v) for k, v in args]
+    return LaunchDescription([DeclareLaunchArgument(k, default_value=v) for k, v in ARGS]
                              + [OpaqueFunction(function=_setup)])

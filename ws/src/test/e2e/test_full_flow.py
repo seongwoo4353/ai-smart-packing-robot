@@ -7,6 +7,8 @@
   DB     MockDb (integration_mock, JSON 파일)  ← /db/order · /db/save_instances · /db/save_run
   계획   PlannerNode: 물품 판단(DB 상품) → 온도 층(차가운 것 아래) → 가장 작은 상자 꽉 채우기(EMS + 분기 한정)
   제어   PackSimServer (pack_control_sim, RViz 모드): /pack → TCP 경유점 → 실행 → 결과
+  UI     UiBridge + FastAPI 앱 (ui.web_ui, 진짜 코드. 화면 대신 HTTP 시험 클라이언트) ── /voice/order · /voice/command
+         ← /response · /order · /stt/text · /alert · /pack/_action/status (2026-11-29 통합)
 
 실행 (빌드 후):
   source /opt/ros/jazzy/setup.bash && source ~/cobot2/ws/install/setup.bash
@@ -93,6 +95,8 @@ def flow(tmp_path_factory):
     from packing_interfaces.msg import PackingPlan
     from packing_planner.packing_planner_node import PlannerNode
     from packing_planner.sim_nodes import FakePerception
+    from ui.announcer_node import AnnouncerNode
+    from ui.web_ui import UiBridge, create_app
 
     latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL)
     real_set = {"빼빼로": 1, "오레오": 1, "몽쉘": 1, "마이쮸": 1}
@@ -106,6 +110,9 @@ def flow(tmp_path_factory):
         Parameter("box_pose.x", value=0.30), Parameter("box_pose.y", value=-0.25),   # 가정값보다 가까이 (실측 전)
         Parameter("confirm.required", value=False), Parameter("pack.per_item", value=False)])   # 확인 팝업 없이 · 한 goal
     control = PackSimServer(parameter_overrides=[Parameter("speed_mm_s", value=100000.0)])
+    ui = UiBridge(gate=True)                                     # system_check 없음 → 시험에서 점검 무시를 켬
+    spoken = []                                                  # 안내 방송: 진짜 문장 고르기, 소리만 가짜
+    announcer = AnnouncerNode(speaker=SimpleNamespace(name="fake", speak=lambda t: (spoken.append(t), print(f"[안내 방송] {t}"))))   # -s 로 보면 문장 순서가 보임
     client = rclpy.create_node("e2e_client")
     got = {"orders": [], "alerts": [], "previews": [], "responses": [], "stt": []}
     client.create_subscription(String, "/stt/text", lambda m: got["stt"].append(m.data), 10)
@@ -115,18 +122,56 @@ def flow(tmp_path_factory):
     client.create_subscription(PackingPlan, "/plan/preview", got["previews"].append, latched)
     inv_pub = client.create_publisher(String, "/perception/inventory", latched)
     ex = MultiThreadedExecutor(num_threads=8)
-    for n in (voice, db, perception, planner, control, client):
+    for n in (voice, db, perception, planner, control, ui, announcer, client):
         ex.add_node(n)
     threading.Thread(target=ex.spin, daemon=True).start()
     inv_pub.publish(String(data=json.dumps(real_set, ensure_ascii=False)))   # 카메라 수량 (UI 와 같은 형식)
     _wait(lambda: voice.inventory, 5, "음성 노드가 선반 수량을 받음")
-    ns = SimpleNamespace(voice=voice, db=db, store=JsonStore(db_dir), planner=planner, control=control, got=got)
+    http = _UiServer(create_app(ui))                             # 진짜 uvicorn 서버 (web_ui main 과 같은 방식)
+    ns = SimpleNamespace(voice=voice, db=db, store=JsonStore(db_dir), planner=planner, control=control, got=got,
+                         ui=ui, http=http, spoken=spoken)
     yield ns
+    http.stop()
     ex.shutdown()
     rclpy.shutdown()
 
 
 SRC = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+
+
+class _UiServer:
+    """web_ui FastAPI 앱을 빈 포트에서 uvicorn 으로 띄우고 HTTP 로 부른다 (브라우저 대신)."""
+
+    def __init__(self, app):
+        import socket
+        import uvicorn
+        with socket.socket() as sk:
+            sk.bind(("127.0.0.1", 0))
+            self.port = sk.getsockname()[1]
+        self.server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=self.port, log_level="warning"))
+        threading.Thread(target=self.server.run, daemon=True).start()
+        _wait(lambda: self.server.started, 10, "UI 서버 시작")
+
+    def _call(self, method, path, body=None):
+        import urllib.error
+        import urllib.request
+        data = json.dumps(body).encode() if body is not None else (b"{}" if method == "POST" else None)
+        req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", data=data, method=method,
+                                     headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return SimpleNamespace(status_code=r.status, json=(lambda d=r.read(): json.loads(d)))
+        except urllib.error.HTTPError as e:
+            return SimpleNamespace(status_code=e.code, json=(lambda d=e.read(): json.loads(d)))
+
+    def get(self, path):
+        return self._call("GET", path)
+
+    def post(self, path, json=None):
+        return self._call("POST", path, json)
+
+    def stop(self):
+        self.server.should_exit = True
 
 
 def _wait(cond, timeout, what):
@@ -250,3 +295,98 @@ def test_full_flow_unknown_item_stops_with_alert(flow):
     assert order["order_status"] != "ok"
     time.sleep(1.0)
     assert len(flow.control.history) == n
+
+
+# ------------------------------------------------------------------------------------------- UI (web_ui) 에서 호출
+def test_ui_blocks_start_until_ready_then_override(flow):
+    """system_check 가 없으면 UI 는 주문 시작을 막고, 개발자 모드 '점검 무시'를 켜면 시작할 수 있다."""
+    flow.ui.gate_override = False
+    st = flow.http.get("/api/state").json()
+    assert st["check_alive"] is False and st["can_start"] is False
+    r = flow.http.post("/api/listen").json()
+    assert r["ok"] is False and "system_check" in r["message"]
+    assert flow.http.post("/api/dev/gate", json={"override": True}).json().get("ok", True)
+    assert flow.http.get("/api/state").json()["can_start"] is True
+
+
+def test_ui_listen_button_runs_order_to_robot_and_shows_result(flow):
+    """화면 '음성 주문' 버튼 → /voice/order → 음성 노드 → /order → 계획 → /pack → 화면 상태 (응답 · 상자 · 완료 횟수)."""
+    flow.ui.gate_override = True
+    FakeSTT.text = "빼빼로랑 마이쮸 넣어 줘"
+    FakeLLMParser.result = {"order_status": "ok", "mode": "simple", "question": "", "conditions": [],
+                            "items": [{"name": "빼빼로", "count": 1}, {"name": "마이쮸", "count": 1}]}
+    _wait(lambda: flow.http.get("/api/state").json()["voice_ready"], 5, "UI 가 /voice/order 를 봄")
+    done_before = flow.http.get("/api/state").json()["stats"]["done"]
+    n_before = len(flow.control.history)
+    r = flow.http.post("/api/listen").json()
+    assert r["ok"], r
+    _wait(lambda: len(flow.control.history) > n_before, 60, "UI 버튼 → 제어 결과")
+    _wait(lambda: not flow.planner._busy.locked(), 10, "계획 노드가 주문 처리를 끝냄")
+    plan, result = flow.control.history[-1]
+    assert result.success and plan.box_id == "B001"
+    _wait(lambda: flow.http.get("/api/state").json()["stats"]["done"] > done_before, 5, "UI 가 /pack 완료를 셈")
+    st = flow.http.get("/api/state").json()
+    assert st["listening"] is False and st["last_stt"] == "빼빼로랑 마이쮸 넣어 줘"
+    assert st["last_order"]["order_id"] == plan.order_id
+    texts = [e["text"] for e in st["events"]]
+    assert any("상자를 사용합니다" in t for t in texts)                     # 계획 /alert box_selected 가 화면에
+    assert any(e["kind"] == "start" for e in st["events"])                  # 음성 응답 "시작하겠습니다"
+    assert any(e["kind"] == "voice_result" for e in st["events"])           # /voice/order 응답
+
+
+def test_ui_cancel_button_reaches_planner(flow):
+    """화면 '취소' 버튼 → /voice/command cancel → 계획 노드가 받음 (진행 중이면 /pack 취소)."""
+    flow.planner._abort.clear()
+    assert flow.http.post("/api/command", json={"cmd": "cancel"}).json()["ok"]
+    _wait(lambda: flow.planner._abort.is_set(), 5, "계획 노드가 취소를 받음")
+    flow.planner._abort.clear()
+    assert flow.http.post("/api/command", json={"cmd": "jump"}).status_code == 400
+
+
+def test_ui_plan_confirm_buttons_start_and_cancel(flow):
+    """계획이 확인을 기다리면 화면에 계획(상자 · 순서)과 네/아니오가 나오고, 네 → 적재, 아니오 → 취소."""
+    from rclpy.parameter import Parameter
+    flow.ui.gate_override = True
+    flow.planner.set_parameters([Parameter("confirm.required", value=True), Parameter("confirm_timeout_s", value=20.0)])
+    try:
+        def ask(items, sentence):
+            FakeSTT.text = sentence
+            FakeLLMParser.result = {"order_status": "ok", "mode": "simple", "question": "", "conditions": [],
+                                    "items": [{"name": n, "count": c} for n, c in items.items()]}
+            _wait(lambda: not flow.planner._busy.locked(), 10, "이전 주문 끝")
+            assert flow.http.post("/api/listen").json()["ok"]
+            _wait(lambda: flow.http.get("/api/state").json()["plan_pending"], 20, "화면에 확인 요청")
+            _wait(lambda: flow.planner._pending_order, 10, "계획 노드가 확인을 기다림")
+            return flow.http.get("/api/state").json()["plan"]
+
+        # 네 → 적재
+        n_before = len(flow.control.history)
+        plan = ask({"빼빼로": 1, "마이쮸": 1}, "빼빼로랑 마이쮸 넣어 줘")
+        assert plan["box_id"] == "B001" and plan["box_label"] == "1호"
+        assert [i["seq"] for i in plan["items"]] == sorted(i["seq"] for i in plan["items"])
+        assert {i["name"] for i in plan["items"]} == {"빼빼로", "마이쮸"}
+        assert len(flow.control.history) == n_before                          # 확인 전에는 로봇에 안 보냄
+        r = flow.http.post("/api/plan/confirm", json={"confirm": True}).json()
+        assert r["ok"], r
+        _wait(lambda: len(flow.control.history) > n_before, 60, "네 → 제어")
+        _wait(lambda: not flow.http.get("/api/state").json()["plan_pending"], 5, "확인 표시 내려감")
+        # 안내 방송: 계획 확인 요청 → 작업 시작 · 물건 진행 → 완료 (상황 순서대로)
+        _wait(lambda: "상자 포장을 마쳤습니다. 수고하셨습니다." in flow.spoken, 20, "완료 안내")
+        said = flow.spoken
+        ask_i = said.index("화면에서 계획을 확인하고 네 또는 아니오를 눌러 주세요.")
+        start_i = said.index("로봇 작업을 시작합니다. 로봇 주변에서 떨어져 주세요.")
+        assert ask_i < start_i < said.index("상자 포장을 마쳤습니다. 수고하셨습니다.")
+        assert any("번째" in t and "담습니다" in t for t in said[start_i:]), said
+
+        # 아니오 → 취소 (제어로 안 감)
+        n_before = len(flow.control.history)
+        ask({"오레오": 1}, "오레오 넣어 줘")
+        assert flow.http.post("/api/plan/confirm", json={"confirm": False}).json()["ok"]
+        _wait(lambda: any(a.get("code") == "USER_CANCELLED" for a in flow.got["alerts"]), 10, "아니오 → 취소 알림")
+        _wait(lambda: "작업을 취소했습니다." in flow.spoken, 5, "취소 안내")
+        assert len(flow.control.history) == n_before
+        # 기다리는 계획이 없으면 버튼은 거절
+        _wait(lambda: not flow.planner._busy.locked(), 10, "주문 끝")
+        assert flow.http.post("/api/plan/confirm", json={"confirm": True}).json()["ok"] is False
+    finally:
+        flow.planner.set_parameters([Parameter("confirm.required", value=False)])

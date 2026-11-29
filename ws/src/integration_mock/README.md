@@ -10,7 +10,7 @@
 | `mock_control` | 제어 (`/pack` Action Server) | 물건마다 grasp → place 피드백, 시험용 실패(`fail_at`) |
 | `fake_order` | 음성 노드 (마이크 · LLM 없이) | `/order` + `/db/order` 발행, `/alert` 받아서 출력 |
 
-가짜 데이터: `config/mock_seed.json` (물건 4종, 상자 `"1"` · `"2"` · `"2-1"` 내부 실측, 선반 위 물건 5개)
+가짜 데이터: `config/mock_seed.json` (물건 4종, 상자 `B001` · `B002` · `B003` (1 : B001, 2 : B002, 3 : B003 = 1 · 2 · 2-1호) 내부 실측, 상품 `P001` ~ `P004`, 선반 위 물건 5개)
 
 ## 빌드 (사람이 직접)
 ```bash

@@ -17,8 +17,10 @@ SEED = load_seed()
 # ---------------------------------------------------------------- 가짜 데이터
 def test_boxes_are_post_office_ids_with_measured_inner():
     assert [(b["box_id"], b["size"], b["length"], b["width"], b["height"]) for b in SEED["boxes"]] == [
-        ("1", "small", 211, 180, 90), ("2", "medium", 260, 170, 150), ("2-1", "large", 340, 245, 100)]
-    assert [b["box_id"] for b in find_boxes(SEED, "large")] == ["2-1"] and len(find_boxes(SEED, "")) == 3
+        ("B001", "small", 211, 180, 90), ("B002", "medium", 260, 170, 150), ("B003", "large", 340, 245, 100)]
+    assert [b["post_no"] for b in SEED["boxes"]] == ["1", "2", "2-1"]           # 1 : B001, 2 : B002, 3 : B003
+    assert [b["box_id"] for b in find_boxes(SEED, "large")] == ["B003"] and len(find_boxes(SEED, "")) == 3
+    assert [b["box_id"] for b in find_boxes(SEED, "2-1")] == ["B003"]          # 호수로 찾아도 됨
 
 
 def test_boxes_match_planner_fallback_config():
@@ -51,8 +53,8 @@ def test_ontology_dict_keys_size_order_and_temperature():
 def test_planner_reads_dict_into_product_ids():
     from packing_planner.ontology import products_from_dict
     products = products_from_dict(json.dumps(ontology_dict(SEED)[0], ensure_ascii=False))
-    assert set(products) == {"pepero_almond", "OREO_original", "pie", "jelly_red"}   # 키 = product_id (계획 develop)
-    p = products["pepero_almond"]
+    assert set(products) == {"P001", "P002", "P003", "P004"}   # 키(인식 이름) → DB product_id (2026-11-29 통합)
+    p = products["P001"]
     assert (p.product_name, p.length_mm, p.width_mm, p.height_mm, p.temperature) == ("빼빼로", 160, 90, 20, "room")
     assert products_from_dict(json.dumps({"x": {"size": [1, 1, 1], "temperature": "cool"}}))["x"].temperature == "cold"
 
@@ -77,11 +79,11 @@ def test_order_upsert_keeps_voice_fields_when_planner_sends_none(tmp_path):
     voice = to_db_record(build_order(["빼빼로:2"], text="빼빼로 두 개"))
     assert "box_id" not in voice                                     # 상자는 계획이 고름 (PackingResult.box_id)
     assert db.upsert("Order", "order_id", voice) == "inserted"
-    planner_doc = {"order_id": voice["order_id"], "items": [{"name": "빼빼로", "count": 2, "product_id": "pepero_almond"}],
+    planner_doc = {"order_id": voice["order_id"], "items": [{"name": "빼빼로", "count": 2, "product_id": "P001"}],
                    "raw_text": None}
     assert db.upsert("Order", "order_id", planner_doc) == "updated"
     [saved] = db.all("Order")
-    assert saved["raw_text"] == "빼빼로 두 개" and saved["items"][0]["product_id"] == "pepero_almond"
+    assert saved["raw_text"] == "빼빼로 두 개" and saved["items"][0]["product_id"] == "P001"
 
 
 def test_save_run_before_voice_record_still_creates_order(tmp_path):
@@ -109,20 +111,20 @@ def _plan(order):
 
 def test_flow_small_items_get_box_1():
     res = _plan(build_order(["마이쮸:2"], text="마이쮸 두 개 넣어 줘"))
-    assert res.success and res.box.box_id == "1"
+    assert res.success and res.box.box_id == "B001"
 
 
 def test_flow_long_item_gets_smallest_box_that_fits():
     """오레오(220mm)는 1호(211mm)에 안 들어가므로 2호 — 사용자가 1호를 말해도 자동 선택이 이긴다."""
     res = _plan(build_order(["오레오:1"], text="상자 1호에 오레오 하나"))
-    assert res.success and res.box.box_id == "2"
+    assert res.success and res.box.box_id == "B002"
     assert not any("요청 상자" in w for w in res.warnings)
 
 
 def test_flow_all_items():
     res = _plan(build_order([], text="적재 진행해 줘"))
     assert res.success and len(res.items) == 5
-    assert res.box.box_id in ("2", "2-1")
+    assert res.box.box_id in ("B002", "B003")
 
 
 def test_create_plan_without_box_is_blocked_so_node_uses_auto_path():

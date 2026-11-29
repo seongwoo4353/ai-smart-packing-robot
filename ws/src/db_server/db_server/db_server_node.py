@@ -8,7 +8,7 @@
     · 픽셀(xywh)이 아니라 변환이 끝난 3D 좌표를 보냄 (깊이 · 카메라 내부값 · 찍은 순간 로봇 자세는 인지 쪽에 있음)
     · 다 보인(화면 가장자리에 안 걸린) 물건만 보냄. 잘린 물건의 중심 · 크기 · 방향은 틀림
     · 로봇이 멈춘 상태에서 찍은 사진의 좌표만 보냄
-    · class_name = YOLO 클래스 = DB Product.product_name (예: peppero_almond, OREO_original, jelly_red)
+    · class_name = DB Product.product_name (예: pepero_almond, OREO_original, jelly_red). YOLO v6 의 peppero_almond 는 별칭으로 받음
     · 사진은 서비스로 보내지 않고 파일로 저장해 경로만 (PerceptionResult.original_image_path)
 ==================================================================================================
 
@@ -68,6 +68,13 @@ class DbServer(Node):
         self._db = None
         self.get_logger().info(f"db_server 준비 (온톨로지 {self.ttl or '없음'}, MongoDB {'설정됨' if self.uri else '없음'})")
 
+    def _log(self, ok, text):
+        """rclpy 는 한 호출 자리에서 로그 수준을 바꾸면 ValueError (콜백이 죽어 서비스 응답이 안 감) → 수준별로 다른 줄."""
+        if ok:
+            self.get_logger().info(text)
+        else:
+            self.get_logger().warn(text)
+
     def db(self):
         """MongoDB 연결 (처음 쓸 때 한 번). 실패하면 None."""
         if self._db is None and self.uri:
@@ -86,8 +93,7 @@ class DbServer(Node):
             res.success, res.message = False, "DB_ERROR: MongoDB 연결 안 됨"
         else:
             res.success, res.message = save_instances(db, req.instances_json, req.order_id)
-        (self.get_logger().info if res.success else self.get_logger().warn)(
-            f"/db/save_instances {req.order_id or '-'} → {res.message}")
+        self._log(res.success, f"/db/save_instances {req.order_id or '-'} → {res.message}")
         return res
 
     def on_order(self, msg):
@@ -96,7 +102,7 @@ class DbServer(Node):
             self.get_logger().error("/db/order 받음, 그런데 MongoDB 연결 안 됨 → 저장 못 함")
             return
         ok, m = save_order(db, msg.data)
-        (self.get_logger().info if ok else self.get_logger().error)(f"/db/order → {m}")
+        self._log(ok, f"/db/order → {m}")
 
     def on_save_run(self, req, res):
         db = self.db()
@@ -104,8 +110,7 @@ class DbServer(Node):
             res.success, res.message = False, "DB_ERROR: MongoDB 연결 안 됨"
         else:
             res.success, res.message = save_run(db, req.order_id, req.packing_result_json, req.order_json)
-        (self.get_logger().info if res.success and "경고" not in res.message else self.get_logger().warn)(
-            f"/db/save_run {req.order_id or '-'} → {res.message}")
+        self._log(res.success and "경고" not in res.message, f"/db/save_run {req.order_id or '-'} → {res.message}")
         return res
 
     def on_box(self, req, res):
@@ -126,8 +131,7 @@ class DbServer(Node):
 
     def on_ontology_dict(self, req, res):
         res.success, res.message, res.dict_json = make_response(self.uri, self.ttl, list(req.keys))
-        log = self.get_logger().info if res.success else self.get_logger().warn
-        log(f"/ontology/dict {list(req.keys) or '전체'} → {res.message}")
+        self._log(res.success, f"/ontology/dict {list(req.keys) or '전체'} → {res.message}")
         return res
 
 

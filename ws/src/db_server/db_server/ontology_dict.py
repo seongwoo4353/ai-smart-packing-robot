@@ -5,7 +5,8 @@
 두 곳은 product_id (P001 ...) 로 연결한다. 딕셔너리 키는 product_name (= 인식 결과 이름).
 
 응답 JSON (packing_interfaces/srv/OntologyDict, 결정 2026-11-27 공통)
-  {"peppero_almond": {"size": [164, 88, 25], "temperature": "cool", "name": "peppero_almond"}, ...}
+  {"pepero_almond": {"size": [164, 88, 25], "temperature": "cool", "name": "pepero_almond"}, ...}
+키 별칭 (2026-11-29 통합): 정본은 pepero_almond. YOLO v6 가 내는 peppero_almond 로 요청해도 같은 상품을 그 키로 돌려준다
 
 CLI (ROS 없이 결과 확인, MongoDB 읽기만 함)
   python3 -m db_server.ontology_dict --ttl data/ontology/packing.ttl --env db/.env [키 ...]
@@ -17,6 +18,8 @@ SP = "http://example.org/smart-packing#"
 TEMP_CLASS = {"ColdProduct": "cool", "WarmProduct": "warm", "HotProduct": "hot"}
 DEFAULT_TEMP = "warm"          # 온톨로지에 온도가 없을 때 (계획도 온도가 없으면 warm 으로 본다)
 DB_NAME = "AI_Smart_Packing_Robot"
+# 인식 결과 이름 별칭 → DB Product.product_name (정본). 모델을 다시 학습해 이름이 같아지면 지운다
+KEY_ALIAS = {"peppero_almond": "pepero_almond"}
 
 
 def load_temperatures(ttl_path):
@@ -56,7 +59,7 @@ def build_dict(products, temps, keys=()):
     want = list(dict.fromkeys(keys)) or list(by_name)
     out, missing, no_temp = {}, [], []
     for k in want:
-        p = by_name.get(k)
+        p = by_name.get(k) or by_name.get(KEY_ALIAS.get(k, ""))
         if p is None:
             missing.append(k)
             continue

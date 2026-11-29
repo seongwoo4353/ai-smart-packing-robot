@@ -109,8 +109,11 @@ class MockDb(Node):
             self.store.upsert("Order", "order_id", order)   # None 인 값은 음성 기록 값을 유지
         res.success = True
         res.message = "[MOCK] 저장" + (f" (경고: {'; '.join(warns)})" if warns else "")
-        log = self.get_logger().warn if warns else self.get_logger().info
-        log(f"/db/save_run {req.order_id} {pr.get('packing_status')} box_id={pr.get('box_id')} → {res.message}")
+        text = f"/db/save_run {req.order_id} {pr.get('packing_status')} box_id={pr.get('box_id')} → {res.message}"
+        if warns:   # rclpy: 한 호출 자리에서 로그 수준을 바꾸면 ValueError → 수준별로 다른 줄
+            self.get_logger().warn(text)
+        else:
+            self.get_logger().info(text)
         return res
 
 
