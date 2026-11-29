@@ -1,0 +1,12 @@
+# 시스템 python3 에 이미 설치된 버전 (2026-11-27 확인)
+openai>=2.54
+langchain>=1.5
+langchain-openai>=1.8
+langchain-core>=1.8
+numpy
+pyyaml
+opencv-python        # 고정 카메라(C270) 캡처
+pytest
+# 선택: YOLO 4종 모델이 완성되면
+# ultralytics
+# 손목 RealSense 는 ROS 토픽(/camera/color/image_raw)으로 받음 → rclpy, cv_bridge (ROS 2 Humble)

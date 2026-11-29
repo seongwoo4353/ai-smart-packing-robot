@@ -1,0 +1,1377 @@
+{
+ "box_id": "2",
+ "finished": true,
+ "round": 2,
+ "left_on_table": [],
+ "route": {
+  "before_s": 12.8,
+  "after_s": 12.8,
+  "before_path_mm": 1463,
+  "after_path_mm": 1463,
+  "old_order": [
+   "hex_gift#1"
+  ],
+  "new_order": [
+   "hex_gift#1"
+  ]
+ },
+ "motion": {
+  "est_seconds": 12.8,
+  "path_mm": 1463,
+  "wrist_deg": 0,
+  "tips": 0,
+  "per_step": [
+   {
+    "step": 1,
+    "instance_id": "hex_gift#1",
+    "path_mm": 1220,
+    "wrist_deg": 0,
+    "tipped": false
+   }
+  ],
+  "floor_fill": 0.159,
+  "route_saving_s": 0.0
+ },
+ "workspace": {
+  "home_mm": [
+   367.4,
+   3.1,
+   219.3
+  ],
+  "box_origin_mm": [
+   450.0,
+   -300.0,
+   0.0
+  ],
+  "box_yaw_deg": 0.0,
+  "stopper_mm": [
+   400.0,
+   -50.0
+  ],
+  "picks": [
+   {
+    "instance_id": "hex_gift#1",
+    "product_id": "hex_gift",
+    "xy": [
+     320.0,
+     120.0
+    ],
+    "yaw_deg": 0.0,
+    "dims_mm": [
+     90.0,
+     90.0,
+     100.0
+    ]
+   }
+  ],
+  "waypoints": [
+   [
+    367.4,
+    3.1,
+    219.3,
+    0
+   ],
+   [
+    320.0,
+    120.0,
+    280.0,
+    1
+   ],
+   [
+    320.0,
+    120.0,
+    100.0,
+    1
+   ],
+   [
+    320.0,
+    120.0,
+    280.0,
+    1
+   ],
+   [
+    501.0,
+    -191.0,
+    280.0,
+    1
+   ],
+   [
+    501.0,
+    -191.0,
+    100.0,
+    1
+   ],
+   [
+    501.0,
+    -191.0,
+    280.0,
+    1
+   ],
+   [
+    367.4,
+    3.1,
+    219.3,
+    2
+   ]
+  ]
+ },
+ "rules": [
+  "same_temperature",
+  "cold_bottom",
+  "heavy_bottom",
+  "valuable_top",
+  "same_attributes"
+ ],
+ "rule_violations_actual": [],
+ "items_info": {
+  "hex_gift#1": {
+   "temperature": "room",
+   "weight_g": 250.0,
+   "valuable": false,
+   "shape": "hex_prism",
+   "grip_width_mm": 78.0
+  }
+ },
+ "box_name": "중(2호)",
+ "box_inner_mm": [
+  260.0,
+  170.0,
+  150.0
+ ],
+ "steps": [
+  {
+   "step": 1,
+   "instance_id": "hex_gift#1",
+   "product_id": "hex_gift",
+   "pos_mm": [
+    6.0,
+    64.0,
+    0.0
+   ],
+   "size_mm": [
+    90.0,
+    90.0,
+    100.0
+   ],
+   "center_mm": [
+    51.0,
+    109.0,
+    50.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 78.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    5.3,
+    61.4,
+    0.0
+   ],
+   "actual_size_mm": [
+    90.0,
+    90.0,
+    100.0
+   ]
+  }
+ ],
+ "tried": {
+  "1": false,
+  "2": true
+ },
+ "events": [
+  {
+   "t": 1795919636.33,
+   "kind": "observe_table",
+   "n": 4,
+   "unknown": []
+  },
+  {
+   "t": 1795919636.33,
+   "kind": "try_pack",
+   "box_id": "1",
+   "complete": false,
+   "order": null,
+   "group": false,
+   "plan_id": null
+  },
+  {
+   "t": 1795919736.63,
+   "kind": "try_pack",
+   "box_id": "2",
+   "complete": false,
+   "order": null,
+   "group": false,
+   "plan_id": "P1"
+  },
+  {
+   "t": 1795919736.63,
+   "kind": "try_pack",
+   "box_id": "2-1",
+   "complete": false,
+   "order": null,
+   "group": false,
+   "plan_id": null
+  },
+  {
+   "t": 1795919736.63,
+   "kind": "pack_most",
+   "ok": true,
+   "box_id": "2-1",
+   "packed": 3,
+   "left": [
+    "hex_gift#1"
+   ]
+  },
+  {
+   "t": 1795919736.63,
+   "kind": "commit",
+   "plan_id": "P2",
+   "box_id": "2-1",
+   "reason": "baseline: 모든 상자에 다 안 들어감 → 가장 큰 상자에 최대한",
+   "params": {
+    "partial": true,
+    "left": [
+     "hex_gift#1"
+    ],
+    "used_tipping": false
+   }
+  },
+  {
+   "t": 1795919736.63,
+   "kind": "optimize_route",
+   "before_s": 44.5,
+   "after_s": 43.4,
+   "before_path_mm": 3975,
+   "after_path_mm": 3809
+  },
+  {
+   "t": 1795919736.63,
+   "kind": "execute",
+   "step": 1,
+   "instance": "hex_tea#1",
+   "tipped": false
+  },
+  {
+   "t": 1795919736.63,
+   "kind": "verify",
+   "step": 1,
+   "status": "ok",
+   "error_mm": 2.8
+  },
+  {
+   "t": 1795919736.63,
+   "kind": "execute",
+   "step": 2,
+   "instance": "jelly_red#1",
+   "tipped": false
+  },
+  {
+   "t": 1795919736.63,
+   "kind": "verify",
+   "step": 2,
+   "status": "ok",
+   "error_mm": 0.9
+  },
+  {
+   "t": 1795919736.63,
+   "kind": "execute",
+   "step": 3,
+   "instance": "OREO_original#1",
+   "tipped": false
+  },
+  {
+   "t": 1795919736.63,
+   "kind": "verify",
+   "step": 3,
+   "status": "ok",
+   "error_mm": 2.6
+  },
+  {
+   "t": 1795919736.63,
+   "kind": "final_check",
+   "ok": true,
+   "pending": [],
+   "left": 1
+  },
+  {
+   "t": 1795919736.63,
+   "kind": "start_next_box",
+   "n": 1,
+   "boxes_done": [
+    "2-1"
+   ]
+  },
+  {
+   "t": 1795919736.63,
+   "kind": "try_pack",
+   "box_id": "1",
+   "complete": false,
+   "order": null,
+   "group": false,
+   "plan_id": null
+  },
+  {
+   "t": 1795919736.63,
+   "kind": "try_pack",
+   "box_id": "2",
+   "complete": true,
+   "order": null,
+   "group": false,
+   "plan_id": "P3"
+  },
+  {
+   "t": 1795919736.63,
+   "kind": "optimize_motion",
+   "box_id": "2",
+   "candidates": 8,
+   "best": 12.8,
+   "default": 13.3
+  },
+  {
+   "t": 1795919736.63,
+   "kind": "commit",
+   "plan_id": "P4",
+   "box_id": "2",
+   "reason": "baseline: 첫 성공 상자 + 움직임 최소 계획",
+   "params": {
+    "motion_optimized": true,
+    "used_tipping": false
+   }
+  },
+  {
+   "t": 1795919736.63,
+   "kind": "optimize_route",
+   "before_s": 12.8,
+   "after_s": 12.8,
+   "before_path_mm": 1463,
+   "after_path_mm": 1463
+  },
+  {
+   "t": 1795919736.63,
+   "kind": "execute",
+   "step": 1,
+   "instance": "hex_gift#1",
+   "tipped": false
+  },
+  {
+   "t": 1795919736.63,
+   "kind": "verify",
+   "step": 1,
+   "status": "ok",
+   "error_mm": 2.7
+  },
+  {
+   "t": 1795919736.63,
+   "kind": "final_check",
+   "ok": true,
+   "pending": [],
+   "left": 0
+  }
+ ],
+ "rounds": [
+  {
+   "box_id": "2-1",
+   "finished": true,
+   "round": 1,
+   "left_on_table": [
+    "hex_gift#1"
+   ],
+   "route": {
+    "before_s": 44.5,
+    "after_s": 43.4,
+    "before_path_mm": 3975,
+    "after_path_mm": 3809,
+    "old_order": [
+     "OREO_original#1",
+     "hex_tea#1",
+     "jelly_red#1"
+    ],
+    "new_order": [
+     "hex_tea#1",
+     "jelly_red#1",
+     "OREO_original#1"
+    ]
+   },
+   "motion": {
+    "est_seconds": 43.4,
+    "path_mm": 3809,
+    "wrist_deg": 270,
+    "tips": 0,
+    "per_step": [
+     {
+      "step": 1,
+      "instance_id": "hex_tea#1",
+      "path_mm": 1046,
+      "wrist_deg": 90,
+      "tipped": false
+     },
+     {
+      "step": 2,
+      "instance_id": "jelly_red#1",
+      "path_mm": 1296,
+      "wrist_deg": 90,
+      "tipped": false
+     },
+     {
+      "step": 3,
+      "instance_id": "OREO_original#1",
+      "path_mm": 1239,
+      "wrist_deg": 90,
+      "tipped": false
+     }
+    ],
+    "floor_fill": 0.226,
+    "route_saving_s": 1.1
+   },
+   "workspace": {
+    "home_mm": [
+     367.4,
+     3.1,
+     219.3
+    ],
+    "box_origin_mm": [
+     450.0,
+     -300.0,
+     0.0
+    ],
+    "box_yaw_deg": 0.0,
+    "stopper_mm": [
+     400.0,
+     -50.0
+    ],
+    "picks": [
+     {
+      "instance_id": "hex_gift#1",
+      "product_id": "hex_gift",
+      "xy": [
+       320.0,
+       120.0
+      ],
+      "yaw_deg": 0.0,
+      "dims_mm": [
+       90.0,
+       90.0,
+       100.0
+      ]
+     },
+     {
+      "instance_id": "hex_tea#1",
+      "product_id": "hex_tea",
+      "xy": [
+       430.0,
+       120.0
+      ],
+      "yaw_deg": 90.0,
+      "dims_mm": [
+       70.0,
+       70.0,
+       90.0
+      ]
+     },
+     {
+      "instance_id": "OREO_original#1",
+      "product_id": "OREO_original",
+      "xy": [
+       540.0,
+       120.0
+      ],
+      "yaw_deg": 0.0,
+      "dims_mm": [
+       220.0,
+       50.0,
+       50.0
+      ]
+     },
+     {
+      "instance_id": "jelly_red#1",
+      "product_id": "jelly_red",
+      "xy": [
+       650.0,
+       120.0
+      ],
+      "yaw_deg": 90.0,
+      "dims_mm": [
+       120.0,
+       30.0,
+       10.0
+      ]
+     }
+    ],
+    "waypoints": [
+     [
+      367.4,
+      3.1,
+      219.3,
+      0
+     ],
+     [
+      430.0,
+      120.0,
+      220.0,
+      1
+     ],
+     [
+      430.0,
+      120.0,
+      90.0,
+      1
+     ],
+     [
+      430.0,
+      120.0,
+      220.0,
+      1
+     ],
+     [
+      567.0,
+      -249.0,
+      220.0,
+      1
+     ],
+     [
+      567.0,
+      -249.0,
+      90.0,
+      1
+     ],
+     [
+      567.0,
+      -249.0,
+      220.0,
+      1
+     ],
+     [
+      650.0,
+      120.0,
+      140.0,
+      2
+     ],
+     [
+      650.0,
+      120.0,
+      10.0,
+      2
+     ],
+     [
+      650.0,
+      120.0,
+      140.0,
+      2
+     ],
+     [
+      668.0,
+      -269.0,
+      140.0,
+      2
+     ],
+     [
+      668.0,
+      -269.0,
+      10.0,
+      2
+     ],
+     [
+      668.0,
+      -269.0,
+      140.0,
+      2
+     ],
+     [
+      540.0,
+      120.0,
+      180.0,
+      3
+     ],
+     [
+      540.0,
+      120.0,
+      50.0,
+      3
+     ],
+     [
+      540.0,
+      120.0,
+      180.0,
+      3
+     ],
+     [
+      491.0,
+      -184.0,
+      180.0,
+      3
+     ],
+     [
+      491.0,
+      -184.0,
+      50.0,
+      3
+     ],
+     [
+      491.0,
+      -184.0,
+      180.0,
+      3
+     ],
+     [
+      367.4,
+      3.1,
+      219.3,
+      4
+     ]
+    ]
+   },
+   "rules": [
+    "same_temperature",
+    "cold_bottom",
+    "heavy_bottom",
+    "valuable_top",
+    "same_attributes"
+   ],
+   "rule_violations_actual": [],
+   "items_info": {
+    "hex_gift#1": {
+     "temperature": "room",
+     "weight_g": 250.0,
+     "valuable": false,
+     "shape": "hex_prism",
+     "grip_width_mm": 78.0
+    },
+    "hex_tea#1": {
+     "temperature": "room",
+     "weight_g": 120.0,
+     "valuable": false,
+     "shape": "hex_prism",
+     "grip_width_mm": 61.0
+    },
+    "OREO_original#1": {
+     "temperature": "room",
+     "weight_g": 110.0,
+     "valuable": false,
+     "shape": "box",
+     "grip_width_mm": 0.0
+    },
+    "jelly_red#1": {
+     "temperature": "room",
+     "weight_g": 44.0,
+     "valuable": false,
+     "shape": "box",
+     "grip_width_mm": 0.0
+    }
+   },
+   "box_name": "대(2-1호)",
+   "box_inner_mm": [
+    340.0,
+    245.0,
+    100.0
+   ],
+   "steps": [
+    {
+     "step": 1,
+     "instance_id": "hex_tea#1",
+     "product_id": "hex_tea",
+     "pos_mm": [
+      82.0,
+      16.0,
+      0.0
+     ],
+     "size_mm": [
+      70.0,
+      70.0,
+      90.0
+     ],
+     "center_mm": [
+      117.0,
+      51.0,
+      45.0
+     ],
+     "yaw_in_box_deg": 0.0,
+     "tipped": false,
+     "grip_width_mm": 61.0,
+     "layer_z_mm": 0.0,
+     "state": "verified",
+     "actual_pos_mm": [
+      84.7,
+      15.3,
+      0.0
+     ],
+     "actual_size_mm": [
+      70.0,
+      70.0,
+      90.0
+     ]
+    },
+    {
+     "step": 2,
+     "instance_id": "jelly_red#1",
+     "product_id": "jelly_red",
+     "pos_mm": [
+      158.0,
+      16.0,
+      0.0
+     ],
+     "size_mm": [
+      120.0,
+      30.0,
+      10.0
+     ],
+     "center_mm": [
+      218.0,
+      31.0,
+      5.0
+     ],
+     "yaw_in_box_deg": 0.0,
+     "tipped": false,
+     "grip_width_mm": 30.0,
+     "layer_z_mm": 0.0,
+     "state": "verified",
+     "actual_pos_mm": [
+      157.1,
+      15.8,
+      0.0
+     ],
+     "actual_size_mm": [
+      120.0,
+      30.0,
+      10.0
+     ]
+    },
+    {
+     "step": 3,
+     "instance_id": "OREO_original#1",
+     "product_id": "OREO_original",
+     "pos_mm": [
+      16.0,
+      6.0,
+      0.0
+     ],
+     "size_mm": [
+      50.0,
+      220.0,
+      50.0
+     ],
+     "center_mm": [
+      41.0,
+      116.0,
+      25.0
+     ],
+     "yaw_in_box_deg": 90.0,
+     "tipped": false,
+     "grip_width_mm": 50.0,
+     "layer_z_mm": 0.0,
+     "state": "verified",
+     "actual_pos_mm": [
+      13.4,
+      5.9,
+      0.0
+     ],
+     "actual_size_mm": [
+      50.0,
+      220.0,
+      50.0
+     ]
+    }
+   ],
+   "tried": {
+    "1": false,
+    "2": false,
+    "2-1": false
+   },
+   "events": [
+    {
+     "t": 1795919636.33,
+     "kind": "observe_table",
+     "n": 4,
+     "unknown": []
+    },
+    {
+     "t": 1795919636.33,
+     "kind": "try_pack",
+     "box_id": "1",
+     "complete": false,
+     "order": null,
+     "group": false,
+     "plan_id": null
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "try_pack",
+     "box_id": "2",
+     "complete": false,
+     "order": null,
+     "group": false,
+     "plan_id": "P1"
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "try_pack",
+     "box_id": "2-1",
+     "complete": false,
+     "order": null,
+     "group": false,
+     "plan_id": null
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "pack_most",
+     "ok": true,
+     "box_id": "2-1",
+     "packed": 3,
+     "left": [
+      "hex_gift#1"
+     ]
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "commit",
+     "plan_id": "P2",
+     "box_id": "2-1",
+     "reason": "baseline: 모든 상자에 다 안 들어감 → 가장 큰 상자에 최대한",
+     "params": {
+      "partial": true,
+      "left": [
+       "hex_gift#1"
+      ],
+      "used_tipping": false
+     }
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "optimize_route",
+     "before_s": 44.5,
+     "after_s": 43.4,
+     "before_path_mm": 3975,
+     "after_path_mm": 3809
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "execute",
+     "step": 1,
+     "instance": "hex_tea#1",
+     "tipped": false
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "verify",
+     "step": 1,
+     "status": "ok",
+     "error_mm": 2.8
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "execute",
+     "step": 2,
+     "instance": "jelly_red#1",
+     "tipped": false
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "verify",
+     "step": 2,
+     "status": "ok",
+     "error_mm": 0.9
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "execute",
+     "step": 3,
+     "instance": "OREO_original#1",
+     "tipped": false
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "verify",
+     "step": 3,
+     "status": "ok",
+     "error_mm": 2.6
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "final_check",
+     "ok": true,
+     "pending": [],
+     "left": 1
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "start_next_box",
+     "n": 1,
+     "boxes_done": [
+      "2-1"
+     ]
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "try_pack",
+     "box_id": "1",
+     "complete": false,
+     "order": null,
+     "group": false,
+     "plan_id": null
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "try_pack",
+     "box_id": "2",
+     "complete": true,
+     "order": null,
+     "group": false,
+     "plan_id": "P3"
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "optimize_motion",
+     "box_id": "2",
+     "candidates": 8,
+     "best": 12.8,
+     "default": 13.3
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "commit",
+     "plan_id": "P4",
+     "box_id": "2",
+     "reason": "baseline: 첫 성공 상자 + 움직임 최소 계획",
+     "params": {
+      "motion_optimized": true,
+      "used_tipping": false
+     }
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "optimize_route",
+     "before_s": 12.8,
+     "after_s": 12.8,
+     "before_path_mm": 1463,
+     "after_path_mm": 1463
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "execute",
+     "step": 1,
+     "instance": "hex_gift#1",
+     "tipped": false
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "verify",
+     "step": 1,
+     "status": "ok",
+     "error_mm": 2.7
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "final_check",
+     "ok": true,
+     "pending": [],
+     "left": 0
+    }
+   ]
+  },
+  {
+   "box_id": "2",
+   "finished": true,
+   "round": 2,
+   "left_on_table": [],
+   "route": {
+    "before_s": 12.8,
+    "after_s": 12.8,
+    "before_path_mm": 1463,
+    "after_path_mm": 1463,
+    "old_order": [
+     "hex_gift#1"
+    ],
+    "new_order": [
+     "hex_gift#1"
+    ]
+   },
+   "motion": {
+    "est_seconds": 12.8,
+    "path_mm": 1463,
+    "wrist_deg": 0,
+    "tips": 0,
+    "per_step": [
+     {
+      "step": 1,
+      "instance_id": "hex_gift#1",
+      "path_mm": 1220,
+      "wrist_deg": 0,
+      "tipped": false
+     }
+    ],
+    "floor_fill": 0.159,
+    "route_saving_s": 0.0
+   },
+   "workspace": {
+    "home_mm": [
+     367.4,
+     3.1,
+     219.3
+    ],
+    "box_origin_mm": [
+     450.0,
+     -300.0,
+     0.0
+    ],
+    "box_yaw_deg": 0.0,
+    "stopper_mm": [
+     400.0,
+     -50.0
+    ],
+    "picks": [
+     {
+      "instance_id": "hex_gift#1",
+      "product_id": "hex_gift",
+      "xy": [
+       320.0,
+       120.0
+      ],
+      "yaw_deg": 0.0,
+      "dims_mm": [
+       90.0,
+       90.0,
+       100.0
+      ]
+     }
+    ],
+    "waypoints": [
+     [
+      367.4,
+      3.1,
+      219.3,
+      0
+     ],
+     [
+      320.0,
+      120.0,
+      280.0,
+      1
+     ],
+     [
+      320.0,
+      120.0,
+      100.0,
+      1
+     ],
+     [
+      320.0,
+      120.0,
+      280.0,
+      1
+     ],
+     [
+      501.0,
+      -191.0,
+      280.0,
+      1
+     ],
+     [
+      501.0,
+      -191.0,
+      100.0,
+      1
+     ],
+     [
+      501.0,
+      -191.0,
+      280.0,
+      1
+     ],
+     [
+      367.4,
+      3.1,
+      219.3,
+      2
+     ]
+    ]
+   },
+   "rules": [
+    "same_temperature",
+    "cold_bottom",
+    "heavy_bottom",
+    "valuable_top",
+    "same_attributes"
+   ],
+   "rule_violations_actual": [],
+   "items_info": {
+    "hex_gift#1": {
+     "temperature": "room",
+     "weight_g": 250.0,
+     "valuable": false,
+     "shape": "hex_prism",
+     "grip_width_mm": 78.0
+    }
+   },
+   "box_name": "중(2호)",
+   "box_inner_mm": [
+    260.0,
+    170.0,
+    150.0
+   ],
+   "steps": [
+    {
+     "step": 1,
+     "instance_id": "hex_gift#1",
+     "product_id": "hex_gift",
+     "pos_mm": [
+      6.0,
+      64.0,
+      0.0
+     ],
+     "size_mm": [
+      90.0,
+      90.0,
+      100.0
+     ],
+     "center_mm": [
+      51.0,
+      109.0,
+      50.0
+     ],
+     "yaw_in_box_deg": 0.0,
+     "tipped": false,
+     "grip_width_mm": 78.0,
+     "layer_z_mm": 0.0,
+     "state": "verified",
+     "actual_pos_mm": [
+      5.3,
+      61.4,
+      0.0
+     ],
+     "actual_size_mm": [
+      90.0,
+      90.0,
+      100.0
+     ]
+    }
+   ],
+   "tried": {
+    "1": false,
+    "2": true
+   },
+   "events": [
+    {
+     "t": 1795919636.33,
+     "kind": "observe_table",
+     "n": 4,
+     "unknown": []
+    },
+    {
+     "t": 1795919636.33,
+     "kind": "try_pack",
+     "box_id": "1",
+     "complete": false,
+     "order": null,
+     "group": false,
+     "plan_id": null
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "try_pack",
+     "box_id": "2",
+     "complete": false,
+     "order": null,
+     "group": false,
+     "plan_id": "P1"
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "try_pack",
+     "box_id": "2-1",
+     "complete": false,
+     "order": null,
+     "group": false,
+     "plan_id": null
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "pack_most",
+     "ok": true,
+     "box_id": "2-1",
+     "packed": 3,
+     "left": [
+      "hex_gift#1"
+     ]
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "commit",
+     "plan_id": "P2",
+     "box_id": "2-1",
+     "reason": "baseline: 모든 상자에 다 안 들어감 → 가장 큰 상자에 최대한",
+     "params": {
+      "partial": true,
+      "left": [
+       "hex_gift#1"
+      ],
+      "used_tipping": false
+     }
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "optimize_route",
+     "before_s": 44.5,
+     "after_s": 43.4,
+     "before_path_mm": 3975,
+     "after_path_mm": 3809
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "execute",
+     "step": 1,
+     "instance": "hex_tea#1",
+     "tipped": false
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "verify",
+     "step": 1,
+     "status": "ok",
+     "error_mm": 2.8
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "execute",
+     "step": 2,
+     "instance": "jelly_red#1",
+     "tipped": false
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "verify",
+     "step": 2,
+     "status": "ok",
+     "error_mm": 0.9
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "execute",
+     "step": 3,
+     "instance": "OREO_original#1",
+     "tipped": false
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "verify",
+     "step": 3,
+     "status": "ok",
+     "error_mm": 2.6
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "final_check",
+     "ok": true,
+     "pending": [],
+     "left": 1
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "start_next_box",
+     "n": 1,
+     "boxes_done": [
+      "2-1"
+     ]
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "try_pack",
+     "box_id": "1",
+     "complete": false,
+     "order": null,
+     "group": false,
+     "plan_id": null
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "try_pack",
+     "box_id": "2",
+     "complete": true,
+     "order": null,
+     "group": false,
+     "plan_id": "P3"
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "optimize_motion",
+     "box_id": "2",
+     "candidates": 8,
+     "best": 12.8,
+     "default": 13.3
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "commit",
+     "plan_id": "P4",
+     "box_id": "2",
+     "reason": "baseline: 첫 성공 상자 + 움직임 최소 계획",
+     "params": {
+      "motion_optimized": true,
+      "used_tipping": false
+     }
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "optimize_route",
+     "before_s": 12.8,
+     "after_s": 12.8,
+     "before_path_mm": 1463,
+     "after_path_mm": 1463
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "execute",
+     "step": 1,
+     "instance": "hex_gift#1",
+     "tipped": false
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "verify",
+     "step": 1,
+     "status": "ok",
+     "error_mm": 2.7
+    },
+    {
+     "t": 1795919736.63,
+     "kind": "final_check",
+     "ok": true,
+     "pending": [],
+     "left": 0
+    }
+   ]
+  }
+ ],
+ "boxes": [
+  "2-1",
+  "2"
+ ],
+ "mode": "baseline",
+ "faults": [],
+ "judge": {
+  "box": "2",
+  "gt": null,
+  "box_ok": true,
+  "boxes": "2-1+2",
+  "finished": true,
+  "aborted": false,
+  "verify_problems": 0,
+  "retries": 0,
+  "replans": 0,
+  "try_packs": 5,
+  "rule_viol_actual": 0,
+  "unverified_exec": 0,
+  "gt_no_rules": "2",
+  "est_s": 12.8,
+  "case": 18,
+  "scene": "s12_hex",
+  "faults": "-",
+  "mode": "baseline",
+  "route_saving_s": 0.0,
+  "sec": 100.3,
+  "tool_calls": "",
+  "tokens": "",
+  "error": "",
+  "method": ""
+ },
+ "llm": {}
+}
