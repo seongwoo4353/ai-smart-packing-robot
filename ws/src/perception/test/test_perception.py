@@ -14,7 +14,7 @@ for pkg in ("robot_control", "perception", "packing_planner"):
     if os.path.join(SRC, pkg) not in sys.path:
         sys.path.insert(0, os.path.join(SRC, pkg))
 
-from robot_control.camera_scan import ScanObject, ScanResult   # noqa: E402
+from robot_control.camera_scan import Measurement, ScanObject, ScanResult   # noqa: E402
 from robot_control.task import ItemSpec                          # noqa: E402
 
 from perception.scene import inventory, quat_from_yaw_deg, scene_from_scan, stable_pick   # noqa: E402
@@ -22,7 +22,8 @@ from perception.scene import inventory, quat_from_yaw_deg, scene_from_scan, stab
 
 def fake_scan():
     s = ScanResult()
-    s.objects = [ScanObject("OREO_original(0.93)", (0, 0, 1, 1), None, True, "", 50.0),
+    oreo_m = Measurement(center_mm=(684.3, -101.0), yaw_deg=90.0, size_mm=(224.0, 55.0), top_z_mm=34.8 + 52.0, points=900)
+    s.objects = [ScanObject("OREO_original(0.93)", (0, 0, 1, 1), oreo_m, True, "", 50.0),
                  ScanObject("egg(0.70)", (0, 0, 1, 1), None, False, "모르는 물건"),
                  ScanObject("peppero_almond(0.88)", (0, 0, 1, 1), None, True, "", 25.0)]
     s.items = [ItemSpec("oreo_1", "OREO_original", (220.0, 50.0, 50.0), (684.3, -101.0), 90.0, kind="oreo"),
@@ -38,7 +39,20 @@ def test_scene_from_scan_positions_center_height_and_yaw():
     oreo = items[0]
     assert oreo.confidence == pytest.approx(0.93)
     assert oreo.position_m == pytest.approx((0.6843, -0.101, (34.8 + 25.0) / 1000.0))   # z = 물건 중심
-    assert oreo.quat == pytest.approx(quat_from_yaw_deg(90.0)) and oreo.dims_m == pytest.approx((0.22, 0.05, 0.05))
+    assert oreo.quat == pytest.approx(quat_from_yaw_deg(90.0))
+    assert oreo.dims_m == pytest.approx((0.224, 0.055, 0.052))          # 잰 값 (오검출 · 방향 판단용)
+    assert items[1].dims_m == pytest.approx((0.16, 0.085, 0.025))       # 못 잰 물건 → robot.yaml 크기
+
+
+def test_planner_packs_with_db_size_but_sees_standing_from_measurement():
+    """계획 [1단계]: 잰 크기로 위 축을 정하고 크기는 DB 값. 세워진 빼빼로(잰 높이 ≈ 85)는 세운 방향으로 인식."""
+    pytest.importorskip("packing_planner.planner")
+    from packing_planner.box_selector import measure_from_pose
+    from packing_planner.planner import _match_db_dims
+    db = (164.0, 88.0, 25.0)                                             # DB P001
+    lying = _match_db_dims(measure_from_pose((0.166, 0.095, 0.026), quat_from_yaw_deg(0.0))[:3], db)
+    standing = _match_db_dims(measure_from_pose((0.166, 0.027, 0.086), quat_from_yaw_deg(0.0))[:3], db)
+    assert lying == (164.0, 88.0, 25.0) and standing == (164.0, 25.0, 88.0)
 
 
 def test_inventory_uses_order_names():
@@ -120,3 +134,59 @@ def test_service_returns_objects_and_inventory(monkeypatch):
         ex.shutdown()
     finally:
         rclpy.try_shutdown()
+
+
+def test_scene_msg_encode_and_subsample():
+    import base64
+    import json
+    import numpy as np
+    from perception.scene_msg import encode_scene, subsample
+    pts, rgb = np.random.rand(100, 3) * 100, np.zeros((100, 3), np.uint8)
+    p2, c2 = subsample(pts, rgb, 30)
+    assert len(p2) == len(c2) == 30
+    d = json.loads(encode_scene(p2, c2, [], seq=2, table_z_mm=1.0, image_jpg=b"abc"))
+    assert d["points"]["n"] == 30 and len(base64.b64decode(d["points"]["xyz_b64"])) == 360
+    assert base64.b64decode(d["image"]["jpg_b64"]) == b"abc"
+
+
+def test_frame_report_names_edge_sides_and_counts():
+    from types import SimpleNamespace as D
+    from perception.scene import edge_sides, frame_report
+    shape = (720, 1280, 3)
+    pep = D(class_name="peppero_almond", confidence=0.96, bbox=(860, 290, 1070, 635))
+    oreo = D(class_name="OREO_original", confidence=0.94, bbox=(445, 630, 585, 718))
+    corner = D(class_name="jelly_red", confidence=0.70, bbox=(2, 700, 100, 719))
+    assert edge_sides(pep.bbox, shape, 10) == []
+    assert edge_sides(oreo.bbox, shape, 10) == ["아래"]
+    assert edge_sides(corner.bbox, shape, 10) == ["왼쪽", "아래"]
+    text = frame_report([pep, oreo], shape, 10)
+    assert "peppero_almond 0.96" in text and "OREO_original 0.94(가장자리: 아래)" in text
+    assert frame_report([], shape, 10) == "인식 0개"
+
+
+def test_db_item_sizes_overrides_yaml_and_falls_back():
+    from perception.scene import db_item_sizes
+    items = {"oreo": {"product_id": "OREO_original", "size_mm": [220.0, 52.0, 50.0]},
+             "pepero": {"product_id": "pepero_almond", "size_mm": [160.0, 85.0, 25.0]},
+             "monshell": {"product_id": "pie", "size_mm": [230.0, 200.0, 55.0]}}
+    db = {"OREO_original": {"size": [222, 52, 52]},
+          "pepero_almond": {"size": [88, 164, 25]},        # 긴 변이 뒤에 와도 [긴 변, 짧은 변, 높이] 로
+          "jelly_red": {"size": [126, 31, 12]}}             # robot.yaml 에 없는 상품은 무시
+    sizes, missing = db_item_sizes(items, db)
+    assert sizes == {"oreo": [222.0, 52.0, 52.0], "pepero": [164.0, 88.0, 25.0]}
+    assert missing == ["pie"]
+    bad = {"OREO_original": {"size": [222, None, 52]}}     # 크기가 비면 DB 에 없는 것으로
+    assert db_item_sizes(items, bad) == ({}, ["OREO_original", "pepero_almond", "pie"])
+
+
+def test_apply_sizes_db_then_yaml_restore():
+    from perception.scene import apply_item_sizes
+    yaml_items = {"oreo": {"product_id": "OREO_original", "size_mm": [220.0, 52.0, 50.0]},
+                  "monshell": {"product_id": "pie", "size_mm": [230.0, 200.0, 55.0]}}
+    cfg_items = {k: dict(v) for k, v in yaml_items.items()}
+    apply_item_sizes(cfg_items, yaml_items, {"oreo": [222.0, 52.0, 52.0]})
+    assert cfg_items["oreo"]["size_mm"] == [222.0, 52.0, 52.0] and cfg_items["oreo"]["size_source"] == "DB"
+    assert cfg_items["monshell"]["size_mm"] == [230.0, 200.0, 55.0] and cfg_items["monshell"]["size_source"] == "robot.yaml"
+    apply_item_sizes(cfg_items, yaml_items, {})                    # DB 실패 → robot.yaml 로 되돌림
+    assert cfg_items["oreo"]["size_mm"] == [220.0, 52.0, 50.0] and cfg_items["oreo"]["size_source"] == "robot.yaml"
+    assert yaml_items["oreo"]["size_mm"] == [220.0, 52.0, 50.0]   # 원본은 그대로

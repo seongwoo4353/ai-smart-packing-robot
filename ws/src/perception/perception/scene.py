@@ -5,6 +5,10 @@
   position  : m. x · y = 물건 바닥면 중심, z = 물건 **중심** 높이 (작업면 + 높이 ÷ 2)
   quaternion: z 축 회전만 (yaw). 물건 로컬 x = 긴 변 (length)
   class_name: YOLO 클래스 그대로, product_id: robot.yaml items.product_id (= DB product_name, 계획이 P00x 로 바꿈)
+  dims_m    : **카메라로 잰 값** (위에서 본 긴 변, 짧은 변, 잰 높이 = 윗면 − 작업면). 2026-11-29 결정:
+              잰 값은 오검출 확인(계획 fp_reject_mm)과 놓인 방향(세워짐) 판단에만 쓰고, 적재 계산은 DB 크기
+              (계획 planner.py [1단계]: 잰 값으로 위 축을 정한 뒤 DB 크기로 바꿈, use_measured_dims: true 의 뜻)
+              잴 수 없으면 robot.yaml 크기
 """
 from __future__ import annotations
 
@@ -43,8 +47,22 @@ def _class_name(label: str) -> str:
     return re.sub(r"\([0-9.]+\)\s*$", "", label or "").strip()
 
 
+def measured_dims_mm(obj, table_z_mm: float, fallback: tuple[float, float, float]) -> tuple[float, float, float]:
+    """ScanObject.measurement → (긴 변, 짧은 변, 높이) mm. 못 쟀거나 값이 이상하면 fallback (robot.yaml)."""
+    m = getattr(obj, "measurement", None)
+    if m is None:
+        return fallback
+    height = float(m.top_z_mm) - table_z_mm
+    length, width = float(m.size_mm[0]), float(m.size_mm[1])
+    if not all(math.isfinite(v) and v > 0 for v in (length, width, height)):
+        return fallback
+    return (length, width, height)
+
+
 def scene_from_scan(scan, table_z_mm: float, prefix: str = "CAM") -> list[SceneItem]:
-    """통과한 물건만 (scan.items 와 accepted objects 는 같은 순서로 만들어진다: camera_scan.scan_items)."""
+    """통과한 물건만 (scan.items 와 accepted objects 는 같은 순서로 만들어진다: camera_scan.scan_items).
+
+    위치 z 는 robot.yaml 높이로 계산한 물건 중심 (제어 perception_adapter 가 이 값과 비교해 경고), 크기는 잰 값."""
     accepted = [o for o in scan.objects if o.accepted]
     if len(accepted) != len(scan.items):
         raise ValueError(f"통과 물건 수가 다름: objects {len(accepted)} / items {len(scan.items)}")
@@ -56,7 +74,8 @@ def scene_from_scan(scan, table_z_mm: float, prefix: str = "CAM") -> list[SceneI
             instance_id=f"{prefix}-{k:03d}", class_name=_class_name(obj.label), product_id=item.product_id,
             confidence=_confidence(obj.label),
             position_m=(cx / 1000.0, cy / 1000.0, (table_z_mm + height / 2.0) / 1000.0),
-            quat=quat_from_yaw_deg(item.yaw_deg), dims_m=(length / 1000.0, width / 1000.0, height / 1000.0)))
+            quat=quat_from_yaw_deg(item.yaw_deg),
+            dims_m=tuple(v / 1000.0 for v in measured_dims_mm(obj, table_z_mm, (length, width, height)))))
     return out
 
 
@@ -78,3 +97,56 @@ def stable_pick(signatures: list[tuple], needed: int) -> int:
         if run >= needed:
             return i
     return -1
+
+
+def edge_sides(bbox, image_shape, margin_px: int) -> list[str]:
+    """바운딩박스가 화면 가장자리 margin 안에 걸친 쪽 (camera_scan.fully_visible 과 같은 기준)."""
+    h, w = image_shape[:2]
+    x1, y1, x2, y2 = bbox
+    sides = []
+    if x1 <= margin_px:
+        sides.append("왼쪽")
+    if x2 >= w - margin_px:
+        sides.append("오른쪽")
+    if y1 <= margin_px:
+        sides.append("위")
+    if y2 >= h - margin_px:
+        sides.append("아래")
+    return sides
+
+
+def frame_report(dets, image_shape, margin_px: int) -> str:
+    """한 장의 인식 결과를 한 줄로: 'peppero_almond 0.96, OREO_original 0.94(가장자리: 아래)'. 인식 실패 로그용."""
+    if not dets:
+        return "인식 0개"
+    parts = []
+    for d in dets:
+        sides = edge_sides(d.bbox, image_shape, margin_px)
+        parts.append(f"{d.class_name} {d.confidence:.2f}" + (f"(가장자리: {'·'.join(sides)})" if sides else ""))
+    return ", ".join(parts)
+
+
+# ---------------------------------------------------------------- 상품 크기: DB 우선, 없으면 robot.yaml (2026-11-29)
+def db_item_sizes(items_cfg: dict, db_dict: dict) -> tuple[dict, list[str]]:
+    """robot.yaml items(키 → product_id) + /ontology/dict 응답 → ({키: [긴 변, 짧은 변, 높이] mm}, DB 에 없는 product_id).
+
+    DB size = [length, width, height] mm (db_server ontology_dict). 순서가 바뀌어 와도 위에서 본 긴 변을 앞으로."""
+    sizes, missing = {}, []
+    for kind, raw in items_cfg.items():
+        pid = raw.get("product_id", "")
+        size = (db_dict.get(pid) or {}).get("size")
+        if not size or len(size) < 3 or not all(isinstance(v, (int, float)) and v > 0 for v in size[:3]):
+            missing.append(pid)
+            continue
+        a, b, h = (float(v) for v in size[:3])
+        sizes[kind] = [max(a, b), min(a, b), h]
+    return sizes, missing
+
+
+def apply_item_sizes(cfg_items: dict, yaml_items: dict, sizes: dict) -> None:
+    """cfg_items(실제로 쓰는 설정)의 size_mm 를 DB 값으로, DB 에 없는 키는 robot.yaml 원본으로. size_source 표시."""
+    for kind, raw in yaml_items.items():
+        if kind in sizes:
+            cfg_items[kind]["size_mm"], cfg_items[kind]["size_source"] = list(sizes[kind]), "DB"
+        else:
+            cfg_items[kind]["size_mm"], cfg_items[kind]["size_source"] = list(raw["size_mm"]), "robot.yaml"

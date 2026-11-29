@@ -56,9 +56,17 @@
   .k-clarify, .k-count_mismatch, .k-not_order, .k-reset { background:#fef3c7; color:#92400e; }
   .k-alert, .k-error, .k-stop, .k-cancel { background:#fee2e2; color:var(--red); }
   .log { max-height:360px; overflow:auto; }
-  /* 적재 계획 확인 (위에서 본 상자) */
+  /* 적재 계획 확인 (표 + 네/아니오). 그림은 3D 화면 */
   .plan.ask { border-color:var(--blue); box-shadow:0 0 0 2px #dbe7ff; }
-  .plan svg { width:100%; height:auto; background:#fafbfc; border:1px solid var(--line); border-radius:6px; }
+  /* 3D 화면 (scene3d.js): 인식 장면 + 적재 계획 + 개략 경로 */
+  .v3dwrap { position:relative; }
+  #view3d { width:100%; height:440px; border:1px solid var(--line); border-radius:6px; overflow:hidden; background:#f4f6f8; }
+  .v3dbar { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin:8px 0 0; font-size:13px; }
+  .v3dbar label { display:flex; gap:4px; align-items:center; }
+  .v3dbar input[type=range] { width:140px; }
+  #v3dImg { position:absolute; right:8px; top:8px; width:200px; border:2px solid #fff; border-radius:6px;
+            box-shadow:0 1px 6px rgba(0,0,0,.25); cursor:zoom-in; background:#000; }
+  #v3dImg.big { width:min(720px, 92%); cursor:zoom-out; }
   .plan .q { font-size:16px; font-weight:600; margin:10px 0 4px; }
   .plan .yes { background:var(--blue); color:#fff; border:0; } .plan .no { color:var(--red); }
   .log div { padding:6px 0; border-bottom:1px dashed var(--line); font-size:14px; }
@@ -102,6 +110,35 @@
     <div class="tile"><div class="n" id="tFailed">0</div><div class="l">실패 · 취소</div></div>
     <div class="tile"><div class="n" id="tBox">-</div><div class="l">마지막 상자</div></div>
   </div>
+  <div class="card">
+    <h2>3D 보기 · 인식 · 적재 계획 · 이동 경로 <span class="tag" id="v3dSrc">인식 장면 없음</span></h2>
+    <div class="v3dwrap">
+      <div id="view3d" role="img" aria-label="로봇 기준 3D 화면: 포인트클라우드, 인식한 물건, 상자와 적재 계획, 이동 경로"></div>
+      <img id="v3dImg" class="hidden" alt="YOLO 인식 사진 (누르면 크게)" onclick="this.classList.toggle('big')">
+    </div>
+    <div class="v3dbar">
+      <label><input type="checkbox" id="v3d_points" checked> 포인트클라우드</label>
+      <label><input type="checkbox" id="v3d_objects" checked> 인식 상자</label>
+      <label><input type="checkbox" id="v3d_plan" checked> 상자 · 적재 계획</label>
+      <label><input type="checkbox" id="v3d_path" checked> 이동 경로</label>
+      <label>순서 <input type="range" id="v3dStep" min="0" max="0" value="0"> <span id="v3dStepTxt">-</span></label>
+      <button id="v3dPlay">경로 재생</button>
+      <button id="v3dFit">화면 맞춤</button>
+    </div>
+    <div class="hint">마우스: 왼쪽 끌기 = 돌리기 · 오른쪽 끌기 = 옮기기 · 휠 = 확대. 초록 = 집을 물건, 빨강 = 제외한 인식. 좌표는 로봇 베이스 기준 (빨강 x · 초록 y · 파랑 z 축). <span id="v3dPath"></span></div>
+  </div>
+  <div class="card plan" id="planCard">
+    <h2>적재 계획 <span class="tag" id="planTag">-</span></h2>
+    <div id="planBody">아직 계획이 없습니다.</div>
+    <div id="planAsk" class="hidden">
+      <div class="q">이대로 작업을 수행할까요?</div>
+      <div class="row">
+        <button class="yes" onclick="planConfirm(true)">네, 시작</button>
+        <button class="no" onclick="planConfirm(false)">아니오, 취소</button>
+      </div>
+    </div>
+    <div class="msg" id="planMsg"></div>
+  </div>
   <div class="grid2">
     <section>
       <div class="card">
@@ -112,18 +149,6 @@
           <button onclick="cmd('cancel')">취소</button>
         </div>
         <div class="msg" id="msg"></div>
-      </div>
-      <div class="card plan" id="planCard">
-        <h2>적재 계획 <span class="tag" id="planTag">-</span></h2>
-        <div id="planBody">아직 계획이 없습니다.</div>
-        <div id="planAsk" class="hidden">
-          <div class="q">이대로 작업을 수행할까요?</div>
-          <div class="row">
-            <button class="yes" onclick="planConfirm(true)">네, 시작</button>
-            <button class="no" onclick="planConfirm(false)">아니오, 취소</button>
-          </div>
-        </div>
-        <div class="msg" id="planMsg"></div>
       </div>
       <div class="card">
         <h2>주문 내용</h2>
@@ -237,6 +262,8 @@ python3 multiview_video.py        # 영상</pre></details>
   </div>
 </main>
 
+<script type="importmap">{ "imports": { "three": "/static/three.module.min.js" } }</script>
+<script type="module" src="/static/scene3d.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -294,27 +321,16 @@ function drawLog(el, events) {
   el.innerHTML = events.map(e =>
     `<div><time>${esc(e.t)}</time><span class="tag k-${esc(e.kind)}">${esc(e.kind)}</span> ${esc(e.text)}</div>`).join("");
 }
-const PLAN_COLORS = ["#2f6fd6", "#c77a12", "#1e8a4c", "#9b3fb5", "#c2372f", "#0e6a72"];
 function drawPlan(s) {
   const p = s.plan, card = $("planCard");
   card.classList.toggle("ask", !!s.plan_pending);
   $("planAsk").classList.toggle("hidden", !s.plan_pending);
   if (!p) { $("planTag").textContent = "-"; $("planBody").textContent = "아직 계획이 없습니다."; return; }
   $("planTag").textContent = `${p.box_label} 상자${p.is_replan ? " · 재계획" : ""}`;
-  const [bx, by] = p.inner, W = 320, k = W / bx, H = by * k;
-  const pids = [...new Set(p.items.map(i => i.product_id))];
-  const rects = p.items.map(i => {
-    const c = PLAN_COLORS[pids.indexOf(i.product_id) % PLAN_COLORS.length];
-    const x = i.corner[0] * k, y = H - (i.corner[1] + i.size[1]) * k, w = i.size[0] * k, h = i.size[1] * k;
-    return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}" fill-opacity="${i.corner[2] > 0 ? 0.45 : 0.75}" stroke="#fff" stroke-width="1.5"/>
-      <text x="${x + w / 2}" y="${y + h / 2 + 5}" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">${i.seq}</text>`;
-  }).join("");
   const rows = p.items.map(i => `<tr><td>${i.seq}</td><td>${esc(i.name)}</td><td>${esc(i.orient)}${i.method ? " · " + esc(i.method) : ""}</td>
     <td>${i.corner[2] > 0 ? `${i.corner[2]} mm 위` : "바닥"}</td></tr>`).join("");
-  $("planBody").innerHTML = `<svg viewBox="-4 -4 ${W + 8} ${H + 8}" role="img" aria-label="위에서 본 상자 배치">
-      <rect x="0" y="0" width="${W}" height="${H}" fill="none" stroke="#6b7480" stroke-width="2"/>${rects}</svg>
-    <table><tr><th>순서</th><th>물건</th><th>놓는 방향</th><th>높이</th></tr>${rows}</table>
-    <div class="hint">상자 안쪽 ${p.inner.map(v => Math.round(v)).join(" × ")} mm · 공간 활용 ${(p.util * 100).toFixed(0)}% · 위에서 본 그림 (아래쪽 = 상자 y 0)</div>`;
+  $("planBody").innerHTML = `<table><tr><th>순서</th><th>물건</th><th>놓는 방향</th><th>높이</th></tr>${rows}</table>
+    <div class="hint">상자 안쪽 ${p.inner.map(v => Math.round(v)).join(" × ")} mm · 공간 활용 ${(p.util * 100).toFixed(0)}% · 배치 모습은 위 3D 보기</div>`;
 }
 async function planConfirm(ok) {
   const r = await post("/api/plan/confirm", { confirm: ok });
@@ -485,7 +501,10 @@ $("paramFilter").oninput = drawParams;
 
 // ---------- 새로고침 ----------
 async function refresh() {
-  try { const s = await (await fetch("/api/state")).json(); drawStatusbar(s); if (mode === "user") drawUser(s); } catch (e) { /* 서버 재시작 중 */ }
+  try {
+    const s = await (await fetch("/api/state")).json(); drawStatusbar(s);
+    if (mode === "user") { drawUser(s); window.scene3d?.update(s); }
+  } catch (e) { /* 서버 재시작 중 */ }
 }
 async function refreshDev() {
   if (mode !== "dev" || !devOk) return;

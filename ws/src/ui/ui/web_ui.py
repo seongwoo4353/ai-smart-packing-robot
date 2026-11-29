@@ -26,6 +26,7 @@ import argparse
 import hmac
 import json
 import os
+import re
 import threading
 import time
 from collections import deque
@@ -39,16 +40,19 @@ from std_msgs.msg import String
 from std_srvs.srv import Trigger
 
 from fastapi import Depends, FastAPI, Header, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
 from ui.dev_tools import ParamClient, robot_move_stop
 from ui.plan_view import plan_summary, should_ask
+from ui.scene_view import decode_scene
 
 try:   # 계획 미리 보기 · 확인 (packing_interfaces 가 빌드돼 있어야 함)
+    from packing_interfaces.action import Pack
     from packing_interfaces.msg import PackingPlan
     from packing_interfaces.srv import PlanConfirm
 except ImportError:   # pragma: no cover
+    Pack = None
     PackingPlan = PlanConfirm = None
 
 LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
@@ -105,6 +109,12 @@ class UiBridge(Node):
             self.plan_cli = self.create_client(PlanConfirm, "/plan/confirm")
         else:
             self.plan_cli = None
+        # 3D 화면 (2026-11-29 통합): 인지 장면 (/perception/scene, latched) + 지금 담는 물건 (/pack feedback)
+        self.scene_meta, self.scene_points, self.scene_image = None, b"", None
+        self.progress = None
+        self.create_subscription(String, "/perception/scene", self.on_scene, LATCHED)
+        if Pack is not None:
+            self.create_subscription(Pack.Impl.FeedbackMessage, "/pack/_action/feedback", self.on_pack_feedback, 10)
 
     @staticmethod
     def _empty_stats():
@@ -151,7 +161,9 @@ class UiBridge(Node):
         if kind == "box_selected":
             with self.lock:
                 self._roll_day()
-                self.stats["last_box"] = d.get("box_id") or text
+                # 계획 노드 알림엔 box_id 가 없어 문장("중(2호) 상자를 …")에서 "2호" 만 뽑는다
+                label = re.search(r"\((\d+(?:-\d+)?호)\)", text)
+                self.stats["last_box"] = d.get("box_id") or (label.group(1) if label else text)
         self._add_event("alert", text)
 
     def on_health(self, msg):
@@ -177,6 +189,21 @@ class UiBridge(Node):
         if ask:
             names = ", ".join(f"{i['seq']}. {i['name']}" for i in summary["items"])
             self._add_event("plan", f"적재 계획: {summary['box_label']} 상자 · {names} → 화면에서 확인해 주세요")
+
+    def on_scene(self, msg):
+        try:
+            meta, points, image = decode_scene(msg.data)
+        except (ValueError, KeyError, TypeError) as e:
+            self.get_logger().warn(f"/perception/scene 형식 오류: {e}")
+            return
+        with self.lock:
+            self.scene_meta, self.scene_points, self.scene_image = meta, points, image
+
+    def on_pack_feedback(self, msg):
+        fb = msg.feedback
+        with self.lock:
+            self.progress = {"instance_id": fb.current_instance_id, "completed": int(fb.completed_items),
+                             "total": int(fb.total_items), "stage": fb.stage, "t": time.time()}
 
     def confirm_plan(self, ok):
         """화면 "네 / 아니오" → /plan/confirm. → (보냈는지, 문장)"""
@@ -296,7 +323,8 @@ class UiBridge(Node):
                     "can_start": ready or not self.gate or self.gate_override,
                     "checks": h.get("checks", []) if h else [],
                     "stats": dict(self.stats), "day": self.day, "manual": self.manual,
-                    "plan": self.plan, "plan_pending": self.plan_pending}
+                    "plan": self.plan, "plan_pending": self.plan_pending,
+                    "scene": self.scene_meta, "progress": self.progress}
 
     def dev_snapshot(self):
         base = self.snapshot()
@@ -348,6 +376,32 @@ def create_app(bridge: UiBridge) -> FastAPI:
     @app.get("/")
     def index():
         return FileResponse(os.path.join(static, "index.html"))
+
+    STATIC_FILES = {"scene3d.js": "text/javascript", "three.module.min.js": "text/javascript",
+                    "OrbitControls.js": "text/javascript"}
+
+    @app.get("/static/{name}")
+    def static_file(name: str):
+        if name not in STATIC_FILES:
+            raise HTTPException(404, "없는 파일")
+        return FileResponse(os.path.join(static, name), media_type=STATIC_FILES[name])
+
+    @app.get("/api/scene/points")
+    def scene_points():
+        """xyz float32 (N×3, mm) 다음 rgb uint8 (N×3). N 은 /api/state scene.n_points"""
+        with bridge.lock:
+            data, meta = bridge.scene_points, bridge.scene_meta
+        if meta is None:
+            raise HTTPException(404, "인식 장면 없음")
+        return Response(data, media_type="application/octet-stream", headers={"X-Scene-Seq": str(meta["seq"])})
+
+    @app.get("/api/scene/image")
+    def scene_image():
+        with bridge.lock:
+            img = bridge.scene_image
+        if img is None:
+            raise HTTPException(404, "인식 사진 없음")
+        return Response(img, media_type="image/jpeg")
 
     @app.get("/api/state")
     def state():
