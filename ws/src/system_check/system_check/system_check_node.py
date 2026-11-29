@@ -42,9 +42,9 @@ DEFAULTS = {
     "required_checks": ["robot", "camera", "joint_states", "db", "planner", "voice"],
     "robot.services": ["/dsr01/dsr_controller2/aux_control/get_current_posj",
                        "/dsr01/dsr_controller2/motion/move_stop"],
-    "camera.color_topic": "/camera/color/image_raw",
-    "camera.depth_topic": "/camera/aligned_depth_to_color/image_raw",
-    "camera.info_topic": "/camera/color/camera_info",
+    "camera.color_topic": "/camera/camera/color/image_raw",
+    "camera.depth_topic": "/camera/camera/aligned_depth_to_color/image_raw",
+    "camera.info_topic": "/camera/camera/color/camera_info",
     "camera.min_hz": 10.0,
     "joint_states.topic": "/dsr01/joint_states",
     "joint_states.min_hz": 20.0,
@@ -105,8 +105,10 @@ class SystemCheck(Node):
 
     def event(self, kind, text):
         self.events.appendleft({"t": time.strftime("%H:%M:%S"), "kind": kind, "text": text})
-        log = self.get_logger().warning if kind in ("error", "reset") else self.get_logger().info
-        log(text)
+        if kind in ("error", "reset"):   # rclpy: 한 호출 자리에서 로그 수준을 바꾸면 ValueError → 수준별로 다른 줄
+            self.get_logger().warning(text)
+        else:
+            self.get_logger().info(text)
 
     # ---------- 받기 ----------
     def on_confirm(self, msg):

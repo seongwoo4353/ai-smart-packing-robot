@@ -12,8 +12,11 @@
   <depend>std_srvs</depend>
   <depend>action_msgs</depend>
   <depend>rcl_interfaces</depend>
+  <depend>packing_interfaces</depend>
   <exec_depend>python3-fastapi</exec_depend>
   <exec_depend>python3-uvicorn</exec_depend>
+  <!-- 안내 방송 announcer: pip edge-tts (없으면 로그만) · ffmpeg(ffplay) · alsa-utils(aplay) -->
+  <exec_depend>ffmpeg</exec_depend>
 
   <export>
     <build_type>ament_python</build_type>

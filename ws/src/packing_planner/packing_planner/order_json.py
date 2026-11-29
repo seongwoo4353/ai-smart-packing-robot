@@ -94,7 +94,7 @@ VOICE_STOP, VOICE_CANCEL = "stop", "cancel"
 # 물건 4종(18:25 결정): 빼빼로 · 오레오 · 몽쉘 · 마이쮸. STT 오인식·제품 정식 이름을 DB 이름으로 맞춘다
 # 주문 물건 이름(음성 · 한국어) → MongoDB Product.product_name (DB 기준, 2026-11-27)
 NAME_ALIAS_DEFAULT = {
-    "빼빼로": "peppero_almond", "빼빼로 아몬드": "peppero_almond", "아몬드 빼빼로": "peppero_almond",   # DB 2026-11-27 갱신
+    "빼빼로": "pepero_almond", "빼빼로 아몬드": "pepero_almond", "아몬드 빼빼로": "pepero_almond",   # DB 2026-11-27 갱신
     "오레오": "OREO_original", "오레오 오리지널": "OREO_original",
     "마이쮸": "jelly_red", "마이쮸 포도": "jelly_red", "포도 마이쮸": "jelly_red", "마이츄": "jelly_red", "젤리": "jelly_red",
     "몽쉘": "pie", "몽셀": "pie", "몽쉘통통": "pie", "파이": "pie",

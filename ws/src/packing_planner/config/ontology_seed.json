@@ -3,7 +3,7 @@
   "products": [
     {
       "product_id": "P001",
-      "product_name": "peppero_almond",
+      "product_name": "pepero_almond",
       "weight_g": 45,
       "is_valuable": false,
       "fragility": 0.4,

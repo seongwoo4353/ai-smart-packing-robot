@@ -1,7 +1,9 @@
 # Phase별 개발 흐름도
 
 > 근거: `docs/초기_흐름도.md`, `docs/결정사항.md` (DB는 MySQL이 아니라 **MongoDB**)
-> 상태: Phase 구분과 기능 배정은 HOTEASIK 안(2026-11-26). 세부 완료 기준, 통신 이름, ROS 2 노드 구성은 **제안**이며 공통 · 통합 파트에서 확정한다.
+> 상태: Phase 구분과 기능 배정은 HOTEASIK 안(2026-11-26). 세부 완료 기준은 **제안**이다.
+> **이 문서는 로드맵(앞으로 무엇을 만들지)이다.** 지금 코드에 무엇이 있는지는 `docs/패키지별_기능.md`, 통신 이름 · 형식의 정본은 `docs/인터페이스.md` 를 따른다. 둘이 이 문서와 다르면 그쪽이 맞다.
+> 그림의 통신 이름은 2026-11-29 코드 기준으로 맞췄다 (`/response` Topic, `/ontology/dict`, 상자 자동 선택). 상자 ID 는 `B001`(1호 · 소) · `B002`(2호 · 중) · `B003`(2-1호 · 대).
 > 방식: **Phase 1 = 초기 흐름도 계층(① ~ ⑤) 그대로** + ⑥ UI. Phase 2부터는 **이전 그림에 노드를 추가**한다.
 
 ## 그림 읽는 법
@@ -16,7 +18,7 @@
 
 | Phase | 온톨로지 속성       | 물체 형태                      | 적재 · 요청 기능                            | 함께 들어가는 기능                                                                     |
 | ----- | ------------- | -------------------------- | ------------------------------------- | ------------------------------------------------------------------------------ |
-| 1     | 크기, 온도        | 네모난 상자형                    | 그냥 적재, 같은 물체끼리 모으기, 상자 접기             | 상자 크기 선택(소 · 중 · 대, UI), 잡을 수 있는 공간 탐색, 응답(TTS + UI), 예외 처리 기초, MongoDB 회차별 기록 |
+| 1     | 크기, 온도        | 네모난 상자형                    | 그냥 적재, 같은 물체끼리 모으기, 상자 접기             | 상자 자동 선택(소 · 중 · 대, UI 표시), 잡을 수 있는 공간 탐색, 응답(TTS + UI), 예외 처리 기초, MongoDB 회차별 기록 |
 | 2     | + 무게, 형태      | + 고정 형태 (원통형, 육각기둥, 단지 모양) | 무거운 것을 아래로, 특정 물품만 지정                 | 적재 계획 미리 보기(흐름도 + 3D) · 진행 화면 (UI)                                             |
 | 3     | + 귀중품, 파손 위험  | + 비정형                      | 특정 물품 빼기, 물건 찾기 (온톨로지로 판단해 치우고 다시 인식) | 아이스팩 배치, 파지 위치 확인 · 작업 중간 이미지 확인                                               |
 | 4     | (+ 귀중품 포장 규칙) |                            | 귀중품 포장                                |                                                                                |
@@ -33,53 +35,62 @@ flowchart LR
 
 ## 상자 규격 (소 · 중 · 대)
 
-| UI 선택 | 우체국 박스 | 외경 가로 × 세로 × 높이 (cm) | 내부 실측 (mm) | 비고 |
+| 크기 (box_id) | 우체국 박스 | 외경 가로 × 세로 × 높이 (cm) | 내부 실측 (mm) | 비고 |
 |---|---|---|---|---|
-| 소 | 1호 | 22 × 19 × 9 | 211 × 180 × 90 | |
-| 중 | 2호 | 27 × 18 × 15 | 260 × 170 × 150 | |
-| 대 | 2-1호 | 35 × 25 × 10 | 340 × 245 × 100 | 외경은 우체국 규격값 (실측 확인 필요) |
+| 소 (`B001`) | 1호 | 22 × 19 × 9 | 211 × 180 × 90 | |
+| 중 (`B002`) | 2호 | 27 × 18 × 15 | 260 × 170 × 150 | |
+| 대 (`B003`) | 2-1호 | 35 × 25 × 10 | 340 × 245 × 100 | 외경은 우체국 규격값 (실측 확인 필요) |
 
 - 내부 크기는 실측값이다 (골판지 두께 3mm, `data/box/실측_data`). Bin Packing에는 내부 크기를 쓴다. (갱신: 2026-11-26 공통)
 - 소(1호)는 높이 9cm, 대(2-1호)는 10cm라 2층 이상 쌓기 어렵다. 층별 적재(무거운 것 아래)는 중(2호, 높이 15cm)에서 주로 확인한다.
 - 대(2-1호)는 바닥 면적이 가장 넓어 물건을 한 층에 많이 놓을 수 있다.
 
-## ROS 2 노드 구성 (제안)
+## 계층 → ROS 2 패키지
 
-| 계층 | ROS 2 노드 (패키지) | 파트 | 상태 |
-|---|---|---|---|
-| ① 사용자 요청 및 AI 처리 | `voice_processing` | 음성·LLM | ✅ 기초 구현 (`ws/src/voice_processing`) |
-| ② 상황 인지 | `perception` (카메라 드라이버는 별도 노드) | 인지 | 미착수 |
-| ③ DB (온톨로지 · 상자 · 회차 기록) | `db_server` | DB·온톨로지 | 미착수 |
-| ④ 동작 계획 | `planner` | 계획 | 미착수 |
-| ⑤ 동작 제어 | `robot_control` (적재 Action Server) | 제어 | `~/cobot2_ws`에 기존 코드 있음 (`ws/src/`로 옮겨야 함) |
-| ⑥ UI | `ui` | UI | 미착수 |
+그림의 계층 ①~⑥ 이 실제로 어느 패키지인지만 적는다. **구현 상태 · 실행 파일 · 파일 목록은 `docs/패키지별_기능.md`** 에서 본다.
 
-> 패키지 이름은 통합 파트에서 확정한다.
+| 계층 | 패키지 | 파트 |
+|---|---|---|
+| ① 사용자 요청 및 AI 처리 | `voice_processing` | 음성·LLM |
+| ② 상황 인지 | `perception` (카메라 드라이버는 RealSense 노드) | 인지 |
+| ③ DB (온톨로지 · 상자 · 회차 기록) | `db_server` | DB·온톨로지 |
+| ④ 동작 계획 | `packing_planner` (실행 파일 `planner`, 확인 팝업 `confirm_popup`) | 계획 |
+| ⑤ 동작 제어 | `robot_control` (`/pack` Action Server `pack_server`) | 제어 |
+| ⑥ UI | `ui` (`web_ui`) | UI |
 
-## 노드 사이 통신 방식
+그림에는 없지만 함께 도는 패키지: `packing_interfaces`(공용 msg/srv/action), `manual_control`(정지 · 취소 · 홈 · 교시 실행), `system_check`(시작 전 점검), `cobot2_bringup`(통합 launch), 시험용 `integration_mock` · `pack_control_sim`.
 
-결정사항 3장(Topic: 계속 흐르는 데이터 / Service: 요청 → 응답 / Action: 적재처럼 오래 걸리는 작업)을 기준으로 정했다.
-**이름은 모두 제안**이며 `docs/인터페이스.md`(통합 파트)에서 확정한다.
+## 노드 사이 통신 (Phase별)
 
-| 화살표 표시 | 방식 | 보내는 쪽 → 받는 쪽 | 내용 | Phase |
+결정사항 3장(Topic: 계속 흐르는 데이터 / Service: 요청 → 응답 / Action: 적재처럼 오래 걸리는 작업)을 기준으로 한다.
+아래 표는 **각 통신이 어느 Phase 기능에 필요한지**만 적는다. 메시지 형식 · 필드는 `docs/인터페이스.md` 가 정본이다.
+
+| 이름 | 방식 | 보내는 쪽 → 받는 쪽 | 내용 | Phase |
 |---|---|---|---|---|
 | 음성 · 마이크 | 장치 입력 | 마이크 → ① | 오디오 (노드가 직접 녹음) | 1 |
-| `/stt/text` | **Topic** | ① STT → ① 요청 분석 (외부에도 공개) | STT 문장 | 1 |
-| `/order` | **Topic** | ① → ④ | 주문 JSON | 1 |
-| `/response` | **Service** | ① → ⑥ | 응답 ("작업을 시작할게요", 되묻기) | 1 |
-| `/camera/color · depth` | **Topic** | 카메라 → ② | 영상 · 깊이 | 1 |
+| `/voice/order` | **Service** (Trigger) | ⑥ → ① | 음성 주문 시작 버튼 | 1 |
+| `/stt/text` | **Topic** | ① → ⑥ | STT 문장 | 1 |
+| `/order` | **Topic** | ① → ④ (⑥ 도 표시) | 주문 JSON | 1 |
+| `/response` | **Topic** | ① → ⑥ | 응답 ("작업을 시작할게요", 되묻기) | 1 |
+| `/voice/command` | **Topic** | ① · ⑥ → `manual_control` · ④ | 정지 · 취소 · 홈 · 교시 | 1 |
+| `/camera/camera/color · depth` | **Topic** | 카메라 → ② | 영상 · 깊이 | 1 |
 | `/perception/objects` | **Service** | ④ → ② (요청) | 인식 결과 (종류 · 좌표 · 크기 · 형태 · 파지 가능 영역 · 속성) | 1 |
+| `/perception/inventory` | **Topic** | ② → ① | 작업대 위 물건 수량 (수량 확인용) | 1 |
 | `/perception/check` | **Service** | ⑤ → ② | 적재 결과 · 파지 위치 · 중간 이미지 · 귀중품 포장 확인 판정 | 1 (P3부터 파지 · 중간) |
-| `/ontology/query` | **Service** | ② · ④ · ⑤ → ③ 온톨로지 | 물품 속성 · 포장 규칙 조회 | 1 |
-| `/db/box` | **Service** | ④ → ③ 상자 정보 | 선택한 상자(1 · 2 · 2-1호)의 내부 크기 | 1 |
-| `/ui/box_select` | **Service** | ⑥ → ④ | 사용자가 고른 상자 (소 · 중 · 대) | 1 |
-| `/pack` | **Action** | ④ → ⑤ | goal: 적재 계획 + 상자 / feedback: 진행 / result: 성공 · 실패 | 1 (feedback → ⑥은 P2) |
-| `/alert` | **Topic** | ⑤ → ⑥ | 예외 알림 (재시도 N회 실패 · 중단) | 1 |
-| `/db/save_run` | **Service** | 완료 → ③ 회차 기록 | 회차별 이미지 · 좌표 · 로그 저장 | 1 |
-| `/plan/preview` | **Topic** | ④ → ⑥ | 적재 계획 (흐름도 + 3D 예시도용 데이터) | 2 |
-| `/plan/confirm` | **Service** | ⑥ → ④ | 사용자 확인 · 취소 | 2 |
+| `/ontology/dict` | **Service** | ④ → ③ 온톨로지 | 물성 딕셔너리 JSON (물품 속성 · 포장 규칙) | 1 |
+| `/db/box` | **Service** | ④ → ③ 상자 정보 | 상자 목록 (작은 것부터) → 계획이 가장 작은 상자를 자동 선택 | 1 |
+| `/db/order` | **Topic** | ① → ③ | 주문 기록 (Order) | 1 |
+| `/db/save_instances` | **Service** | ④ → ③ | 인식 측정값 (ProductInstance) | 1 |
+| `/pack` | **Action** | ④ → ⑤ | goal: 적재 계획 + 상자 (물건 하나씩) / feedback: 진행 / result: 성공 · 실패 | 1 (feedback → ⑥은 P2) |
+| `/alert` | **Topic** | ④ · `manual_control` → ⑥ | 예외 알림 (재시도 실패 · 중단), 고른 상자 (`box_selected`) | 1 |
+| `/db/save_run` | **Service** | ④ → ③ 회차 기록 | 회차별 결과 · 좌표 · 로그 저장 | 1 |
+| `/system/health` · `/system/confirm` | **Topic** | `system_check` ↔ ⑥ | 시작 전 자동 점검 · 사람 확인 | 1 |
+| `/plan/preview` | **Topic** | ④ → ⑥ · 확인 팝업 | 적재 계획 (흐름도 + 3D 예시도용 데이터) | 2 |
+| `/plan/confirm` | **Service** | ⑥ · 확인 팝업 → ④ | 사용자 확인 · 취소 | 2 |
 | `/clear_object` | **Action** | ④ → ⑤ | 물건 치우기 | 3 |
 
+- 예전 제안에서 바뀐 것: `/response` Service → **Topic**, `/ontology/query` → **`/ontology/dict`** (`/ontology/query` 는 예비 경로로만 남음), `/ui/box_select`(UI에서 상자 고르기) → **계획이 자동 선택하고 `/alert box_selected` 로 알림** (결정 2026-11-27).
+- `/plan/preview` · `/plan/confirm` 은 Phase 2 기능이지만 Phase 1 시험 중에 먼저 만들었다.
 - 로봇 구동(파지 · 적재 · 상자 접기 · 치우기 · 아이스팩 · 완충재)은 ⑤ 안에서 Doosan ROS 2 드라이버(Service), RG2 그리퍼(Modbus TCP)를 부른다.
 
 ## 온톨로지 항목 → 쓰는 곳
@@ -116,8 +127,8 @@ flowchart LR
 **범위**
 - 온톨로지: 물품 속성 **크기 · 온도**, 포장 규칙 **같은 물체끼리 · 냉장품 같은 구역**
 - 물체: 네모난 상자형만
-- 적재 기능: **그냥 적재**(순서 규칙 없이 들어가는 대로), **같은 물체끼리 모이게**, **상자 접기**(UI에서 고른 상자)
-- 함께 들어가는 기능: 상자 크기 선택(소 1호 · 중 2호 · 대 2-1호), 잡을 수 있는 공간 탐색, 응답 Service, 예외 처리 기초(재시도 N회 → 중단 · 알림), MongoDB 회차별 기록
+- 적재 기능: **그냥 적재**(순서 규칙 없이 들어가는 대로), **같은 물체끼리 모이게**, **상자 접기**(계획이 고른 상자)
+- 함께 들어가는 기능: 상자 자동 선택(소 1호 · 중 2호 · 대 2-1호 중 들어가는 가장 작은 것), 잡을 수 있는 공간 탐색, 응답, 예외 처리 기초(재시도 N회 → 중단 · 알림), MongoDB 회차별 기록
 - 초기 흐름도에 없던 노드: A7 응답, B9 잡을 수 있는 공간, E0 상자 접기, X1 예외 처리, RUN 회차 기록, ⑥ UI(G1, G2)
 
 | 파트 | 할 일 |
@@ -125,9 +136,9 @@ flowchart LR
 | 음성·LLM | "헬로 로키" 호출(기존 `hello_rokey` 모델) → STT → 주문 JSON, `mode`, 수량 확인, 정지 · 취소 명령 인식, 응답 TTS(구조) + UI (✅ 기초 구현), 대화 흐름(`docs/대화흐름.md`), 학습 트랙(데이터셋 · 하네스) |
 | 인지 | 상자형 물건 인식, 위치 · 가로 · 세로 측정, 잡을 수 있는 공간 탐색, 결과 확인 판정, 학습 트랙 |
 | DB·온톨로지 | MongoDB: 온톨로지(물품 속성 크기 · 온도, 포장 규칙), 상자 정보(1 · 2 · 2-1호 내부 실측), 회차 기록 저장 |
-| 계획 | 매칭 → 우선순위(같은 물체 묶기 · 온도별 구역) → 층별 계획 → 3D Bin Packing(직육면체, 선택한 상자) → 유효성 검사 |
+| 계획 | 매칭 → 우선순위(같은 물체 묶기 · 온도별 구역) → 층별 계획 → 상자 자동 선택 + 3D Bin Packing(직육면체) → 유효성 검사 |
 | 제어 | 상자 접기, Action Server, 파지 · 적재, 재시도 N회 · 중단 |
-| UI | 상자 크기 선택(소 · 중 · 대), 응답 · 예외 알림 표시 |
+| UI | 사용할 상자 표시(소 · 중 · 대), 응답 · 예외 알림 표시 |
 
 ```mermaid
 flowchart TB
@@ -167,7 +178,7 @@ flowchart TB
         RUN[("회차 기록<br/>이미지 · 좌표 · 로그")]
     end
 
-    subgraph L4["④ 동작 계획 계층 · planner"]
+    subgraph L4["④ 동작 계획 계층 · packing_planner"]
         D1["주문 상품과 실제 물품 매칭"]
         D2["적재 우선순위 결정<br/>같은 물체 묶기 · 온도별 구역"]
         D3["층별 적재 계획<br/>아래층 → 위층"]
@@ -188,7 +199,7 @@ flowchart TB
     end
 
     subgraph L6["⑥ UI · ui"]
-        G1["상자 크기 선택<br/>소 · 중 · 대"]
+        G1["사용할 상자 표시<br/>소 · 중 · 대 (계획이 자동 선택)"]
         G2["응답 · 예외 알림 표시"]
     end
 
@@ -196,11 +207,11 @@ flowchart TB
 
     U -->|"음성<br/>마이크"| A1
     A3 -->|"Topic<br/>/order"| D1
-    A7 -->|"Service<br/>/response"| G2
+    A7 -->|"Topic<br/>/response"| G2
     B4 -->|"Service<br/>/perception/objects"| D1
-    ATTR -->|"Service<br/>/ontology/query"| B4
-    RULE -->|"Service<br/>/ontology/query"| D2
-    G1 -->|"Service<br/>/ui/box_select"| D4
+    ATTR -->|"Service<br/>/ontology/dict"| B4
+    RULE -->|"Service<br/>/ontology/dict"| D2
+    D4 -->|"Topic<br/>/alert box_selected"| G1
     BOX -->|"Service<br/>/db/box"| D4
     D5 -->|"Action goal<br/>/pack"| E1
     E3 -.->|"Service<br/>/perception/check"| L2
@@ -215,7 +226,7 @@ flowchart TB
 ```
 
 **완료 기준 (제안)**
-- UI에서 상자(소 · 중 · 대)를 고르고 음성으로 요청하면 응답이 표시된다.
+- 음성으로 요청하면 계획이 고른 상자(소 · 중 · 대)와 응답이 UI에 표시된다.
 - 고른 상자를 접은 뒤, 상자형 물건 2종 이상을 "그냥 적재"와 "같은 물체끼리" 두 방식 모두로 넣는다.
 - 냉장품은 같은 구역에 모인다.
 - 결과 확인에 N회 실패하면 멈추고 알린다.
@@ -284,7 +295,7 @@ flowchart TB
         RUN[("회차 기록")]
     end
 
-    subgraph L4["④ 동작 계획 계층 · planner"]
+    subgraph L4["④ 동작 계획 계층 · packing_planner"]
         D1["주문 상품과 실제 물품 매칭<br/>지정 물품만"]
         D2["적재 우선순위<br/>같은 물체 · 온도"]
         D6["무게 기반 층 배치<br/>무거운 것 아래"]
@@ -308,7 +319,7 @@ flowchart TB
     end
 
     subgraph L6["⑥ UI · ui"]
-        G1["상자 크기 선택"]
+        G1["사용할 상자 표시"]
         G3["적재 계획 미리 보기<br/>흐름도 + 3D 예시도"]
         G4["진행 화면"]
         G2["응답 · 예외 알림"]
@@ -318,13 +329,13 @@ flowchart TB
 
     U -->|"음성<br/>마이크"| A1
     A3 -->|"Topic<br/>/order"| D1
-    A7 -->|"Service<br/>/response"| G2
+    A7 -->|"Topic<br/>/response"| G2
     B4 -->|"Service<br/>/perception/objects"| D1
-    ATTR -->|"Service<br/>/ontology/query"| B4
-    ATTR -->|"Service<br/>/ontology/query"| E5
-    RULE -->|"Service<br/>/ontology/query"| D2
-    RULE -->|"Service<br/>/ontology/query"| D6
-    G1 -->|"Service<br/>/ui/box_select"| D4
+    ATTR -->|"Service<br/>/ontology/dict"| B4
+    ATTR -->|"Service<br/>/ontology/dict"| E5
+    RULE -->|"Service<br/>/ontology/dict"| D2
+    RULE -->|"Service<br/>/ontology/dict"| D6
+    D4 -->|"Topic<br/>/alert box_selected"| G1
     BOX -->|"Service<br/>/db/box"| D4
     D5 -->|"Topic<br/>/plan/preview"| G3
     G3 -->|"Service<br/>/plan/confirm"| D5
@@ -419,7 +430,7 @@ flowchart TB
         RUN[("회차 기록")]
     end
 
-    subgraph L4["④ 동작 계획 계층 · planner"]
+    subgraph L4["④ 동작 계획 계층 · packing_planner"]
         D9["치우기 계획<br/>가리는 물건 선택 · 옮길 위치"]
         D1["주문 상품과 실제 물품 매칭<br/>지정 · 제외 반영"]
         D2["적재 우선순위"]
@@ -454,7 +465,7 @@ flowchart TB
     end
 
     subgraph L6["⑥ UI · ui"]
-        G1["상자 크기 선택"]
+        G1["사용할 상자 표시"]
         G3["적재 계획 미리 보기"]
         G4["진행 화면<br/>+ 중간 이미지"]
         G2["응답 · 예외 알림"]
@@ -464,20 +475,20 @@ flowchart TB
 
     U -->|"음성<br/>마이크"| A1
     A3 -->|"Topic<br/>/order"| D1
-    A7 -->|"Service<br/>/response"| G2
+    A7 -->|"Topic<br/>/response"| G2
     B8 -->|"보임 · Service<br/>/perception/objects"| D1
     B8 -->|"안 보임 · Service<br/>/perception/objects"| D9
-    ATTR -->|"Service<br/>/ontology/query"| B4
-    ATTR -->|"Service<br/>/ontology/query"| E5
-    ATTR -->|"Service<br/>/ontology/query"| E7
-    ONT -->|"Service<br/>/ontology/query"| D9
-    RULE -->|"Service<br/>/ontology/query"| D2
-    RULE -->|"Service<br/>/ontology/query"| D6
-    ONT -->|"Service<br/>/ontology/query"| D8
-    RULE -->|"Service<br/>/ontology/query"| D11
+    ATTR -->|"Service<br/>/ontology/dict"| B4
+    ATTR -->|"Service<br/>/ontology/dict"| E5
+    ATTR -->|"Service<br/>/ontology/dict"| E7
+    ONT -->|"Service<br/>/ontology/dict"| D9
+    RULE -->|"Service<br/>/ontology/dict"| D2
+    RULE -->|"Service<br/>/ontology/dict"| D6
+    ONT -->|"Service<br/>/ontology/dict"| D8
+    RULE -->|"Service<br/>/ontology/dict"| D11
     D9 -->|"Action goal<br/>/clear_object"| E6
     E6 -. "Action result → 객체 인식 다시<br/>Service /perception/objects" .-> B1
-    G1 -->|"Service<br/>/ui/box_select"| D4
+    D4 -->|"Topic<br/>/alert box_selected"| G1
     BOX -->|"Service<br/>/db/box"| D4
     D5 -->|"Topic<br/>/plan/preview"| G3
     G3 -->|"Service<br/>/plan/confirm"| D5
@@ -573,7 +584,7 @@ flowchart TB
         RUN[("회차 기록<br/>+ 귀중품 확인 이미지")]
     end
 
-    subgraph L4["④ 동작 계획 계층 · planner"]
+    subgraph L4["④ 동작 계획 계층 · packing_planner"]
         D9["치우기 계획"]
         D1["매칭<br/>지정 · 제외"]
         D2["적재 우선순위"]
@@ -611,7 +622,7 @@ flowchart TB
     end
 
     subgraph L6["⑥ UI · ui"]
-        G1["상자 크기 선택"]
+        G1["사용할 상자 표시"]
         G3["적재 계획 미리 보기"]
         G4["진행 화면 + 중간 이미지"]
         G2["응답 · 예외 알림"]
@@ -621,21 +632,21 @@ flowchart TB
 
     U -->|"음성<br/>마이크"| A1
     A3 -->|"Topic<br/>/order"| D1
-    A7 -->|"Service<br/>/response"| G2
+    A7 -->|"Topic<br/>/response"| G2
     B8 -->|"보임 · Service<br/>/perception/objects"| D1
     B8 -->|"안 보임 · Service<br/>/perception/objects"| D9
-    ATTR -->|"Service<br/>/ontology/query"| B4
-    ATTR -->|"Service<br/>/ontology/query"| E5
-    ATTR -->|"Service<br/>/ontology/query"| E7
-    ONT -->|"Service<br/>/ontology/query"| D9
-    RULE -->|"Service<br/>/ontology/query"| D2
-    RULE -->|"Service<br/>/ontology/query"| D6
-    ONT -->|"Service<br/>/ontology/query"| D8
-    RULE -->|"Service<br/>/ontology/query"| D10
-    RULE -->|"Service<br/>/ontology/query"| D11
+    ATTR -->|"Service<br/>/ontology/dict"| B4
+    ATTR -->|"Service<br/>/ontology/dict"| E5
+    ATTR -->|"Service<br/>/ontology/dict"| E7
+    ONT -->|"Service<br/>/ontology/dict"| D9
+    RULE -->|"Service<br/>/ontology/dict"| D2
+    RULE -->|"Service<br/>/ontology/dict"| D6
+    ONT -->|"Service<br/>/ontology/dict"| D8
+    RULE -->|"Service<br/>/ontology/dict"| D10
+    RULE -->|"Service<br/>/ontology/dict"| D11
     D9 -->|"Action goal<br/>/clear_object"| E6
     E6 -. "Action result → 객체 인식 다시<br/>Service /perception/objects" .-> B1
-    G1 -->|"Service<br/>/ui/box_select"| D4
+    D4 -->|"Topic<br/>/alert box_selected"| G1
     BOX -->|"Service<br/>/db/box"| D4
     D5 -->|"Topic<br/>/plan/preview"| G3
     G3 -->|"Service<br/>/plan/confirm"| D5
@@ -666,12 +677,12 @@ flowchart TB
 
 | 기능 | Phase | 이유 |
 |---|---|---|
-| 상자 크기 선택 (소 1호 · 중 2호 · 대 2-1호) | 1 | Bin Packing 적재 전에 UI에서 선택 |
+| 상자 크기 선택 (소 1호 · 중 2호 · 대 2-1호) | 1 | Bin Packing 적재 전에 정한다. 처음엔 UI 선택 → 2026-11-27 계획이 자동 선택으로 바꿈 |
 | 아이스팩 배치 | 3 | 비정형 물체 |
 | 물건을 잡을 수 있는 공간 탐색 | 1 | 형태별 파지 전략과 같이 |
 | 파지 위치 확인 · 작업 중간 이미지 확인 | 3 | 물건 찾기 · 재인식 루프와 같이 |
 | 적재 계획 미리 보기 (흐름도 + 3D) · 진행 화면 (UI) | 2 | 형태가 다양해질 때 계획 확인이 필요 |
-| 응답 Service ("작업을 시작할게요") | 1 | 음성 요청과 바로 연결 |
+| 응답 ("작업을 시작할게요", `/response` Topic) | 1 | 음성 요청과 바로 연결 |
 | 예외 처리 (재시도 N회 · 중단 · 알림) | 1부터 단계별 | 초기 흐름도의 "실패 시 재인식 및 재계획"이 시작점 |
 | MongoDB 회차별 기록 (이미지 · 좌표 · 로그) | 1 | 초기 흐름도의 "결과 저장" |
 | LLM 멀티에이전트 · 파인튜닝 | 학습 트랙 | Phase 1부터 병행 |
@@ -682,7 +693,7 @@ flowchart TB
 
 | 항목 | 이전 결정사항 | 현재 |
 |---|---|---|
-| 상자 | 우체국 박스 1호 · 2호 + 카메라로 상자 크기 측정 | **소 1호 · 중 2호 · 대 2-1호를 UI에서 선택** (카메라 측정 노드 없음) |
+| 상자 | 우체국 박스 1호 · 2호 + 카메라로 상자 크기 측정 | **소 1호 · 중 2호 · 대 2-1호 중 계획이 자동 선택** (`B001` · `B002` · `B003`, UI는 표시만, 카메라 측정 노드 없음, 2026-11-27) |
 | 아이스팩 | 기능 우선순위 2 | Phase 3 (비정형 물체와 함께) |
 | 온톨로지 | 속성 5개 (파손 위험 · 가격 · 무게 · 크기 · 온도) | 물품 속성에 **형태** 추가, 포장 규칙을 온톨로지 안에 둠 |
 
@@ -694,5 +705,5 @@ flowchart TB
 - 물건 찾기에서 치운 물건을 둘 임시 위치, 다시 제자리에 돌려놓는지
 - 귀중품 포장 방식 (완충재 종류, 별도 포장 여부)
 - 비정형 물체의 범위 (봉지 · 과일 · 아이스팩 등)
-- 재시도 횟수 N
-- ROS 2 패키지 이름 (통합)
+- 재시도 횟수 N (지금 `planner.yaml` `retry_max: 3`, 확정 전)
+- ~~ROS 2 패키지 이름 (통합)~~ → 위 "계층 → ROS 2 패키지" 표

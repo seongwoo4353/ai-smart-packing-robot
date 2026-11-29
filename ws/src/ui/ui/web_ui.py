@@ -43,6 +43,13 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from ui.dev_tools import ParamClient, robot_move_stop
+from ui.plan_view import plan_summary, should_ask
+
+try:   # 계획 미리 보기 · 확인 (packing_interfaces 가 빌드돼 있어야 함)
+    from packing_interfaces.msg import PackingPlan
+    from packing_interfaces.srv import PlanConfirm
+except ImportError:   # pragma: no cover
+    PackingPlan = PlanConfirm = None
 
 LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
 HEALTH_STALE_SEC = 5.0       # 이 시간 넘게 /system/health 가 없으면 점검 노드가 꺼진 것으로 본다
@@ -89,6 +96,15 @@ class UiBridge(Node):
         self.create_subscription(GoalStatusArray, "/pack/_action/status", self.on_pack_status, 10)
         self.create_subscription(String, "/manual_control/state", self.on_manual_state, LATCHED)
         self.voice_cli = self.create_client(Trigger, "/voice/order")
+        # 계획 미리 보기 → 화면 "네 / 아니오" → /plan/confirm (2026-11-29 통합, tkinter 팝업과 같은 규칙)
+        self.plan = None                   # 마지막 계획 요약 (plan_view.plan_summary)
+        self.plan_pending = False          # 사용자 답을 기다리는 중
+        self.plan_asked = set()
+        if PackingPlan is not None:
+            self.create_subscription(PackingPlan, "/plan/preview", self.on_plan, LATCHED)
+            self.plan_cli = self.create_client(PlanConfirm, "/plan/confirm")
+        else:
+            self.plan_cli = None
 
     @staticmethod
     def _empty_stats():
@@ -149,6 +165,45 @@ class UiBridge(Node):
             self.health, self.health_at = h, now
             self.metrics.append({"t": now, **m.get("hz", {}),
                                  "cpu": m.get("cpu_percent"), "mem": m.get("mem_percent")})
+
+    def on_plan(self, msg):
+        ask = should_ask(msg, self.plan_asked)
+        summary = plan_summary(msg)
+        with self.lock:
+            self.plan = summary
+            if ask:
+                self.plan_asked.add(msg.order_id)
+                self.plan_pending = True
+        if ask:
+            names = ", ".join(f"{i['seq']}. {i['name']}" for i in summary["items"])
+            self._add_event("plan", f"적재 계획: {summary['box_label']} 상자 · {names} → 화면에서 확인해 주세요")
+
+    def confirm_plan(self, ok):
+        """화면 "네 / 아니오" → /plan/confirm. → (보냈는지, 문장)"""
+        with self.lock:
+            plan, pending = self.plan, self.plan_pending
+        if not plan or not pending:
+            return False, "확인을 기다리는 계획이 없습니다."
+        if self.plan_cli is None or not self.plan_cli.service_is_ready():
+            return False, "계획 노드(/plan/confirm)가 실행 중이 아닙니다."
+        req = PlanConfirm.Request()
+        req.order_id, req.confirm = plan["order_id"], bool(ok)
+        fut = self.plan_cli.call_async(req)
+        fut.add_done_callback(lambda f, o=ok: self._confirm_done(f, o))
+        return True, "작업을 시작합니다." if ok else "작업을 취소합니다."
+
+    def _confirm_done(self, future, ok):
+        try:
+            res = future.result()
+        except Exception as e:
+            self._add_event("alert", f"/plan/confirm 호출 실패: {e}")
+            return
+        if res.accepted:
+            with self.lock:
+                self.plan_pending = False
+            self._add_event("ui", f"계획 확인: {'네' if ok else '아니오'}")
+        else:
+            self._add_event("alert", f"계획 확인 거절: {res.message}")
 
     def on_manual_state(self, msg):
         try:
@@ -240,7 +295,8 @@ class UiBridge(Node):
                     "gate": self.gate, "gate_override": self.gate_override,
                     "can_start": ready or not self.gate or self.gate_override,
                     "checks": h.get("checks", []) if h else [],
-                    "stats": dict(self.stats), "day": self.day, "manual": self.manual}
+                    "stats": dict(self.stats), "day": self.day, "manual": self.manual,
+                    "plan": self.plan, "plan_pending": self.plan_pending}
 
     def dev_snapshot(self):
         base = self.snapshot()
@@ -254,6 +310,10 @@ class UiBridge(Node):
 # ---------- FastAPI ----------
 class CmdReq(BaseModel):
     cmd: str
+
+
+class PlanReq(BaseModel):
+    confirm: bool
 
 
 class InvReq(BaseModel):
@@ -304,6 +364,11 @@ def create_app(bridge: UiBridge) -> FastAPI:
             raise HTTPException(400, "cmd 는 stop / cancel")
         bridge.send_command(req.cmd)
         return {"ok": True}
+
+    @app.post("/api/plan/confirm")
+    def plan_confirm(req: PlanReq):
+        ok, message = bridge.confirm_plan(req.confirm)
+        return {"ok": ok, "message": message}
 
     # ----- 개발자 모드 -----
     @app.get("/api/dev/login")

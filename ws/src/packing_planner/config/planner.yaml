@@ -83,6 +83,7 @@ planner:
     perception:                   # 인지 파트 YOLO (train_peppero_v1: YOLOv8n-seg, 클래스 peppero_almond 1개)
       class_keys:   [peppero_almond, pepero_almond, OREO_original, oreo, jelly_red, mychew, mychew_grape, pie, monshell]
       class_values: [P001, P001, P002, P002, P003, P003, P003, P004, P004]   # MongoDB Product.product_id (2026-11-27)
+      timeout_s: 60.0             # /perception/objects 응답 기다림 (실제 인지 노드: 관찰 자세 이동 + 촬영, 2026-11-29 통합)
       fp_reject_mm: 40.0          # 측정 크기가 DB와 40mm 넘게 다르면 오검출로 제외 (배경 오검출 24건 대응) [제안]
 
     ui_box:                       # UI 화면 상자 선택 (ros2 run ui web_ui --port 8080)

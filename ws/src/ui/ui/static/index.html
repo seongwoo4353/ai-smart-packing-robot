@@ -56,6 +56,11 @@
   .k-clarify, .k-count_mismatch, .k-not_order, .k-reset { background:#fef3c7; color:#92400e; }
   .k-alert, .k-error, .k-stop, .k-cancel { background:#fee2e2; color:var(--red); }
   .log { max-height:360px; overflow:auto; }
+  /* 적재 계획 확인 (위에서 본 상자) */
+  .plan.ask { border-color:var(--blue); box-shadow:0 0 0 2px #dbe7ff; }
+  .plan svg { width:100%; height:auto; background:#fafbfc; border:1px solid var(--line); border-radius:6px; }
+  .plan .q { font-size:16px; font-weight:600; margin:10px 0 4px; }
+  .plan .yes { background:var(--blue); color:#fff; border:0; } .plan .no { color:var(--red); }
   .log div { padding:6px 0; border-bottom:1px dashed var(--line); font-size:14px; }
   .log time { color:var(--mute); font-size:12px; margin-right:6px; }
   .hint { color:var(--mute); font-size:12px; }
@@ -107,6 +112,18 @@
           <button onclick="cmd('cancel')">취소</button>
         </div>
         <div class="msg" id="msg"></div>
+      </div>
+      <div class="card plan" id="planCard">
+        <h2>적재 계획 <span class="tag" id="planTag">-</span></h2>
+        <div id="planBody">아직 계획이 없습니다.</div>
+        <div id="planAsk" class="hidden">
+          <div class="q">이대로 작업을 수행할까요?</div>
+          <div class="row">
+            <button class="yes" onclick="planConfirm(true)">네, 시작</button>
+            <button class="no" onclick="planConfirm(false)">아니오, 취소</button>
+          </div>
+        </div>
+        <div class="msg" id="planMsg"></div>
       </div>
       <div class="card">
         <h2>주문 내용</h2>
@@ -277,6 +294,32 @@ function drawLog(el, events) {
   el.innerHTML = events.map(e =>
     `<div><time>${esc(e.t)}</time><span class="tag k-${esc(e.kind)}">${esc(e.kind)}</span> ${esc(e.text)}</div>`).join("");
 }
+const PLAN_COLORS = ["#2f6fd6", "#c77a12", "#1e8a4c", "#9b3fb5", "#c2372f", "#0e6a72"];
+function drawPlan(s) {
+  const p = s.plan, card = $("planCard");
+  card.classList.toggle("ask", !!s.plan_pending);
+  $("planAsk").classList.toggle("hidden", !s.plan_pending);
+  if (!p) { $("planTag").textContent = "-"; $("planBody").textContent = "아직 계획이 없습니다."; return; }
+  $("planTag").textContent = `${p.box_label} 상자${p.is_replan ? " · 재계획" : ""}`;
+  const [bx, by] = p.inner, W = 320, k = W / bx, H = by * k;
+  const pids = [...new Set(p.items.map(i => i.product_id))];
+  const rects = p.items.map(i => {
+    const c = PLAN_COLORS[pids.indexOf(i.product_id) % PLAN_COLORS.length];
+    const x = i.corner[0] * k, y = H - (i.corner[1] + i.size[1]) * k, w = i.size[0] * k, h = i.size[1] * k;
+    return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}" fill-opacity="${i.corner[2] > 0 ? 0.45 : 0.75}" stroke="#fff" stroke-width="1.5"/>
+      <text x="${x + w / 2}" y="${y + h / 2 + 5}" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">${i.seq}</text>`;
+  }).join("");
+  const rows = p.items.map(i => `<tr><td>${i.seq}</td><td>${esc(i.name)}</td><td>${esc(i.orient)}${i.method ? " · " + esc(i.method) : ""}</td>
+    <td>${i.corner[2] > 0 ? `${i.corner[2]} mm 위` : "바닥"}</td></tr>`).join("");
+  $("planBody").innerHTML = `<svg viewBox="-4 -4 ${W + 8} ${H + 8}" role="img" aria-label="위에서 본 상자 배치">
+      <rect x="0" y="0" width="${W}" height="${H}" fill="none" stroke="#6b7480" stroke-width="2"/>${rects}</svg>
+    <table><tr><th>순서</th><th>물건</th><th>놓는 방향</th><th>높이</th></tr>${rows}</table>
+    <div class="hint">상자 안쪽 ${p.inner.map(v => Math.round(v)).join(" × ")} mm · 공간 활용 ${(p.util * 100).toFixed(0)}% · 위에서 본 그림 (아래쪽 = 상자 y 0)</div>`;
+}
+async function planConfirm(ok) {
+  const r = await post("/api/plan/confirm", { confirm: ok });
+  $("planMsg").textContent = r.message; refresh();
+}
 function drawUser(s) {
   drawReady($("ready"), s);
   $("tOrders").textContent = s.stats.orders;
@@ -289,6 +332,7 @@ function drawUser(s) {
   const lastSay = s.events.find(e => e.kind !== "ui" && e.kind !== "voice_result");
   $("say").textContent = lastSay ? lastSay.text : "-";
   drawOrder(s.last_order);
+  drawPlan(s);
   drawLog($("log"), s.events);
 }
 

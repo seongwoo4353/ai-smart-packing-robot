@@ -6,9 +6,9 @@ system_check:
     # 여기 있는 항목이 실패하면 error (ready 아님). 빠진 항목은 실패해도 warn
     required_checks: [robot, camera, joint_states, db, planner, voice, llm, mic]
     robot.services: [/dsr01/dsr_controller2/aux_control/get_current_posj, /dsr01/dsr_controller2/motion/move_stop]
-    camera.color_topic: /camera/color/image_raw
-    camera.depth_topic: /camera/aligned_depth_to_color/image_raw
-    camera.info_topic: /camera/color/camera_info
+    camera.color_topic: /camera/camera/color/image_raw   # RealSense Jazzy 기본 (2026-11-29 통합, robot.yaml 과 같음)
+    camera.depth_topic: /camera/camera/aligned_depth_to_color/image_raw
+    camera.info_topic: /camera/camera/color/camera_info
     camera.min_hz: 10.0
     joint_states.topic: /dsr01/joint_states
     joint_states.min_hz: 20.0

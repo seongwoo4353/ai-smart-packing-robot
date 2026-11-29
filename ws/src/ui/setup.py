@@ -23,6 +23,7 @@ setup(
     entry_points={
         'console_scripts': [
             'web_ui = ui.web_ui:main',
+            'announcer = ui.announcer_node:main',
         ],
     },
 )

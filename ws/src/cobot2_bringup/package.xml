@@ -3,7 +3,7 @@
 <package format="3">
   <name>cobot2_bringup</name>
   <version>0.1.0</version>
-  <description>통합 launch (system.launch.py): integration_mock 또는 실제 노드 + system_check + manual_control + ui</description>
+  <description>통합 launch (system.launch.py mode:=mock|sim|real): 층별 스위치로 인지 · DB · 제어 서버를 하나씩 고름 + system_check + manual_control + ui (docs/launch_운영규칙.md)</description>
   <maintainer email="todo@todo.todo">cobot2 team</maintainer>
   <license>TODO</license>
 
@@ -15,6 +15,11 @@
   <exec_depend>packing_planner</exec_depend>
   <exec_depend>integration_mock</exec_depend>
   <exec_depend>voice_processing</exec_depend>
+  <exec_depend>db_server</exec_depend>
+  <exec_depend>perception</exec_depend>
+  <exec_depend>robot_control</exec_depend>
+  <exec_depend>pack_control_sim</exec_depend>
+  <test_depend>python3-pytest</test_depend>
 
   <export>
     <build_type>ament_python</build_type>

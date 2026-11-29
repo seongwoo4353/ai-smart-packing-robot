@@ -3,7 +3,7 @@ import os
 import sys
 
 SRC = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-for pkg in ("packing_planner", "pack_control_sim", "integration_mock", "voice_processing"):
+for pkg in ("packing_planner", "pack_control_sim", "integration_mock", "voice_processing", "ui"):
     p = os.path.join(SRC, pkg)
     if p not in sys.path:
         sys.path.insert(0, p)

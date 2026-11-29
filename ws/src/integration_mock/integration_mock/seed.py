@@ -25,10 +25,10 @@ def products_by_id(seed):
 
 
 def find_boxes(seed, size=""):
-    """size 가 "" 이면 전체. small | medium | large 또는 box_id("1"/"2"/"2-1") 둘 다 받는다."""
+    """size 가 "" 이면 전체. small | medium | large, box_id(B001 · B002 · B003), 호수 post_no("1"/"2"/"2-1") 모두 받는다."""
     if not size:
         return list(seed["boxes"])
-    return [b for b in seed["boxes"] if size in (b["size"], b["box_id"])]
+    return [b for b in seed["boxes"] if size in (b["size"], b["box_id"], b.get("post_no"))]
 
 
 def products_by_key(seed):
