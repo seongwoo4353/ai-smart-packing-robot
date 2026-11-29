@@ -211,8 +211,9 @@ def scan_items(dets: list[Detection], depth_mm: np.ndarray, intr: CameraIntrinsi
         size_diff = max(abs(m.size_mm[0] - length), abs(m.size_mm[1] - width))
         measured_h = m.top_z_mm - vcfg.table_z_mm
         cx, cy = m.center_mm
+        src = raw.get('size_source', 'robot.yaml')   # 인지 노드는 DB 크기를 넣으면 'DB'
         note = (f'{label}: 중심 ({cx:.1f}, {cy:.1f}) · yaw {m.yaw_deg:.1f}° · '
-                f'윤곽 {m.size_mm[0]:.0f}×{m.size_mm[1]:.0f} (robot.yaml {length:.0f}×{width:.0f}) · '
+                f'윤곽 {m.size_mm[0]:.0f}×{m.size_mm[1]:.0f} ({src} {length:.0f}×{width:.0f}) · '
                 f'높이 {measured_h:.0f} ({height:.0f}) · 점 {m.points}')
         result.notes.append(note)
         if size_diff > scfg.size_tol_mm:

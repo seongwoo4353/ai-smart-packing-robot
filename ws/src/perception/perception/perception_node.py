@@ -10,9 +10,12 @@
   Sub     : RealSense 컬러 · 깊이 · camera_info (robot.yaml vision · camera_scan 토픽, /camera/camera/...)
   Client  : 두산 /dsr01/dsr_controller2/motion/move_joint · move_jointx · aux_control/get_current_posx ·
             aux_control/get_current_solution_space
+            /ontology/dict packing_interfaces/srv/OntologyDict (db_server) : 상품 크기 (요청마다)
 
 측정 계산은 제어 파트가 실물로 확인한 robot_control.camera_scan 을 그대로 쓴다 (11-28 실물: 오레오 · 빼빼로 인식, 작업대 높이 확인).
-설정(관찰 자세 · Hand-Eye · z 보정 · 상품 크기 · YOLO 모델 경로)도 robot_control/config/robot.yaml 하나를 같이 읽는다.
+설정(관찰 자세 · Hand-Eye · z 보정 · YOLO 모델 경로)은 robot_control/config/robot.yaml 을 같이 읽는다.
+상품 크기는 DB(MongoDB Product, /ontology/dict) 값을 쓰고, DB 가 안 되거나 그 상품이 DB 에 없을 때만 robot.yaml items.size_mm
+(2026-11-29 결정, 파라미터 db_sizes:=false 면 robot.yaml 만). 물건 자리 · 쥐는 힘은 DB 에 없어 robot.yaml 그대로.
 YOLO(ultralytics)는 시스템 파이썬에 없으면 요청 때 실패 이유를 돌려준다 (pip install ultralytics, 모델 ~/yolo_models/v6/best.pt).
 [확인 필요: 인지 · 제어] 실물에서 아직 실행하지 않았다.
 """
@@ -33,9 +36,9 @@ from sensor_msgs.msg import CameraInfo, Image
 from std_msgs.msg import String
 
 from packing_interfaces.msg import SceneObject
-from packing_interfaces.srv import PerceptionObjects
+from packing_interfaces.srv import OntologyDict, PerceptionObjects
 
-from perception.scene import inventory, scene_from_scan
+from perception.scene import apply_item_sizes, db_item_sizes, edge_sides, frame_report, inventory, scene_from_scan
 
 LATCHED = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL)
 
@@ -51,12 +54,19 @@ class PerceptionNode(Node):
         for name, value in (("config_path", ""), ("model_path", ""), ("robot_ns", "dsr01"), ("frame_id", "shelf"),
                             ("observe", True), ("home_posj", [0.0, 0.0, 90.0, 0.0, 90.0, 0.0]),
                             ("move_vel", 30.0), ("move_acc", 30.0), ("move_timeout_s", 40.0),
-                            ("frame_timeout_s", 5.0), ("publish_inventory", True), ("save_dir", "~/.ros/perception")):
+                            ("frame_timeout_s", 5.0), ("publish_inventory", True), ("save_dir", "~/.ros/perception"),
+                            ("publish_scene", True), ("scene_step_px", 3),
+                            ("db_sizes", True), ("db_dict_service", "/ontology/dict"), ("db_timeout_s", 3.0)):
             self.declare_parameter(name, value)
         from robot_control.config import load_config
         self.cfg = load_config(self.p("config_path") or None)
         if self.p("model_path"):
             self.cfg["camera_scan"]["model_path"] = self.p("model_path")
+        # robot.yaml 상품 크기 원본 (DB 가 안 될 때 되돌릴 값)
+        self._yaml_items = {k: {"product_id": v.get("product_id", ""), "size_mm": list(v["size_mm"])}
+                            for k, v in self.cfg["items"].items()}
+        self._db_cli = self.create_client(OntologyDict, self.p("db_dict_service"), callback_group=cb)
+        self._size_log = None
         self._lock = threading.Lock()
         self._msgs = {"color": (None, 0.0), "depth": (None, 0.0), "info": (None, 0.0)}
         v, s = self.cfg["vision"], self.cfg["camera_scan"]
@@ -66,6 +76,10 @@ class PerceptionNode(Node):
                                      callback_group=cb)
         self._topics = (s["color_topic"], v["depth_topic"], v["info_topic"])
         self.inv_pub = self.create_publisher(String, "/perception/inventory", LATCHED)
+        # UI 3D 화면: 색 있는 포인트클라우드 + YOLO 3D 상자 + 2D 사진 (형식: perception/scene_msg.py)
+        self.scene_pub = self.create_publisher(String, "/perception/scene", LATCHED)
+        self._scene_seq = 0
+        self._order_id = ""
         self._dsr = self._make_dsr_clients(cb)
         self._model = None
         self.create_service(PerceptionObjects, "/perception/objects", self.on_objects, callback_group=cb)
@@ -111,6 +125,44 @@ class PerceptionNode(Node):
         if res is None or not getattr(res, "success", False):
             raise PerceptionError(f"{cli.srv_name} 실패")
         return res
+
+    # ------------------------------------------------------------------ 상품 크기 (DB 우선)
+    def refresh_sizes(self) -> None:
+        """/ontology/dict 로 상품 크기를 받아 self.cfg items.size_mm 에 넣는다. 실패 · 없는 상품은 robot.yaml 값."""
+        sizes, why = {}, ""
+        if not self.p("db_sizes"):
+            why = "db_sizes:=false"
+        elif not self._db_cli.wait_for_service(timeout_sec=min(1.0, float(self.p("db_timeout_s")))):
+            why = f"{self._db_cli.srv_name} 없음 (db_server 확인)"
+        else:
+            req = OntologyDict.Request()
+            req.keys = sorted({v["product_id"] for v in self._yaml_items.values() if v["product_id"]})
+            fut = self._db_cli.call_async(req)
+            end = time.monotonic() + float(self.p("db_timeout_s"))
+            while not fut.done() and time.monotonic() < end:
+                time.sleep(0.02)
+            res = fut.result() if fut.done() else None
+            if res is None:
+                why = f"{self._db_cli.srv_name} {self.p('db_timeout_s')}초 안에 응답 없음"
+            elif not res.success and res.dict_json in ("", "{}"):
+                why = f"DB 응답 실패: {res.message}"
+            else:
+                try:
+                    sizes, missing = db_item_sizes(self._yaml_items, json.loads(res.dict_json or "{}"))
+                    if missing:
+                        why = f"DB 에 없음 {missing}"
+                except ValueError as e:
+                    why = f"DB 응답 JSON 오류: {e}"
+        apply_item_sizes(self.cfg["items"], self._yaml_items, sizes)
+        db = [k for k in self._yaml_items if k in sizes]
+        line = (f"상품 크기: DB {len(db)}개 {db}"
+                + (f", robot.yaml {len(self._yaml_items) - len(db)}개 ({why})" if len(db) < len(self._yaml_items) else ""))
+        if line != self._size_log:        # 바뀔 때만 (요청마다 같은 줄 반복 안 함)
+            self._size_log = line
+            if len(db) == len(self._yaml_items):
+                self.get_logger().info(line)
+            else:
+                self.get_logger().warn(line)
 
     def current_posx(self) -> list[float]:
         res = self._call("posx", 3.0, ref=0)
@@ -165,6 +217,8 @@ class PerceptionNode(Node):
         time.sleep(settle)
         tcp = self.current_posx()
         stable, last = 0, None
+        last_frame = None          # 실패 때 남길 마지막 장면 (color, dets)
+        ready_count, best_run = 0, 0
         for _ in range(int(s["max_frames"])):
             color, depth, intr = self.fresh_frame(after)
             after = time.monotonic()
@@ -174,20 +228,66 @@ class PerceptionNode(Node):
             sig = frame_signature(dets)
             stable = stable + 1 if (ready and sig == last) else (1 if ready else 0)
             last = sig
+            last_frame = (color, dets)
+            ready_count += int(ready)
+            best_run = max(best_run, stable)
             if stable >= scfg.stable_frames:
-                scan = scan_items(dets, depth_to_mm(depth, vcfg.depth_unit_mm), intr, tcp, self.cfg)
-                self._save(draw_scan(color, dets, scan))
+                depth_mm = depth_to_mm(depth, vcfg.depth_unit_mm)
+                scan = scan_items(dets, depth_mm, intr, tcp, self.cfg)
+                view = draw_scan(color, dets, scan)
+                self._save(view)
+                self.publish_scene(scan, color, depth_mm, intr, tcp, vcfg, view)
                 return scan, vcfg.table_z_mm
-        raise PerceptionError(f"{s['max_frames']}장 안에 '모든 물건이 화면 안 · {scfg.stable_frames}장 연속 같음' 장면 없음")
+        detail = ""
+        if last_frame is not None:
+            color, dets = last_frame
+            detail = (f" | 마지막 장면: {frame_report(dets, color.shape, scfg.edge_margin_px)}"
+                      f" | 다 보인 장면 {ready_count}/{s['max_frames']}장, 최장 연속 {best_run}장")
+            self._save(self.draw_fail(color, dets, scfg.edge_margin_px), tag="실패")
+        raise PerceptionError(f"{s['max_frames']}장 안에 '모든 물건이 화면 안 · {scfg.stable_frames}장 연속 같음' 장면 없음"
+                              + detail)
 
-    def _save(self, img) -> None:
+    @staticmethod
+    def draw_fail(color, dets, margin_px):
+        """실패 장면: 다 보인 물건 = 초록, 가장자리에 걸린 물건 = 빨강 + 걸린 쪽, 허용 가장자리 = 노란 선."""
+        import cv2
+        view = color.copy()
+        h, w = view.shape[:2]
+        cv2.rectangle(view, (margin_px, margin_px), (w - margin_px, h - margin_px), (0, 255, 255), 1)
+        for d in dets:
+            sides = edge_sides(d.bbox, view.shape, margin_px)
+            c = (0, 0, 255) if sides else (0, 200, 0)
+            x1, y1, x2, y2 = (int(v) for v in d.bbox)
+            cv2.rectangle(view, (x1, y1), (x2, y2), c, 2)
+            label = f"{d.class_name} {d.confidence:.2f}" + (" EDGE:" + ",".join(
+                {"왼쪽": "L", "오른쪽": "R", "위": "T", "아래": "B"}[x] for x in sides) if sides else "")
+            cv2.putText(view, label, (x1, max(15, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, c, 2)
+        if not dets:
+            cv2.putText(view, "NO DETECTION", (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 255), 2)
+        return view
+
+    def publish_scene(self, scan, color, depth_mm, intr, tcp, vcfg, view) -> None:
+        """/perception/scene (latched). 실패해도 인식 결과는 돌려준다."""
+        if not self.p("publish_scene"):
+            return
+        try:
+            from perception.scene_msg import colored_points, encode_scene, jpg_bytes, objects_from_scan
+            pts, rgb = colored_points(depth_mm, color, intr, tcp, vcfg, step=int(self.p("scene_step_px")))
+            self._scene_seq += 1
+            self.scene_pub.publish(String(data=encode_scene(
+                pts, rgb, objects_from_scan(scan, vcfg.table_z_mm), seq=self._scene_seq,
+                table_z_mm=vcfg.table_z_mm, source="camera", order_id=self._order_id, image_jpg=jpg_bytes(view))))
+        except Exception as e:
+            self.get_logger().warn(f"/perception/scene 못 보냄: {type(e).__name__}: {e}")
+
+    def _save(self, img, tag: str = "") -> None:
         try:
             import cv2
             folder = os.path.expanduser(self.p("save_dir"))
             os.makedirs(folder, exist_ok=True)
-            path = os.path.join(folder, f"{dt.datetime.now():%Y-%m-%d_%H%M%S}.jpg")
+            path = os.path.join(folder, f"{dt.datetime.now():%Y-%m-%d_%H%M%S}{'_' + tag if tag else ''}.jpg")
             cv2.imwrite(path, img)
-            self.get_logger().info(f"인식 사진: {path}")
+            self.get_logger().info(f"인식 사진{'(' + tag + ')' if tag else ''}: {path}")
         except Exception as e:   # 사진 저장 실패해도 인식 결과는 돌려줌
             self.get_logger().warn(f"인식 사진 저장 실패: {e}")
 
@@ -199,6 +299,8 @@ class PerceptionNode(Node):
             res.success, res.message = False, "인식 중 (이전 요청 처리 중)"
             return res
         try:
+            self._order_id = req.order_id
+            self.refresh_sizes()
             scan, table_z = self.scan()
             items = scene_from_scan(scan, table_z)
             for it in items:

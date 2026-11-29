@@ -47,6 +47,29 @@ CAMERA_TOPICS = {
 
 REPO_MARKER = os.path.join("data", "ontology", "packing.ttl")
 
+# 제어 pack_server 그리퍼 모드 (robot_control gripper.py). robot.yaml 은 mode: virtual(로그만) 이라
+# robot:=real 이면 launch 가 modbus(두산 Modbus 로 RG2, pick_test 실물 확인 방식)로 덮어쓴다. 2026-11-29: 안 넘겨서 그리퍼가 안 열림
+GRIPPER_MODES = ("virtual", "digital", "modbus")
+REAL_GRIPPER = "modbus"
+
+
+def gripper_mode(sw: dict, args: dict) -> str:
+    """pack_server gripper_mode. "" = robot.yaml 값 그대로."""
+    v = str(args.get("gripper") or "").strip().lower()
+    if v:
+        return v
+    return REAL_GRIPPER if sw["robot"] == "real" else ""
+
+
+# perception:=real 의 YOLO(ultralytics)는 시스템 파이썬에 없고 이 가상환경에만 있다 (--system-site-packages 로 rclpy 공유)
+YOLO_PYTHON = "~/.venvs/yolo/bin/python"
+
+
+def yolo_python(args: dict) -> str:
+    """perception 노드를 띄울 파이썬. 파일이 없으면 "" (시스템 파이썬 그대로)."""
+    path = os.path.expanduser(args.get("yolo_python") or YOLO_PYTHON)
+    return path if os.path.isfile(path) else ""
+
 
 def truthy(v) -> bool:
     return str(v).strip().lower() in ("true", "1", "yes", "on")
@@ -74,6 +97,7 @@ class Setup:
     arm: bool
     repo_root: str
     warnings: list = field(default_factory=list)
+    args: dict = field(default_factory=dict)
 
     @property
     def dry_run(self) -> bool:
@@ -102,6 +126,14 @@ def resolve(args: dict) -> Setup:
     warns = []
     if sw["perception"] == "real" and sw["camera"] == "off":
         warns.append("perception:=real 인데 camera:=off → RealSense 를 따로 띄워야 함 (/camera/camera/...)")
+    g = str(args.get("gripper") or "").strip().lower()
+    if g and g not in GRIPPER_MODES:
+        raise ValueError(f"gripper 는 {' | '.join(GRIPPER_MODES)}: {g!r}")
+    if sw["robot"] == "real" and gripper_mode(sw, args) == "virtual":
+        warns.append("robot:=real 인데 gripper:=virtual → 그리퍼는 움직이지 않음 (닫힌 채 집기 높이로 내려감, 충돌 위험)")
+    if sw["perception"] == "real" and not yolo_python(args):
+        warns.append(f"perception:=real 인데 yolo_python({args.get('yolo_python') or YOLO_PYTHON}) 없음 → 시스템 파이썬으로 띄움"
+                     " (ultralytics 없으면 인지 실패)")
     if sw["perception"] == "real" and sw["robot"] == "none":
         warns.append("perception:=real 인데 robot:=none → 관찰 자세 이동 · TCP 읽기가 안 됨")
     if sw["control"] == "robot" and sw["robot"] == "none":
@@ -115,7 +147,7 @@ def resolve(args: dict) -> Setup:
     root = args.get("repo_root") or find_repo_root(args.get("_search_from", ""))
     if not root and sw["db"] == "real":
         warns.append("저장소 위치를 못 찾음 (repo_root 인자나 COBOT2_ROOT) → db/.env · packing.ttl 경로 없음")
-    return Setup(mode, sw, truthy(args.get("arm", "false")), root, warns)
+    return Setup(mode, sw, truthy(args.get("arm", "false")), root, warns, dict(args))
 
 
 def system_check_overrides(s: Setup) -> dict:
@@ -173,13 +205,16 @@ def planner_overrides(s: Setup) -> dict:
         "perception.source": "mongo" if sw["perception"] == "mongo" else "service",
         "confirm.required": sw["confirm"] != "auto",
     }
+    if sw["perception"] == "mock":
+        # mock_perception 시드 자리(12 cm 간격)는 실제 작업대 배치가 아님 → 겹침 검사는 경고만 (2026-11-29 실행에서 TABLE_LAYOUT_INVALID)
+        p["table.check"] = "warn"
     if s.repo_root:
         p["db.env_file"] = os.path.join(s.repo_root, "db", ".env")
     return p
 
 
 def plan_nodes(s: Setup, args: dict) -> list[dict]:
-    """띄울 노드 목록: {name, package, executable, params(dict), config(설정 파일 키), arguments, env}.
+    """띄울 노드 목록: {name, package, executable, params(dict), config(설정 파일 키), arguments, env, prefix}.
 
     config 값은 system.launch.py 가 실제 경로로 바꾼다: ("패키지", "config/파일.yaml")."""
     sw = s.switches
@@ -190,6 +225,11 @@ def plan_nodes(s: Setup, args: dict) -> list[dict]:
         if name == "db_server" and s.repo_root:
             n["params"] = {"ontology_path": os.path.join(s.repo_root, REPO_MARKER),
                            "env_file": os.path.join(s.repo_root, "db", ".env")}
+        elif name == "perception":
+            if args.get("model_path"):
+                n["params"] = {"model_path": args["model_path"]}
+            if yolo_python(args):
+                n["prefix"] = yolo_python(args)
         elif name == "mock_control":
             n["params"] = {"fail_at": int(args.get("fail_at") or 0)}
         elif name == "pack_sim_server":
@@ -197,6 +237,7 @@ def plan_nodes(s: Setup, args: dict) -> list[dict]:
                            "dsr.vel": float(args.get("vel") or 30), "dsr.acc": float(args.get("acc") or 30)}
         elif name == "pack_server":
             n["params"] = {"dry_run": s.dry_run,
+                           **({"gripper_mode": gripper_mode(sw, args)} if gripper_mode(sw, args) else {}),
                            # 에뮬레이터는 set_tcp 를 건너뜀 (robot_test.launch.py 와 같음)
                            **({"tcp": "none"} if sw["robot"] == "virtual" else {})}
         nodes.append(n)
@@ -228,4 +269,5 @@ def plan_nodes(s: Setup, args: dict) -> list[dict]:
 def summary(s: Setup) -> str:
     sw = s.switches
     return (f"[cobot2_bringup] mode={s.mode} " + " ".join(f"{k}={v}" for k, v in sw.items())
+            + f" gripper={gripper_mode(sw, s.args) or 'robot.yaml'}"
             + f" dry_run={s.dry_run} repo_root={s.repo_root or '-'}")

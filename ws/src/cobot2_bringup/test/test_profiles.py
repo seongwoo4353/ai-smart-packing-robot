@@ -130,3 +130,43 @@ def test_announcer_switch():
     assert "announcer" in system_check_overrides(s)["nodes.expected"]
     a = [n for n in plan_nodes(resolve({"mode": "mock", "announce": "console"}), {}) if n["name"] == "announcer"][0]
     assert a["params"] == {"tts": "console", "confirm_required": False}
+
+
+def test_mock_perception_table_check_warn_only():
+    from cobot2_bringup.profiles import planner_overrides
+    assert planner_overrides(resolve({"mode": "mock"}))["table.check"] == "warn"
+    assert "table.check" not in planner_overrides(resolve({"mode": "sim"}))     # fake = 작업대 실측 자리 → error 유지
+
+
+
+def test_real_perception_uses_yolo_python_and_model_path(tmp_path):
+    py = tmp_path / "python"
+    py.write_text("")
+    s = resolve({"mode": "real", "repo_root": REPO})
+    args = {"yolo_python": str(py), "model_path": "~/m/best.pt"}
+    p = [n for n in plan_nodes(s, args) if n["name"] == "perception"][0]
+    assert p["prefix"] == str(py) and p["params"] == {"model_path": "~/m/best.pt"}
+    # 가상환경이 없으면 시스템 파이썬 그대로 + 경고, model_path 가 비면 robot.yaml 기본값
+    s = resolve({"mode": "real", "repo_root": REPO, "yolo_python": str(tmp_path / "none")})
+    p = [n for n in plan_nodes(s, {"yolo_python": str(tmp_path / "none")}) if n["name"] == "perception"][0]
+    assert "prefix" not in p and p["params"] == {}
+    assert any("yolo_python" in w for w in s.warnings)
+    # 다른 인지(mock · fake)는 손대지 않음
+    m = [n for n in plan_nodes(resolve({"mode": "mock"}), args) if n["name"] == "mock_perception"][0]
+    assert "prefix" not in m
+
+
+def test_real_robot_uses_real_gripper_unless_overridden():
+    def ps(mode, args):
+        s = resolve({"mode": mode, "repo_root": REPO, **args})
+        return s, [n for n in plan_nodes(s, args) if n["name"] == "pack_server"][0]["params"]
+    s, p = ps("real", {})
+    assert p["gripper_mode"] == "modbus"                       # 실물: 실제 RG2 (robot.yaml mode: virtual 을 덮어씀)
+    s, p = ps("real", {"gripper": "digital"})
+    assert p["gripper_mode"] == "digital"
+    s, p = ps("real", {"gripper": "virtual"})
+    assert p["gripper_mode"] == "virtual" and any("gripper" in w for w in s.warnings)
+    s, p = ps("sim", {})
+    assert "gripper_mode" not in p                             # 에뮬레이터: robot.yaml 그대로 (virtual)
+    with pytest.raises(ValueError):
+        resolve({"mode": "real", "gripper": "onrobot"})

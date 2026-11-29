@@ -22,6 +22,9 @@ mode 별 기본 묶음 (cobot2_bringup/profiles.py PROFILES)
   repo_root("")   저장소 위치. 비우면 COBOT2_ROOT → 설치 위치에서 위로 data/ontology/packing.ttl 찾기
   port(8000) ui_host(127.0.0.1) dev_pin("") gate(true)  웹 UI
   fail_at(0)      control:=mock 실패 시험 (몇 번째 물건에서 실패)
+  yolo_python(~/.venvs/yolo/bin/python)  perception:=real 을 띄울 파이썬 (ultralytics 있는 가상환경). 없으면 시스템 파이썬 + 경고
+  gripper("")     제어 그리퍼 모드 virtual | digital | modbus. 비우면 robot:=real → modbus, 그 밖 → robot.yaml (virtual)
+  model_path("")  YOLO 모델 (.pt). 비우면 robot_control robot.yaml camera_scan.model_path
 
 항상 띄우는 것: planner · manual_control (+ check:=on 이면 system_check, ui:=on 이면 web_ui)
 """
@@ -38,7 +41,8 @@ from cobot2_bringup.profiles import CHOICES, plan_nodes, resolve, summary
 
 ARGS = [("mode", "mock"), *[(k, "") for k in CHOICES], ("arm", "false"), ("host", "192.168.1.100"),
         ("vel", "30"), ("acc", "30"), ("repo_root", ""), ("port", "8000"), ("ui_host", "127.0.0.1"),
-        ("dev_pin", ""), ("gate", "true"), ("fail_at", "0")]
+        ("dev_pin", ""), ("gate", "true"), ("fail_at", "0"),
+        ("yolo_python", "~/.venvs/yolo/bin/python"), ("model_path", ""), ("gripper", "")]
 
 
 def _share(pkg, *parts):
@@ -68,7 +72,8 @@ def _setup(context):
             actions.append(LogInfo(msg="[cobot2_bringup] 실제 로봇: 비상정지 옆에 사람, 작업 영역 비우기, 처음엔 느리게"))
         actions.append(_include("dsr_bringup2", "dsr_bringup2_rviz.launch.py",
                                 {"mode": sw["robot"], "host": a["host"] if sw["robot"] == "real" else "127.0.0.1",
-                                 "model": "m0609", "name": "dsr01"},
+                                 # port 는 꼭 넘긴다: include 는 상위 인자를 물려받아 UI port(8000)가 제어기 포트(12345)를 덮어씀
+                                 "port": "12345", "model": "m0609", "name": "dsr01"},
                                 "[cobot2_bringup] dsr_bringup2 없음 → source ~/cobot2_ws/install/setup.bash 후 다시"))
     # ---- 카메라 (RealSense, 토픽 /camera/camera/...)
     if sw["camera"] == "on":
@@ -84,7 +89,7 @@ def _setup(context):
             params.append(n["params"])
         actions.append(Node(package=n["package"], executable=n["executable"], name=n["name"], output="screen",
                             parameters=params, arguments=n.get("arguments", []),
-                            additional_env=n.get("env") or None))
+                            additional_env=n.get("env") or None, prefix=n.get("prefix")))
     return actions
 
 
