@@ -26,7 +26,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .task import PickPlaceTask
+from .task import POSE_STAGES, PickPlaceTask
 
 # 단계 종류
 MOVE_HUB = 'movej'             # 거점(관절 좌표 posj)으로 이동
@@ -35,6 +35,9 @@ MOVE_LINE = 'movel'            # 직선 이동
 GRIPPER_OPEN = 'open'
 GRIPPER_GRIP = 'grip'          # 닫고 폭 확인
 PLACE_BY_CONTACT = 'contact'   # 순응 + 힘 제어로 닿을 때까지 내려감
+
+# 계획 약속의 6단계 이름 (task.POSE_STAGES 와 같음). 단계마다 붙여 실패 · 진행 보고에 쓴다
+PRE_GRASP, GRASP, LIFT, PRE_PLACE, PLACE, RETREAT = POSE_STAGES
 
 
 @dataclass(frozen=True)
@@ -74,6 +77,8 @@ class Step:
     width_mm: 그리퍼 목표 폭 (open · grip)
     force_n : 그리퍼 힘 (grip)
     expect_mm: 잡은 뒤 예상 폭 = 물건 짧은 변 (grip, 잡기 확인 기준)
+    stage   : 계획 약속의 6단계 이름 (pre_grasp · grasp · lift · pre_place · place · retreat).
+              /pack feedback · 실패 보고(failed_stage) 에 쓴다
     """
     label: str
     kind: str
@@ -82,6 +87,7 @@ class Step:
     width_mm: float = 0.0
     force_n: float = 0.0
     expect_mm: float = 0.0
+    stage: str = ''
 
 
 def raised(posx, dz_mm: float) -> tuple[float, ...]:
@@ -91,34 +97,66 @@ def raised(posx, dz_mm: float) -> tuple[float, ...]:
     return tuple(moved)
 
 
-def hub_step(label: str, hub: str, cfg: MotionConfig) -> Step:
+def hub_step(label: str, hub: str, cfg: MotionConfig, stage: str = '') -> Step:
     if hub not in cfg.hubs:
         raise ValueError(f'robot.yaml waypoints 에 거점 {hub!r} 이 없음')
-    return Step(f'{label} ({hub})', MOVE_HUB, cfg.hubs[hub])
+    return Step(f'{label} ({hub})', MOVE_HUB, cfg.hubs[hub], stage=stage)
 
 
 def pick_steps(task: PickPlaceTask, cfg: MotionConfig) -> list[Step]:
     """ⓐ ~ ④: 집는 거점 → 물건 위 접근점 → 수직으로 잡고 접근점까지 들어 올린다."""
+    return pick_approach_steps(task, cfg) + pick_grasp_steps(task, cfg)
+
+
+def pick_approach_steps(task: PickPlaceTask, cfg: MotionConfig) -> list[Step]:
+    """ⓐ ~ ①: 그리퍼 벌리기 → 집는 거점 → 물건 위 접근점."""
+    return [
+        Step('그리퍼 벌리기', GRIPPER_OPEN, width_mm=task.open_width_mm, stage=PRE_GRASP),
+        hub_step('ⓐ 집는 거점', task.pick_hub, cfg, PRE_GRASP),
+        Step('① 물건 위 접근점 (pre_grasp)', MOVE_JOINT, tuple(task.poses['pre_grasp']),
+             stage=PRE_GRASP),
+    ]
+
+
+def pick_grasp_steps(task: PickPlaceTask, cfg: MotionConfig) -> list[Step]:
+    """② ~ ④: 접근점에서 수직으로 내려가 잡고, 접근점까지 들어 올린다."""
     grasp = task.poses['grasp']
     return [
-        Step('그리퍼 벌리기', GRIPPER_OPEN, width_mm=task.open_width_mm),
-        hub_step('ⓐ 집는 거점', task.pick_hub, cfg),
-        Step('① 물건 위 접근점 (pre_grasp)', MOVE_JOINT, tuple(task.poses['pre_grasp'])),
-        Step('② 감속점', MOVE_LINE, raised(grasp, cfg.slow_zone_mm), cfg.movel_vel_mm_s),
-        Step('③ 잡는 높이 (grasp)', MOVE_LINE, tuple(grasp), cfg.slow_vel_mm_s),
+        Step('② 감속점', MOVE_LINE, raised(grasp, cfg.slow_zone_mm), cfg.movel_vel_mm_s,
+             stage=GRASP),
+        Step('③ 잡는 높이 (grasp)', MOVE_LINE, tuple(grasp), cfg.slow_vel_mm_s, stage=GRASP),
         Step('잡기 · 폭 확인', GRIPPER_GRIP, width_mm=task.grip_width_mm - cfg.grip_squeeze_mm,
-             force_n=task.grip_force_n, expect_mm=task.grip_width_mm),
-        Step('④ 천천히 들기', MOVE_LINE, raised(grasp, cfg.lift_slow_mm), cfg.slow_vel_mm_s),
-        Step('④ 접근점까지 (lift)', MOVE_LINE, tuple(task.poses['lift']), cfg.movel_vel_mm_s),
+             force_n=task.grip_force_n, expect_mm=task.grip_width_mm, stage=GRASP),
+        Step('④ 천천히 들기', MOVE_LINE, raised(grasp, cfg.lift_slow_mm), cfg.slow_vel_mm_s,
+             stage=LIFT),
+        Step('④ 접근점까지 (lift)', MOVE_LINE, tuple(task.poses['lift']), cfg.movel_vel_mm_s,
+             stage=LIFT),
     ]
+
+
+def look_steps(task: PickPlaceTask, look: list[float], cfg: MotionConfig) -> list[Step]:
+    """카메라 보정용 ⓐ ~ 👁: 그리퍼 벌리기 → 집는 거점 → 물건 위 촬영 자세 (pre_grasp 대신)."""
+    return [
+        Step('그리퍼 벌리기', GRIPPER_OPEN, width_mm=task.open_width_mm, stage=PRE_GRASP),
+        hub_step('ⓐ 집는 거점', task.pick_hub, cfg, PRE_GRASP),
+        Step('👁 촬영 자세 (물건 위)', MOVE_JOINT, tuple(look), stage=PRE_GRASP),
+    ]
+
+
+def after_look_steps(task: PickPlaceTask, cfg: MotionConfig) -> list[Step]:
+    """카메라 보정 뒤: 촬영 자세 → 보정된 접근점 (직선) → 잡기 → 옮기기 → 놓기."""
+    to_approach = Step('① 보정된 접근점 (pre_grasp)', MOVE_LINE, tuple(task.poses['pre_grasp']),
+                       cfg.movel_vel_mm_s, stage=PRE_GRASP)
+    return [to_approach, *pick_grasp_steps(task, cfg), *transfer_steps(task, cfg),
+            *place_steps(task, cfg)]
 
 
 def transfer_steps(task: PickPlaceTask, cfg: MotionConfig) -> list[Step]:
     """ⓑ: 거점이 다르면 집는 거점 → 놓는 거점 (같으면 접근점끼리 movejx 로 바로 감)."""
     if task.pick_hub == task.place_hub:
         return []
-    return [hub_step('ⓑ 집는 거점으로', task.pick_hub, cfg),
-            hub_step('ⓑ 놓는 거점으로', task.place_hub, cfg)]
+    return [hub_step('ⓑ 집는 거점으로', task.pick_hub, cfg, PRE_PLACE),
+            hub_step('ⓑ 놓는 거점으로', task.place_hub, cfg, PRE_PLACE)]
 
 
 def place_steps(task: PickPlaceTask, cfg: MotionConfig) -> list[Step]:
@@ -126,19 +164,46 @@ def place_steps(task: PickPlaceTask, cfg: MotionConfig) -> list[Step]:
     place = task.poses['place']
     start = raised(place, cfg.place_start_above_mm)
     if cfg.place_force_enabled:
-        lower = Step('⑦ 닿을 때까지 (힘 제어)', PLACE_BY_CONTACT, start, cfg.slow_vel_mm_s)
+        lower = Step('⑦ 닿을 때까지 (힘 제어)', PLACE_BY_CONTACT, start, cfg.slow_vel_mm_s,
+                     stage=PLACE)
     else:
-        lower = Step('⑦ 놓는 높이 (place, 위치 제어)', MOVE_LINE, tuple(place), cfg.slow_vel_mm_s)
+        lower = Step('⑦ 놓는 높이 (place, 위치 제어)', MOVE_LINE, tuple(place), cfg.slow_vel_mm_s,
+                     stage=PLACE)
     return [
-        Step('⑤ 놓을 곳 위 접근점 (pre_place)', MOVE_JOINT, tuple(task.poses['pre_place'])),
-        Step('⑥ 놓기 시작점', MOVE_LINE, start, cfg.movel_vel_mm_s),
+        Step('⑤ 놓을 곳 위 접근점 (pre_place)', MOVE_JOINT, tuple(task.poses['pre_place']),
+             stage=PRE_PLACE),
+        Step('⑥ 놓기 시작점', MOVE_LINE, start, cfg.movel_vel_mm_s, stage=PLACE),
         lower,
-        Step('⑧ 그리퍼 열기', GRIPPER_OPEN, width_mm=task.open_width_mm),
-        Step('⑨ 천천히 빠지기', MOVE_LINE, raised(place, cfg.lift_slow_mm), cfg.slow_vel_mm_s),
+        Step('⑧ 그리퍼 열기', GRIPPER_OPEN, width_mm=task.place_open_mm, stage=PLACE),
+        Step('⑨ 천천히 빠지기', MOVE_LINE, raised(place, cfg.lift_slow_mm), cfg.slow_vel_mm_s,
+             stage=RETREAT),
         Step('⑨ 접근점까지 (retreat)', MOVE_LINE, tuple(task.poses['retreat']),
-             cfg.movel_vel_mm_s),
-        hub_step('ⓒ 놓는 거점', task.place_hub, cfg),
+             cfg.movel_vel_mm_s, stage=RETREAT),
+        hub_step('ⓒ 놓는 거점', task.place_hub, cfg, RETREAT),
     ]
+
+
+PUT_BACK_GAP_MM = 2.0   # 작업대에 다시 내려놓을 때 잡던 높이보다 이만큼 위에서 연다
+
+
+def put_back_steps(task: PickPlaceTask, cfg: MotionConfig, from_box: bool) -> list[Step]:
+    """쥔 채 실패했을 때: 집었던 자리에 다시 내려놓는다 (계획 부탁: 실패 보고 전에 내려놓기).
+
+    from_box: 상자 쪽에서 실패했으면 놓는 거점 → 집는 거점 순서로 돌아온다 (옮길 때 경로를 거꾸로).
+    """
+    steps = []
+    if from_box and task.place_hub != task.pick_hub:
+        steps.append(hub_step('↩ 놓는 거점으로', task.place_hub, cfg, RETREAT))
+    steps += [
+        hub_step('↩ 집는 거점으로', task.pick_hub, cfg, RETREAT),
+        Step('↩ 집은 자리 위 접근점', MOVE_JOINT, tuple(task.poses['lift']), stage=RETREAT),
+        Step('↩ 내려놓는 높이', MOVE_LINE, raised(task.poses['grasp'], PUT_BACK_GAP_MM),
+             cfg.slow_vel_mm_s, stage=RETREAT),
+        Step('↩ 그리퍼 열기', GRIPPER_OPEN, width_mm=task.place_open_mm, stage=RETREAT),
+        Step('↩ 접근점까지', MOVE_LINE, tuple(task.poses['lift']), cfg.movel_vel_mm_s,
+             stage=RETREAT),
+    ]
+    return steps
 
 
 def pick_place_steps(task: PickPlaceTask, cfg: MotionConfig) -> list[Step]:

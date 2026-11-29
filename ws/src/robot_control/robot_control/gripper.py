@@ -176,6 +176,13 @@ def make_gripper(cfg: dict, dsr: Optional[dict] = None, log: Callable[[str], Non
     dsr: 두산 함수 · 상수 dict (robot.DoosanRobot.gripper_functions()). virtual 이면 필요 없음.
     """
     gripper = cfg['gripper']
+    made = _make(gripper, dsr, log)
+    # 잡기 확인: strict = 폭이 예상과 다르면 실패 처리 / warn = 경고만 하고 계속 (폭 읽기 확인 전)
+    made.check_strict = str(gripper.get('grip_check_mode', 'strict')).lower() != 'warn'
+    return made
+
+
+def _make(gripper: dict, dsr: Optional[dict], log: Callable[[str], None]):
     mode = gripper['mode']
     settle = float(gripper['settle_s'])
     if mode == 'virtual':

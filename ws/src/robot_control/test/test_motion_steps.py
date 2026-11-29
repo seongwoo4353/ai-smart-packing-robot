@@ -3,13 +3,21 @@ import copy
 
 import pytest
 
-from robot_control.config import load_config
+from robot_control.config import load_config as _load_config
+
 from robot_control.grasp_geometry import (GraspConfig, build_pick_place_task, put_back_target,
                                           table_obstacle_top_mm)
 from robot_control.motion_steps import (GRIPPER_GRIP, GRIPPER_OPEN, MOVE_HUB, MOVE_JOINT,
                                         MOVE_LINE, PLACE_BY_CONTACT, MotionConfig,
                                         pick_place_steps)
 from robot_control.task import items_from_config
+
+
+def load_config():
+    """기본 기하 계산 시험 → RG2 손끝 길이 보정은 끄고 본다 (보정은 test_fingertip.py)."""
+    c = _load_config()
+    c['gripper']['finger_length_closed_mm'] = 0.0
+    return c
 
 
 def oreo_steps(cfg):
@@ -46,21 +54,21 @@ def test_different_hubs_add_transfer():
 
 
 def test_heights_and_speeds_for_oreo():
-    """잡는 높이 64.5, 감속점 +30 = 94.5 (천천히 20 mm/s), 들기 처음 +20 천천히."""
+    """잡는 높이 54.5 (작업대 34.5 + 50 − 파지 깊이 30), 감속점 +30 = 84.5, 들기 처음 +20 = 74.5."""
     steps = oreo_steps(load_config())
     slow_down, grasp, lift_slow = steps[3], steps[4], steps[6]
-    assert slow_down.posx[2] == pytest.approx(94.5)
+    assert slow_down.posx[2] == pytest.approx(84.5)
     assert slow_down.vel_mm_s == pytest.approx(50.0)
-    assert grasp.posx[2] == pytest.approx(64.5)
+    assert grasp.posx[2] == pytest.approx(54.5)
     assert grasp.vel_mm_s == pytest.approx(20.0)
-    assert lift_slow.posx[2] == pytest.approx(84.5)
+    assert lift_slow.posx[2] == pytest.approx(74.5)
     assert lift_slow.vel_mm_s == pytest.approx(20.0)
 
 
 def test_grip_step_uses_item_force_and_squeeze():
     grip = oreo_steps(load_config())[5]
     assert grip.force_n == pytest.approx(10.0)      # robot.yaml items.oreo.grip_force_n
-    assert grip.width_mm == pytest.approx(45.0)     # 50 − 5 (목표 폭을 조금 좁게, 힘으로 멈춤)
+    assert grip.width_mm == pytest.approx(48.0)     # 50 − 2 (목표 폭을 조금 좁게, 힘으로 멈춤)
     assert grip.expect_mm == pytest.approx(50.0)
 
 
@@ -71,4 +79,4 @@ def test_force_place_replaces_position_place():
     contact = [s for s in steps if s.kind == PLACE_BY_CONTACT]
     assert len(contact) == 1
     # 놓는 높이(작업면 34.5 + 30 + 2 = 66.5) + 20 에서 힘 제어 시작
-    assert contact[0].posx[2] == pytest.approx(86.5)
+    assert contact[0].posx[2] == pytest.approx(76.5)

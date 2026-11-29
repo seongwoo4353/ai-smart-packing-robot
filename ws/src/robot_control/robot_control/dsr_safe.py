@@ -69,8 +69,12 @@ class SafetyLimits:
 
 
 # ---------------------------------------------------------------- 자세 1개 검사 (계산만)
-def pose_problems(posx, limits: SafetyLimits) -> list[tuple[str, str]]:
-    """posx 1개의 문제 목록 [(reason_code, 설명)]. 비어 있으면 통과."""
+def pose_problems(posx, limits: SafetyLimits, tip_offset_mm: float = 0.0) -> list[tuple[str, str]]:
+    """posx 1개의 문제 목록 [(reason_code, 설명)]. 비어 있으면 통과.
+
+    tip_offset_mm: TCP 명령 z − 실제 손끝 z. 작업대 충돌은 실제 손끝 높이로 본다
+                   (쥐는 폭에 따라 RG2 손끝 길이가 TCP 와 달라서, grasp_geometry.tip_offset_mm)
+    """
     x, y, z = (float(v) for v in posx[:3])
     problems = []
     if not limits.x_range_mm[0] <= x <= limits.x_range_mm[1]:
@@ -85,8 +89,9 @@ def pose_problems(posx, limits: SafetyLimits) -> list[tuple[str, str]]:
     if z > z_top:
         problems.append(('OUT_OF_REACH',
                          f'z {z:.1f} > 이 거리({reach:.0f})의 팔 높이 한도 {z_top:.1f}'))
-    if z < limits.min_tcp_z_mm:
-        problems.append(('UNSAFE_POSE', f'z {z:.1f} < 작업면 + 여유 {limits.min_tcp_z_mm:.1f}'))
+    tip_z = z - tip_offset_mm
+    if tip_z < limits.min_tcp_z_mm:
+        problems.append(('UNSAFE_POSE', f'손끝 z {tip_z:.1f} < 작업면 + 여유 {limits.min_tcp_z_mm:.1f}'))
     if not is_tool_down(posx, limits.tool_down_tol_deg):
         problems.append(('UNSAFE_POSE', f'그리퍼가 아래를 보지 않음 (B = {float(posx[4]):.1f})'))
     return problems
@@ -95,11 +100,12 @@ def pose_problems(posx, limits: SafetyLimits) -> list[tuple[str, str]]:
 # ---------------------------------------------------------------- 물건 1개 분량 검사
 def check_task(task: PickPlaceTask, limits: SafetyLimits) -> None:
     """6단계 자세와 벌림 폭을 모두 검사한다. 첫 문제에서 SafetyError."""
-    if task.open_width_mm > limits.max_open_mm:
-        widths = f'벌림 {task.open_width_mm:.0f} > {limits.max_open_mm:.0f} mm'
+    widest = max(task.open_width_mm, task.place_open_mm)
+    if widest > limits.max_open_mm:
+        widths = f'벌림 {widest:.0f} > {limits.max_open_mm:.0f} mm'
         raise SafetyError('GRIP_WIDTH_EXCEEDED', 'pre_grasp', f'{task.item_id}: {widths}')
     for stage, posx in task.ordered_poses():
-        problems = pose_problems(posx, limits)
+        problems = pose_problems(posx, limits, task.tip_offset_for(stage))
         if problems:
             code, detail = problems[0]
             raise SafetyError(code, stage, f'{task.item_id}: {detail}')

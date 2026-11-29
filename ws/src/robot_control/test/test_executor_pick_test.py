@@ -73,7 +73,8 @@ def test_execute_runs_every_step_in_order():
                                ('movel', round(grasp_z + 30.0, 1), 50.0),   # 감속점
                                ('movel', grasp_z, 20.0)]                    # 잡는 높이, 천천히
     assert robot.calls[-1] == ('movej', home)                               # 놓는 거점
-    assert gripper.calls == [('open', 70.0), ('grip', 45.0, 10.0), ('open', 70.0)]
+    # 집으러 갈 때 50 + 30 = 80, 놓을 때 50 + 20 = 70, 쥘 때 50 − 2 = 48
+    assert gripper.calls == [('open', 80.0), ('grip', 48.0, 10.0), ('open', 70.0)]
 
 
 def test_grasp_failed_when_fingers_close_too_far():
@@ -87,7 +88,7 @@ def test_run_one_recovers_after_failure():
     """잡기 실패 → 그리퍼 열고 물건 위(pre_grasp)로 올라간다."""
     pick, robot, gripper = oreo_pick(), FakeRobot(), FakeGripper(measured=3.0)
     run_one(pick, robot, gripper, 8.0, log=lambda m: None)
-    assert gripper.calls[-1] == ('open', 70.0)
+    assert gripper.calls[-1] == ('open', 80.0)        # 실패 후 집을 때 벌림으로 열기
     assert robot.calls[-1] == ('movel', z_of(pick, 'pre_grasp'), 20.0)
 
 
@@ -102,3 +103,13 @@ def test_tcp_none_override_skips_tcp():
     cfg = load_config()
     assert apply_overrides(cfg, '', '', 'none')['robot']['tcp'] == ''
     assert apply_overrides(cfg, '', '', '')['robot']['tcp'] == 'GripperDA_v1'
+
+
+def test_switch_parameters_accept_bool_and_text():
+    from robot_control.pick_test import as_switch
+    base = load_config()
+    assert as_switch('') is None and as_switch(True) is True and as_switch('off') is False
+    on = apply_overrides(base, '', True, vision='on')          # -p place_force:=true 는 BOOL 로 옴
+    assert on['place_force']['enabled'] is True and on['vision']['enabled'] is True
+    off = apply_overrides(base, '', 'false', vision=False)
+    assert off['place_force']['enabled'] is False and off['vision']['enabled'] is False
