@@ -13,9 +13,10 @@
     movel(posx, vel, acc, ref=DR_BASE)              직선 이동 (내려가기 · 올라오기)
     get_current_posx(ref=DR_BASE)                   현재 자세. 성공 (posx, sol), 실패 0
     get_current_solution_space()                    현재 자세의 해 공간 (ikin · movejx 에 사용)
+    get_tool_force(ref=DR_BASE)                     TCP 에 걸린 바깥 힘 (쥐기 확인용 grip_probe). 실패 −1
     ikin(posx, sol, ref) / fkin(posj, ref)          역 · 순기구학 (ikin 은 성공 여부가 없음 → fkin 으로 확인)
     set_ref_coord · task_compliance_ctrl · set_desired_force · check_force_condition
-    release_force · release_compliance_ctrl         닿음 감지 놓기 (반드시 finally 에서 해제)
+    release_force · release_compliance_ctrl         닿음 감지 놓기 · 옆으로 밀기 (반드시 finally 에서 해제)
     서비스 dsr_controller2/motion/move_stop          정지 (DSR_ROBOT2 에 stop() 이 없음. 협동1 실물 검증 방식)
 
 모든 이동은 동기(movej · movejx · movel)로, 끝날 때까지 기다린다.
@@ -28,6 +29,7 @@ from typing import Callable
 
 from .dsr_safe import (check_task_ik, dsr_ok, force_condition_met, ik_round_trip_ok,
                        posx_from_current)
+from .push import PushConfig, PushMove, judge_push
 from .task import PickPlaceTask
 
 MOVE_STOP_SERVICE = 'dsr_controller2/motion/move_stop'   # 로봇 네임스페이스(dsr01) 기준
@@ -41,7 +43,7 @@ DSR_SERVICE_CLIENTS = (
     '_ros2_get_current_solution_space', '_ros2_task_compliance_ctrl', '_ros2_set_desired_force',
     '_ros2_release_force', '_ros2_release_compliance_ctrl', '_ros2_check_force_condition',
     '_ros2_set_digital_output', '_ros2_add_modbus_signal', '_ros2_set_modbus_output',
-    '_ros2_get_modbus_input',
+    '_ros2_get_modbus_input', '_ros2_get_tool_force',
 )
 SERVICE_WAIT_TIMEOUT_S = 20.0
 ROTATION_VEL_DEG_S = 30.0       # movel 의 회전 속도 (손목은 이동 높이에서 movejx 로 미리 돌림)
@@ -79,6 +81,7 @@ class RobotSettings:
     movej_acc: float
     movel_acc: float
     contact: ContactSettings
+    push: PushConfig | None = None      # robot.yaml push (없으면 밀기를 못 함)
 
     @classmethod
     def from_config(cls, cfg: dict) -> 'RobotSettings':
@@ -93,7 +96,8 @@ class RobotSettings:
         return cls(robot['id'], robot['model'], robot['tcp'],
                    tuple(float(v) for v in robot['home_j']),
                    float(motion['movej_vel_deg_s']), float(motion['movej_acc_deg_s2']),
-                   float(motion['movel_acc_mm_s2']), contact)
+                   float(motion['movel_acc_mm_s2']), contact,
+                   PushConfig.from_config(cfg) if 'push' in cfg else None)
 
 
 # ---------------------------------------------------------------- DR_init (DSR_ROBOT2 import 전에)
@@ -203,6 +207,13 @@ class DoosanRobot:
     def current_posx(self) -> list[float]:
         return posx_from_current(self._dsr.get_current_posx(ref=self._dsr.DR_BASE))
 
+    def tool_force(self) -> list[float]:
+        """TCP 에 걸린 바깥 힘 [Fx, Fy, Fz, Mx, My, Mz] (N, Nm, BASE 기준). 읽기만 한다."""
+        ret = self._dsr.get_tool_force(ref=self._dsr.DR_BASE)
+        if not isinstance(ret, (list, tuple)):          # 실패하면 −1 (리스트 아님)
+            raise MotionError('ABORTED', 'tool_force', f'get_tool_force 실패 (반환값 {ret!r})')
+        return [float(v) for v in ret]
+
     # ------------------------------------------------ 움직이기 전 역기구학 검사
     def check_reachable(self, task: PickPlaceTask) -> None:
         """6단계 자세 모두 ikin → fkin 으로 확인. 안 되면 SafetyError(IK_FAILED)."""
@@ -276,6 +287,55 @@ class DoosanRobot:
                                   f'{c.max_down_mm:.0f} mm 내려가도 닿지 않음 (z {z:.1f})')
             if time.monotonic() > deadline:
                 raise MotionError('TIMEOUT', stage, f'{c.timeout_s:.0f} 초 동안 닿지 않음')
+            time.sleep(CONTACT_POLL_S)
+
+    # ------------------------------------------------ 옆으로 밀기
+    def push_until_contact(self, start, move: PushMove, vel_mm_s: float, stage: str) -> float:
+        """start 에서 move 방향(x · y)으로 move.force_n 으로 밀다가 닿으면 멈춘다. 민 거리(mm)를 돌려준다.
+
+        두산 순서는 lower_until_contact 와 같고 방향 · 멈춤 판정만 다르다:
+          set_ref_coord(DR_BASE) → task_compliance_ctrl → set_desired_force(미는 축만)
+          → check_force_condition(미는 축) == 0 이면 닿음
+          → (finally) release_force · release_compliance_ctrl
+        닿은 뒤 민 거리가 예상보다 짧거나, 너무 멀리 가도 안 닿으면 MotionError (push.judge_push).
+        """
+        dsr, p = self._dsr, self._settings.push
+        if p is None:
+            raise MotionError('ABORTED', stage, 'robot.yaml 에 push 설정이 없음')
+        self.move_line_to(start, vel_mm_s, stage)
+        self._check(dsr.set_ref_coord(dsr.DR_BASE), 'ABORTED', stage, 'set_ref_coord')
+        self._check(dsr.task_compliance_ctrl(list(p.stiffness)), 'ABORTED', stage,
+                    'task_compliance_ctrl')
+        try:
+            ret = dsr.set_desired_force(move.force_vector(), move.selection(),
+                                        mod=dsr.DR_FC_MOD_REL)
+            self._check(ret, 'ABORTED', stage, 'set_desired_force')
+            moved, touched = self._wait_for_push_contact(start, move, p, stage)
+        finally:
+            dsr.release_force()
+            dsr.release_compliance_ctrl()
+        failure = judge_push(moved, touched, move, p)
+        if failure is not None:
+            raise MotionError(failure[0], stage, failure[1])
+        self._log(f'밀기 닿음: {moved:.1f} mm (예상 {move.expect_mm:.0f})')
+        return moved
+
+    def _wait_for_push_contact(self, start, move: PushMove, p: PushConfig,
+                               stage: str) -> tuple[float, bool]:
+        """닿을 때까지 기다린다. (민 거리, 닿았는지). 시간 초과는 바로 MotionError."""
+        dsr = self._dsr
+        axis = dsr.DR_AXIS_X if move.direction.axis == 'x' else dsr.DR_AXIS_Y
+        threshold = p.contact_force_n(move)
+        deadline = time.monotonic() + p.timeout_s
+        while True:
+            met = dsr.check_force_condition(axis, min=threshold, ref=dsr.DR_BASE)
+            moved = move.moved_mm(start, self.current_posx())
+            if force_condition_met(met):
+                return moved, True
+            if moved > p.max_travel_mm(move):
+                return moved, False
+            if time.monotonic() > deadline:
+                raise MotionError('TIMEOUT', stage, f'{p.timeout_s:.0f} 초 동안 밀어도 닿지 않음')
             time.sleep(CONTACT_POLL_S)
 
     # ------------------------------------------------ 정지

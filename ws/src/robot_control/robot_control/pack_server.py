@@ -107,6 +107,7 @@ class GoalRunner:
         self.cfg, self.robot, self.gripper, self.camera = cfg, robot, gripper, camera
         self.log, self.now = log, now
         self.motion_cfg = MotionConfig.from_config(cfg)
+        self.sim_step_s = 0.0          # dry run 에서 단계마다 기다릴 시간 (취소 · 시간 초과 시험용)
 
     @property
     def dry_run(self) -> bool:
@@ -157,6 +158,8 @@ class GoalRunner:
             for step in pick.steps:
                 watcher(step)
                 self.log('   ' + describe(step))
+                if self.sim_step_s > 0:
+                    time.sleep(self.sim_step_s)
         else:
             execute_pick(pick, self.robot, self.gripper, self.camera, self.cfg, self.log, watcher)
         watcher.finish()
@@ -317,14 +320,18 @@ def main(args=None) -> None:
     robot = None
     try:
         declare_params(node, (('dry_run', True), ('gripper_mode', ''), ('place_force', ''),
-                              ('tcp', ''), ('vision', '')))
+                              ('tcp', ''), ('vision', ''), ('sim_step_s', 0.0),
+                              ('timeout_s', 0.0)))
         param = lambda name: node.get_parameter(name).value  # noqa: E731
         cfg = apply_overrides(cfg, param('gripper_mode'), param('place_force'), param('tcp'),
                               param('vision'))
+        if float(param('timeout_s') or 0) > 0:          # 시험용: pack.timeout_s 바꾸기
+            cfg['pack']['timeout_s'] = float(param('timeout_s'))
         if as_switch(param('dry_run')) is not False:
             log('dry_run=true → 로봇을 움직이지 않고 계획 확인 결과만 돌려줍니다. '
                 '움직이려면 -p dry_run:=false')
             runner = GoalRunner(cfg, log=log)
+            runner.sim_step_s = float(param('sim_step_s') or 0)   # 시험용: 단계마다 기다림
         else:
             robot, runner = _ready_robot(cfg, dsr_node, log)
         PackServer(node, cfg, runner, robot)

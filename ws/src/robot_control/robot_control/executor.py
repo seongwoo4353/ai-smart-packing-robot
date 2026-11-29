@@ -9,7 +9,7 @@ from typing import Callable
 
 from .gripper import grip_ok
 from .motion_steps import (GRIPPER_GRIP, GRIPPER_OPEN, MOVE_HUB, MOVE_JOINT, MOVE_LINE,
-                           PLACE_BY_CONTACT, Step, describe)
+                           PLACE_BY_CONTACT, PUSH_BY_CONTACT, Step, describe)
 from .robot import MotionError
 
 
@@ -37,6 +37,8 @@ def run_step(step: Step, robot, gripper, grip_tol_mm: float, log: Callable[[str]
         robot.move_line_to(step.posx, step.vel_mm_s, step.label)
     elif step.kind == PLACE_BY_CONTACT:
         robot.lower_until_contact(step.posx, step.vel_mm_s, step.label)
+    elif step.kind == PUSH_BY_CONTACT:
+        robot.push_until_contact(step.posx, step.push, step.vel_mm_s, step.label)
     elif step.kind == GRIPPER_OPEN:
         gripper.open(step.width_mm)
     elif step.kind == GRIPPER_GRIP:

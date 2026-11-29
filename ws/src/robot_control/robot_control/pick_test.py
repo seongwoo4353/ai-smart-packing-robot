@@ -1,6 +1,6 @@
 """집기 · 넣기 시험: 작업대 위 과자를 하나씩 집어서
     target=table : 들어 올렸다가 같은 자리에 다시 내려놓는다 (집기 시험)
-    target=box   : 상자 안 정해진 자리에 넣는다 (robot.yaml box_layout, 큰 것 먼저. 몽쉘은 사람이 먼저 넣어 둠)
+    target=box   : 상자 안 정해진 자리에 넣는다 (robot.yaml box_layout, 큰 것 먼저)
 
 물건 위치를 어디서 받나 (source)
     config      : robot.yaml items 고정값 (사진 배치)
@@ -20,7 +20,7 @@
     # 3) 실제 로봇 (sodreal 실행 후): Modbus 그리퍼, 놓을 때 힘 제어
     ros2 run robot_control pick_test --ros-args -p item:=oreo -p dry_run:=false \
         -p gripper_mode:=modbus -p place_force:=true
-    # 4) 상자에 넣기 (몽쉘을 먼저 상자 안 로봇 쪽 벽에 붙여 눕혀 넣어 둔 뒤, 최소 모서리 (0, 6))
+    # 4) 상자에 넣기 (빈 상자, robot.yaml box_layout 자리)
     ros2 run robot_control pick_test --ros-args -p target:=box -p dry_run:=false \
         -p gripper_mode:=modbus -p place_force:=true
     # 5) 인지 결과로 집기 (먼저 인지 노드 또는 ros2 run integration_mock mock_perception)
@@ -50,6 +50,7 @@ from .dsr_safe import SafetyError, SafetyLimits, check_task, pose_problems
 from .executor import execute_steps
 from .grasp_geometry import (GraspConfig, GraspError, build_pick_place_task,
                              local_obstacle_top_mm, put_back_target)
+from .grip_probe import GripForceProbe
 from .gripper import GripperError
 from .motion_steps import (MotionConfig, Step, after_look_steps, describe, look_steps,
                            pick_place_steps)
@@ -284,8 +285,20 @@ def pause_before_grip(log):
     return hook
 
 
+def combine_hooks(*hooks):
+    """on_step 훅 여러 개를 차례로 부르는 훅 하나로 (없으면 None)."""
+    active = [h for h in hooks if h is not None]
+    if not active:
+        return None
+
+    def run_all(step):
+        for hook in active:
+            hook(step)
+    return run_all
+
+
 def run_on_robot(planned: list[PlannedPick], cfg: dict, node, log, robot=None,
-                 pause_at_grasp: bool = False) -> list[str]:
+                 pause_at_grasp: bool = False, grip_debug: bool = False) -> list[str]:
     """물건마다 실행. 성공한 물건 이름 목록을 돌려준다 (실행 기록용).
 
     robot: 이미 준비한 로봇 (카메라 스캔에서 씀). 없으면 여기서 연결 · 준비.
@@ -296,7 +309,8 @@ def run_on_robot(planned: list[PlannedPick], cfg: dict, node, log, robot=None,
     gripper = make_gripper(cfg, robot.gripper_functions(), log)
     camera = make_camera(cfg, node) if cfg['vision']['enabled'] else None
     grip_tol = float(cfg['gripper']['grip_check_tol_mm'])
-    on_step = pause_before_grip(log) if pause_at_grasp else None
+    on_step = combine_hooks(pause_before_grip(log) if pause_at_grasp else None,
+                            GripForceProbe(robot, gripper, log) if grip_debug else None)
     done = []
     try:
         gripper.setup()
@@ -455,7 +469,8 @@ def main(args=None) -> None:
         declare_params(node, (('source', SOURCE_CONFIG), ('vision', ''), ('target', TARGET_TABLE),
                               ('item', 'all'), ('dry_run', True), ('gripper_mode', ''),
                               ('place_force', ''), ('tcp', ''), ('scan_pose', 'config'),
-                              ('show', True), ('rviz', True), ('pause_at_grasp', False)))
+                              ('show', True), ('rviz', True), ('pause_at_grasp', False),
+                              ('grip_debug', False)))
         param = lambda name: node.get_parameter(name).value  # noqa: E731
         names = ('source', 'target', 'item', 'dry_run', 'vision', 'gripper_mode', 'place_force',
                  'tcp', 'scan_pose')
@@ -477,7 +492,7 @@ def main(args=None) -> None:
         else:
             planned, rejected = plan_from_source(cfg, node, param('source'), param('item'),
                                                  target, log)
-        note = ' (몽쉘을 상자 안 로봇 쪽 벽에 붙여 (0, 6)에 먼저 넣어 두세요)' if target == TARGET_BOX else ''
+        note = ' (빈 상자에 robot.yaml box_layout 자리로 넣음)' if target == TARGET_BOX else ''
         log(f"source: {param('source')} / target: {target}{note}")
         print_plan(planned, rejected, cfg, log)
         if as_switch(param('dry_run')) is not False:
@@ -488,7 +503,8 @@ def main(args=None) -> None:
             return
         outcome = '실행 중 중단'
         done = run_on_robot(planned, cfg, node, log, robot,
-                            pause_at_grasp=bool(as_switch(param('pause_at_grasp'))))
+                            pause_at_grasp=bool(as_switch(param('pause_at_grasp'))),
+                            grip_debug=bool(as_switch(param('grip_debug'))))
         outcome = run_summary(done, planned, rejected)
     except PerceptionUnavailable as e:
         outcome = f'인지 결과 못 받음: {e}'

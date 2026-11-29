@@ -14,6 +14,7 @@ def cfg():
     c['gripper']['finger_length_closed_mm'] = 215.0   # 매뉴얼 도면 수치 확인용 (실제 설정값과 별개)
     c['gripper']['pick_compensation'] = 'grip'
     c['items']['pepero']['size_mm'][2] = 20.0
+    c['items']['pepero'].pop('grasp_raise_mm', None)   # 식만 본다 (물건별 올림은 마지막 시험)
     return c
 
 
@@ -38,7 +39,7 @@ def test_real_fingertip_ends_where_planned_and_safety_uses_it(cfg):
     pepero = items['pepero']
     task = build_pick_place_task(pepero, put_back_target(pepero, g), 54.5, 54.5, g)
     planned_tip = cfg['table']['z_mm'] + 20.0 - min(30.0, 0.6 * 20.0)      # 작업대 위 8 mm
-    real_tip = task.poses['grasp'][2] + g.tcp_length_mm - fingertip_length_mm(85.0, g)
+    real_tip = task.poses['grasp'][2] + g.tcp_length_mm - fingertip_length_mm(pepero.width_mm, g)
     assert real_tip == pytest.approx(planned_tip, abs=0.1)
     assert task.poses['grasp'][2] < cfg['table']['z_mm'] + 3.0     # TCP 명령은 작업대 가까이지만
     check_task(task, SafetyLimits.from_config(cfg))                 # 실제 손끝은 8 mm 위 → 통과
@@ -69,7 +70,20 @@ def test_open_mode_puts_tip_at_grasp_height_before_closing(cfg):
     assert task.open_width_mm == 110.0
     tip_when_open = task.poses['grasp'][2] + g.tcp_length_mm - fingertip_length_mm(110.0, g)
     assert tip_when_open - cfg['table']['z_mm'] == pytest.approx(10.0, abs=0.1)   # 25 − 15
-    # 놓는 쪽은 쥔 폭(85) 기준 그대로 → 놓는 높이에서 쥔 물건 바닥이 2 mm 위
-    held_tip = task.poses['place'][2] + g.tcp_length_mm - fingertip_length_mm(85.0, g)
+    # 놓는 쪽은 쥔 폭 기준 그대로 → 놓는 높이에서 쥔 물건 바닥이 2 mm 위
+    held_tip = task.poses['place'][2] + g.tcp_length_mm - fingertip_length_mm(pepero.width_mm, g)
     assert held_tip == pytest.approx(cfg['table']['z_mm'] + 10.0 + 2.0, abs=0.1)
     check_task(task, SafetyLimits.from_config(cfg))
+
+
+def test_item_grasp_raise_moves_only_grasp_height(cfg):
+    """11-29: 빼빼로만 잡는 높이를 items.pepero.grasp_raise_mm 만큼 올림. 접근점 · 놓는 높이는 그대로."""
+    pepero = items_from_config(cfg)['pepero']
+    plain = GraspConfig.from_config(cfg)
+    cfg['items']['pepero']['grasp_raise_mm'] = 0.5
+    raised = GraspConfig.from_config(cfg)
+    a = build_pick_place_task(pepero, put_back_target(pepero, raised), 54.5, 54.5, raised)
+    b = build_pick_place_task(pepero, put_back_target(pepero, plain), 54.5, 54.5, plain)
+    assert a.poses['grasp'][2] - b.poses['grasp'][2] == pytest.approx(0.5)
+    for stage in ('pre_grasp', 'lift', 'place'):
+        assert a.poses[stage][2] == pytest.approx(b.poses[stage][2]), stage

@@ -15,7 +15,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .task import ItemSpec, PickPlaceTask, PlaceTarget
 from .transforms import fold_parallel_wrist, tool_down_posx
@@ -53,6 +53,8 @@ class GraspConfig:
     # 집는 쪽 손끝 보정 기준: 'grip' = 쥐었을 때 폭 (닫으며 손끝이 내려온다고 봄)
     #                         'open' = 내려갈 때 벌린 폭 (벌린 상태에서 이미 잡을 높이에 둠)
     pick_compensation: str = 'grip'
+    # 물건별로 잡는 높이(grasp)만 올림 (상품 ID → mm). robot.yaml items.<종류>.grasp_raise_mm
+    grasp_raise_by_product: dict = field(default_factory=dict)
 
     @classmethod
     def from_config(cls, cfg: dict) -> 'GraspConfig':
@@ -76,7 +78,14 @@ class GraspConfig:
             finger_link_radius_mm=float(gripper.get('finger_link_radius_mm', 55.0)),
             finger_pivot_gap_mm=float(gripper.get('finger_pivot_gap_mm', 4.6)),
             pick_compensation=str(gripper.get('pick_compensation', 'grip')),
+            grasp_raise_by_product={str(raw['product_id']): float(raw['grasp_raise_mm'])
+                                    for raw in cfg.get('items', {}).values()
+                                    if 'grasp_raise_mm' in raw},
         )
+
+    def grasp_raise_for(self, product_id: str) -> float:
+        """이 상품을 잡는 높이를 얼마나 올릴지 (없으면 0)."""
+        return self.grasp_raise_by_product.get(product_id, 0.0)
 
 
 # ---------------------------------------------------------------- 그리퍼 폭
@@ -194,7 +203,8 @@ def build_pick_place_task(item: ItemSpec, place: PlaceTarget, pick_obstacle_top_
     pick_tip = tip_offset_mm(approach_w, cfg) if cfg.pick_compensation == 'open' else tip
     pick_approach_z += pick_tip
     place_approach_z += tip
-    grasp_z = tcp_z_for_floor(cfg.table_z_mm, h, cfg) + pick_tip
+    raise_mm = cfg.grasp_raise_for(item.product_id)      # 물건별 잡는 높이 올림 (실물 조정)
+    grasp_z = tcp_z_for_floor(cfg.table_z_mm, h, cfg) + pick_tip + raise_mm
     place_z = tcp_z_for_floor(place.floor_z_mm, h, cfg) + cfg.release_gap_mm + tip
 
     poses = {

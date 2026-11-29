@@ -12,6 +12,12 @@ from robot_control.task import items_from_config
 from robot_control.transforms import wrist_deg_of
 
 
+def base_height(cfg, name):
+    """robot.yaml box_layout 에서 그 물건이 놓일 바닥 높이 (상자 바닥 기준)."""
+    return next(float(p['base_height_mm']) for p in cfg['box_layout']['placements']
+                if p['name'] == name)
+
+
 @pytest.fixture
 def cfg():
     # 기본 기하 계산 시험 → RG2 손끝 길이 보정은 끄고 본다 (보정은 test_fingertip.py)
@@ -27,17 +33,19 @@ def target_of(cfg, name):
 
 
 def test_place_targets_from_box_corner(cfg):
-    """BASE 중심 = 상자 내부 모서리 + min_corner + 놓인 크기 ÷ 2."""
-    corner_x, corner_y = BoxSpec.from_config(cfg).inner_corner_mm
-    oreo = target_of(cfg, 'oreo')          # 세로(90°): 상자 안 50 × 220, 바닥
-    assert oreo.center_mm == pytest.approx((corner_x + 225 + 25, corner_y + 12.5 + 110))
-    floor = BoxSpec.from_config(cfg).floor_z_mm
-    assert oreo.floor_z_mm == pytest.approx(floor)
-    assert oreo.yaw_deg == pytest.approx(90.0)
-
-    pepero = target_of(cfg, 'pepero')      # 몽쉘(55) 위
-    assert pepero.center_mm == pytest.approx((corner_x + 20 + 80, corner_y + 30 + 42.5))
-    assert pepero.floor_z_mm == pytest.approx(floor + 55.0)
+    """BASE 중심 = 상자 내부 모서리 + min_corner + 놓인 크기 ÷ 2 (90° 면 가로 · 세로가 바뀜)."""
+    box = BoxSpec.from_config(cfg)
+    items = items_from_config(cfg)
+    for p in placements_from_config(cfg):
+        item = items[p.name]
+        size_x, size_y = ((item.width_mm, item.length_mm) if round(p.yaw_deg) % 180 == 90
+                          else (item.length_mm, item.width_mm))
+        target = target_of(cfg, p.name)
+        assert target.center_mm == pytest.approx(
+            (box.inner_corner_mm[0] + p.min_corner_mm[0] + size_x / 2,
+             box.inner_corner_mm[1] + p.min_corner_mm[1] + size_y / 2)), p.name
+        assert target.floor_z_mm == pytest.approx(box.floor_z_mm + p.base_height_mm), p.name
+        assert target.yaw_deg == pytest.approx(p.yaw_deg), p.name
 
 
 def test_placement_outside_box_is_rejected(cfg):
@@ -66,9 +74,10 @@ def test_box_plan_with_measured_box_position(cfg):
     pepero_above = ph - min(cfg['gripper']['grasp_depth_max_mm'], 0.6 * ph)     # 높이 − 파지 깊이
     expected = box.wall_top_z_mm + pepero_above + clearance
     assert pepero.poses['pre_place'][2] == pytest.approx(expected)
-    # 놓기 높이 = 놓일 바닥 + (h − gd) + 2. 빼빼로는 몽쉘(55) 위
+    # 놓기 높이 = 놓일 바닥 + (h − gd) + 2
     assert oreo.poses['place'][2] == pytest.approx(box.floor_z_mm + above_floor + 2.0)
-    assert pepero.poses['place'][2] == pytest.approx(box.floor_z_mm + 55.0 + pepero_above + 2.0)
+    pepero_floor = box.floor_z_mm + base_height(cfg, 'pepero')
+    assert pepero.poses['place'][2] == pytest.approx(pepero_floor + pepero_above + 2.0)
     assert pepero.place_hub == 'box_hub'
 
 
@@ -76,6 +85,7 @@ def test_far_spot_in_box_is_rejected_by_arm_height(cfg):
     """상자를 먼 곳(내부 모서리 X 429)에 두면 상자 안 오레오 자리(r 약 686)는 팔 높이 한도로 거절."""
     far = copy.deepcopy(cfg)
     far['box']['inner_corner_mm'] = [429.1, -23.8]
+    far['box_layout']['placements'][0].update(min_corner_mm=[225.0, 12.5], yaw_deg=90.0)  # 상자 먼 쪽
     _, rejected = plan_pick_tests(far, ['oreo'], TARGET_BOX)
     assert len(rejected) == 1 and 'OUT_OF_REACH' in rejected[0] and 'pre_place' in rejected[0]
 
