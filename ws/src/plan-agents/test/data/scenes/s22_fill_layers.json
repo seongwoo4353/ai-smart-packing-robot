@@ -1,0 +1,134 @@
+{
+ "description": "빈틈없이 + 조건: 냉장 무거움 4 + 상온 가벼움 4 → 아래층 냉장 · 위층 상온",
+ "fixed_camera": [
+  {
+   "class": "fit_cool_heavy",
+   "conf": 0.9,
+   "bbox_xyxy": [
+    100,
+    200,
+    220,
+    300
+   ],
+   "up_axis": "depth",
+   "table_xy_mm": [
+    320.0,
+    60.0
+   ],
+   "table_yaw_deg": 0.0
+  },
+  {
+   "class": "fit_cool_heavy",
+   "conf": 0.9,
+   "bbox_xyxy": [
+    250,
+    200,
+    370,
+    300
+   ],
+   "up_axis": "depth",
+   "table_xy_mm": [
+    430.0,
+    60.0
+   ],
+   "table_yaw_deg": 90.0
+  },
+  {
+   "class": "fit_cool_heavy",
+   "conf": 0.9,
+   "bbox_xyxy": [
+    400,
+    200,
+    520,
+    300
+   ],
+   "up_axis": "depth",
+   "table_xy_mm": [
+    540.0,
+    60.0
+   ],
+   "table_yaw_deg": 0.0
+  },
+  {
+   "class": "fit_cool_heavy",
+   "conf": 0.9,
+   "bbox_xyxy": [
+    550,
+    200,
+    670,
+    300
+   ],
+   "up_axis": "depth",
+   "table_xy_mm": [
+    650.0,
+    60.0
+   ],
+   "table_yaw_deg": 90.0
+  },
+  {
+   "class": "fit_warm_light",
+   "conf": 0.9,
+   "bbox_xyxy": [
+    700,
+    200,
+    820,
+    300
+   ],
+   "up_axis": "depth",
+   "table_xy_mm": [
+    320.0,
+    160.0
+   ],
+   "table_yaw_deg": 0.0
+  },
+  {
+   "class": "fit_warm_light",
+   "conf": 0.9,
+   "bbox_xyxy": [
+    850,
+    200,
+    970,
+    300
+   ],
+   "up_axis": "depth",
+   "table_xy_mm": [
+    430.0,
+    160.0
+   ],
+   "table_yaw_deg": 90.0
+  },
+  {
+   "class": "fit_warm_light",
+   "conf": 0.9,
+   "bbox_xyxy": [
+    1000,
+    200,
+    1120,
+    300
+   ],
+   "up_axis": "depth",
+   "table_xy_mm": [
+    540.0,
+    160.0
+   ],
+   "table_yaw_deg": 0.0
+  },
+  {
+   "class": "fit_warm_light",
+   "conf": 0.9,
+   "bbox_xyxy": [
+    1150,
+    200,
+    1270,
+    300
+   ],
+   "up_axis": "depth",
+   "table_xy_mm": [
+    650.0,
+    160.0
+   ],
+   "table_yaw_deg": 90.0
+  }
+ ],
+ "_note": "table_xy_mm · table_yaw_deg: 선반 좌표계(mm, deg) 가정값. 시험 블록은 가정 물성"
+}

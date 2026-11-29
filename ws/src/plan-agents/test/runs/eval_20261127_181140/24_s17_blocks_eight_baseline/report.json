@@ -1,0 +1,1050 @@
+{
+ "box_id": "2",
+ "finished": true,
+ "motion": {
+  "est_seconds": 118.6,
+  "path_mm": 12395,
+  "wrist_deg": 360,
+  "tips": 0,
+  "per_step": [
+   {
+    "step": 1,
+    "instance_id": "block_cool_heavy#1",
+    "path_mm": 1304,
+    "wrist_deg": 0,
+    "tipped": false
+   },
+   {
+    "step": 2,
+    "instance_id": "block_cool_heavy#2",
+    "path_mm": 1452,
+    "wrist_deg": 90,
+    "tipped": false
+   },
+   {
+    "step": 3,
+    "instance_id": "block_cool_light#1",
+    "path_mm": 1546,
+    "wrist_deg": 0,
+    "tipped": false
+   },
+   {
+    "step": 4,
+    "instance_id": "block_cool_light#2",
+    "path_mm": 1485,
+    "wrist_deg": 90,
+    "tipped": false
+   },
+   {
+    "step": 5,
+    "instance_id": "block_warm_heavy#1",
+    "path_mm": 1579,
+    "wrist_deg": 0,
+    "tipped": false
+   },
+   {
+    "step": 6,
+    "instance_id": "block_warm_heavy#2",
+    "path_mm": 1616,
+    "wrist_deg": 90,
+    "tipped": false
+   },
+   {
+    "step": 7,
+    "instance_id": "block_warm_light#1",
+    "path_mm": 1626,
+    "wrist_deg": 90,
+    "tipped": false
+   },
+   {
+    "step": 8,
+    "instance_id": "block_warm_light#2",
+    "path_mm": 1494,
+    "wrist_deg": 0,
+    "tipped": false
+   }
+  ],
+  "floor_fill": 0.543
+ },
+ "workspace": {
+  "home_mm": [
+   367.4,
+   3.1,
+   219.3
+  ],
+  "box_origin_mm": [
+   450.0,
+   -300.0,
+   0.0
+  ],
+  "box_yaw_deg": 0.0,
+  "stopper_mm": [
+   400.0,
+   -50.0
+  ],
+  "picks": [
+   {
+    "instance_id": "block_cool_light#1",
+    "product_id": "block_cool_light",
+    "xy": [
+     320.0,
+     120.0
+    ],
+    "yaw_deg": 0.0,
+    "dims_mm": [
+     100.0,
+     60.0,
+     40.0
+    ]
+   },
+   {
+    "instance_id": "block_cool_light#2",
+    "product_id": "block_cool_light",
+    "xy": [
+     430.0,
+     120.0
+    ],
+    "yaw_deg": 90.0,
+    "dims_mm": [
+     100.0,
+     60.0,
+     40.0
+    ]
+   },
+   {
+    "instance_id": "block_cool_heavy#1",
+    "product_id": "block_cool_heavy",
+    "xy": [
+     540.0,
+     120.0
+    ],
+    "yaw_deg": 0.0,
+    "dims_mm": [
+     100.0,
+     60.0,
+     40.0
+    ]
+   },
+   {
+    "instance_id": "block_cool_heavy#2",
+    "product_id": "block_cool_heavy",
+    "xy": [
+     650.0,
+     120.0
+    ],
+    "yaw_deg": 90.0,
+    "dims_mm": [
+     100.0,
+     60.0,
+     40.0
+    ]
+   },
+   {
+    "instance_id": "block_warm_light#1",
+    "product_id": "block_warm_light",
+    "xy": [
+     320.0,
+     250.0
+    ],
+    "yaw_deg": 0.0,
+    "dims_mm": [
+     100.0,
+     60.0,
+     40.0
+    ]
+   },
+   {
+    "instance_id": "block_warm_light#2",
+    "product_id": "block_warm_light",
+    "xy": [
+     430.0,
+     250.0
+    ],
+    "yaw_deg": 90.0,
+    "dims_mm": [
+     100.0,
+     60.0,
+     40.0
+    ]
+   },
+   {
+    "instance_id": "block_warm_heavy#1",
+    "product_id": "block_warm_heavy",
+    "xy": [
+     540.0,
+     250.0
+    ],
+    "yaw_deg": 0.0,
+    "dims_mm": [
+     100.0,
+     60.0,
+     40.0
+    ]
+   },
+   {
+    "instance_id": "block_warm_heavy#2",
+    "product_id": "block_warm_heavy",
+    "xy": [
+     650.0,
+     250.0
+    ],
+    "yaw_deg": 90.0,
+    "dims_mm": [
+     100.0,
+     60.0,
+     40.0
+    ]
+   }
+  ],
+  "waypoints": [
+   [
+    367.4,
+    3.1,
+    219.3,
+    0
+   ],
+   [
+    540.0,
+    120.0,
+    220.0,
+    1
+   ],
+   [
+    540.0,
+    120.0,
+    40.0,
+    1
+   ],
+   [
+    540.0,
+    120.0,
+    220.0,
+    1
+   ],
+   [
+    506.0,
+    -254.0,
+    220.0,
+    1
+   ],
+   [
+    506.0,
+    -254.0,
+    40.0,
+    1
+   ],
+   [
+    506.0,
+    -254.0,
+    220.0,
+    1
+   ],
+   [
+    650.0,
+    120.0,
+    220.0,
+    2
+   ],
+   [
+    650.0,
+    120.0,
+    40.0,
+    2
+   ],
+   [
+    650.0,
+    120.0,
+    220.0,
+    2
+   ],
+   [
+    506.0,
+    -178.0,
+    220.0,
+    2
+   ],
+   [
+    506.0,
+    -178.0,
+    40.0,
+    2
+   ],
+   [
+    506.0,
+    -178.0,
+    220.0,
+    2
+   ],
+   [
+    320.0,
+    120.0,
+    220.0,
+    3
+   ],
+   [
+    320.0,
+    120.0,
+    40.0,
+    3
+   ],
+   [
+    320.0,
+    120.0,
+    220.0,
+    3
+   ],
+   [
+    612.0,
+    -254.0,
+    220.0,
+    3
+   ],
+   [
+    612.0,
+    -254.0,
+    40.0,
+    3
+   ],
+   [
+    612.0,
+    -254.0,
+    220.0,
+    3
+   ],
+   [
+    430.0,
+    120.0,
+    220.0,
+    4
+   ],
+   [
+    430.0,
+    120.0,
+    40.0,
+    4
+   ],
+   [
+    430.0,
+    120.0,
+    220.0,
+    4
+   ],
+   [
+    612.0,
+    -178.0,
+    220.0,
+    4
+   ],
+   [
+    612.0,
+    -178.0,
+    40.0,
+    4
+   ],
+   [
+    612.0,
+    -178.0,
+    220.0,
+    4
+   ],
+   [
+    540.0,
+    250.0,
+    220.0,
+    5
+   ],
+   [
+    540.0,
+    250.0,
+    40.0,
+    5
+   ],
+   [
+    540.0,
+    250.0,
+    220.0,
+    5
+   ],
+   [
+    506.0,
+    -254.0,
+    220.0,
+    5
+   ],
+   [
+    506.0,
+    -254.0,
+    80.0,
+    5
+   ],
+   [
+    506.0,
+    -254.0,
+    220.0,
+    5
+   ],
+   [
+    650.0,
+    250.0,
+    220.0,
+    6
+   ],
+   [
+    650.0,
+    250.0,
+    40.0,
+    6
+   ],
+   [
+    650.0,
+    250.0,
+    220.0,
+    6
+   ],
+   [
+    506.0,
+    -178.0,
+    220.0,
+    6
+   ],
+   [
+    506.0,
+    -178.0,
+    80.0,
+    6
+   ],
+   [
+    506.0,
+    -178.0,
+    220.0,
+    6
+   ],
+   [
+    320.0,
+    250.0,
+    220.0,
+    7
+   ],
+   [
+    320.0,
+    250.0,
+    40.0,
+    7
+   ],
+   [
+    320.0,
+    250.0,
+    220.0,
+    7
+   ],
+   [
+    602.0,
+    -186.0,
+    220.0,
+    7
+   ],
+   [
+    602.0,
+    -186.0,
+    80.0,
+    7
+   ],
+   [
+    602.0,
+    -186.0,
+    220.0,
+    7
+   ],
+   [
+    430.0,
+    250.0,
+    220.0,
+    8
+   ],
+   [
+    430.0,
+    250.0,
+    40.0,
+    8
+   ],
+   [
+    430.0,
+    250.0,
+    220.0,
+    8
+   ],
+   [
+    592.0,
+    -186.0,
+    220.0,
+    8
+   ],
+   [
+    592.0,
+    -186.0,
+    120.0,
+    8
+   ],
+   [
+    592.0,
+    -186.0,
+    220.0,
+    8
+   ],
+   [
+    367.4,
+    3.1,
+    219.3,
+    9
+   ]
+  ]
+ },
+ "rules": [
+  "same_temperature",
+  "cold_bottom",
+  "heavy_bottom",
+  "valuable_top",
+  "same_attributes"
+ ],
+ "rule_violations_actual": [],
+ "items_info": {
+  "block_cool_light#1": {
+   "temperature": "cold",
+   "weight_g": 50.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  },
+  "block_cool_light#2": {
+   "temperature": "cold",
+   "weight_g": 50.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  },
+  "block_cool_heavy#1": {
+   "temperature": "cold",
+   "weight_g": 300.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  },
+  "block_cool_heavy#2": {
+   "temperature": "cold",
+   "weight_g": 300.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  },
+  "block_warm_light#1": {
+   "temperature": "room",
+   "weight_g": 50.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  },
+  "block_warm_light#2": {
+   "temperature": "room",
+   "weight_g": 50.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  },
+  "block_warm_heavy#1": {
+   "temperature": "room",
+   "weight_g": 300.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  },
+  "block_warm_heavy#2": {
+   "temperature": "room",
+   "weight_g": 300.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  }
+ },
+ "box_name": "중(2호)",
+ "box_inner_mm": [
+  260.0,
+  170.0,
+  150.0
+ ],
+ "steps": [
+  {
+   "step": 1,
+   "instance_id": "block_cool_heavy#1",
+   "product_id": "block_cool_heavy",
+   "pos_mm": [
+    6.0,
+    16.0,
+    0.0
+   ],
+   "size_mm": [
+    100.0,
+    60.0,
+    40.0
+   ],
+   "center_mm": [
+    56.0,
+    46.0,
+    20.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 60.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    8.7,
+    15.3,
+    0.0
+   ],
+   "actual_size_mm": [
+    100.0,
+    60.0,
+    40.0
+   ]
+  },
+  {
+   "step": 2,
+   "instance_id": "block_cool_heavy#2",
+   "product_id": "block_cool_heavy",
+   "pos_mm": [
+    6.0,
+    92.0,
+    0.0
+   ],
+   "size_mm": [
+    100.0,
+    60.0,
+    40.0
+   ],
+   "center_mm": [
+    56.0,
+    122.0,
+    20.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 60.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    5.1,
+    91.8,
+    0.0
+   ],
+   "actual_size_mm": [
+    100.0,
+    60.0,
+    40.0
+   ]
+  },
+  {
+   "step": 3,
+   "instance_id": "block_cool_light#1",
+   "product_id": "block_cool_light",
+   "pos_mm": [
+    112.0,
+    16.0,
+    0.0
+   ],
+   "size_mm": [
+    100.0,
+    60.0,
+    40.0
+   ],
+   "center_mm": [
+    162.0,
+    46.0,
+    20.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 60.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    109.4,
+    15.9,
+    0.0
+   ],
+   "actual_size_mm": [
+    100.0,
+    60.0,
+    40.0
+   ]
+  },
+  {
+   "step": 4,
+   "instance_id": "block_cool_light#2",
+   "product_id": "block_cool_light",
+   "pos_mm": [
+    112.0,
+    92.0,
+    0.0
+   ],
+   "size_mm": [
+    100.0,
+    60.0,
+    40.0
+   ],
+   "center_mm": [
+    162.0,
+    122.0,
+    20.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 60.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    111.3,
+    89.4,
+    0.0
+   ],
+   "actual_size_mm": [
+    100.0,
+    60.0,
+    40.0
+   ]
+  },
+  {
+   "step": 5,
+   "instance_id": "block_warm_heavy#1",
+   "product_id": "block_warm_heavy",
+   "pos_mm": [
+    6.0,
+    16.0,
+    40.0
+   ],
+   "size_mm": [
+    100.0,
+    60.0,
+    40.0
+   ],
+   "center_mm": [
+    56.0,
+    46.0,
+    60.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 60.0,
+   "layer_z_mm": 40.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    4.2,
+    16.4,
+    40.0
+   ],
+   "actual_size_mm": [
+    100.0,
+    60.0,
+    40.0
+   ]
+  },
+  {
+   "step": 6,
+   "instance_id": "block_warm_heavy#2",
+   "product_id": "block_warm_heavy",
+   "pos_mm": [
+    6.0,
+    92.0,
+    40.0
+   ],
+   "size_mm": [
+    100.0,
+    60.0,
+    40.0
+   ],
+   "center_mm": [
+    56.0,
+    122.0,
+    60.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 60.0,
+   "layer_z_mm": 40.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    8.0,
+    90.1,
+    40.0
+   ],
+   "actual_size_mm": [
+    100.0,
+    60.0,
+    40.0
+   ]
+  },
+  {
+   "step": 7,
+   "instance_id": "block_warm_light#1",
+   "product_id": "block_warm_light",
+   "pos_mm": [
+    122.0,
+    64.0,
+    40.0
+   ],
+   "size_mm": [
+    60.0,
+    100.0,
+    40.0
+   ],
+   "center_mm": [
+    152.0,
+    114.0,
+    60.0
+   ],
+   "yaw_in_box_deg": 90.0,
+   "tipped": false,
+   "grip_width_mm": 60.0,
+   "layer_z_mm": 40.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    121.5,
+    66.4,
+    40.0
+   ],
+   "actual_size_mm": [
+    60.0,
+    100.0,
+    40.0
+   ]
+  },
+  {
+   "step": 8,
+   "instance_id": "block_warm_light#2",
+   "product_id": "block_warm_light",
+   "pos_mm": [
+    112.0,
+    64.0,
+    80.0
+   ],
+   "size_mm": [
+    60.0,
+    100.0,
+    40.0
+   ],
+   "center_mm": [
+    142.0,
+    114.0,
+    100.0
+   ],
+   "yaw_in_box_deg": 90.0,
+   "tipped": false,
+   "grip_width_mm": 60.0,
+   "layer_z_mm": 80.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    109.7,
+    63.7,
+    80.0
+   ],
+   "actual_size_mm": [
+    60.0,
+    100.0,
+    40.0
+   ]
+  }
+ ],
+ "tried": {
+  "1": false,
+  "2": true
+ },
+ "events": [
+  {
+   "t": 1795770744.1,
+   "kind": "observe_table",
+   "n": 8,
+   "unknown": []
+  },
+  {
+   "t": 1795770771.72,
+   "kind": "try_pack",
+   "box_id": "1",
+   "complete": false,
+   "order": null,
+   "group": false,
+   "plan_id": "P1"
+  },
+  {
+   "t": 1795770772.24,
+   "kind": "try_pack",
+   "box_id": "2",
+   "complete": true,
+   "order": null,
+   "group": false,
+   "plan_id": "P2"
+  },
+  {
+   "t": 1795770772.7,
+   "kind": "optimize_motion",
+   "box_id": "2",
+   "candidates": 40,
+   "best": 118.6,
+   "default": 120.1
+  },
+  {
+   "t": 1795770772.7,
+   "kind": "commit",
+   "plan_id": "P3",
+   "box_id": "2",
+   "reason": "baseline: 첫 성공 상자 + 움직임 최소 계획",
+   "params": {
+    "motion_optimized": true,
+    "used_tipping": false
+   }
+  },
+  {
+   "t": 1795770772.7,
+   "kind": "execute",
+   "step": 1,
+   "instance": "block_cool_heavy#1",
+   "tipped": false
+  },
+  {
+   "t": 1795770772.7,
+   "kind": "verify",
+   "step": 1,
+   "status": "ok",
+   "error_mm": 2.8
+  },
+  {
+   "t": 1795770772.7,
+   "kind": "execute",
+   "step": 2,
+   "instance": "block_cool_heavy#2",
+   "tipped": false
+  },
+  {
+   "t": 1795770772.7,
+   "kind": "verify",
+   "step": 2,
+   "status": "ok",
+   "error_mm": 0.9
+  },
+  {
+   "t": 1795770772.7,
+   "kind": "execute",
+   "step": 3,
+   "instance": "block_cool_light#1",
+   "tipped": false
+  },
+  {
+   "t": 1795770772.7,
+   "kind": "verify",
+   "step": 3,
+   "status": "ok",
+   "error_mm": 2.6
+  },
+  {
+   "t": 1795770772.7,
+   "kind": "execute",
+   "step": 4,
+   "instance": "block_cool_light#2",
+   "tipped": false
+  },
+  {
+   "t": 1795770772.7,
+   "kind": "verify",
+   "step": 4,
+   "status": "ok",
+   "error_mm": 2.7
+  },
+  {
+   "t": 1795770772.7,
+   "kind": "execute",
+   "step": 5,
+   "instance": "block_warm_heavy#1",
+   "tipped": false
+  },
+  {
+   "t": 1795770772.7,
+   "kind": "verify",
+   "step": 5,
+   "status": "ok",
+   "error_mm": 1.8
+  },
+  {
+   "t": 1795770772.7,
+   "kind": "execute",
+   "step": 6,
+   "instance": "block_warm_heavy#2",
+   "tipped": false
+  },
+  {
+   "t": 1795770772.7,
+   "kind": "verify",
+   "step": 6,
+   "status": "ok",
+   "error_mm": 2.8
+  },
+  {
+   "t": 1795770772.7,
+   "kind": "execute",
+   "step": 7,
+   "instance": "block_warm_light#1",
+   "tipped": false
+  },
+  {
+   "t": 1795770772.7,
+   "kind": "verify",
+   "step": 7,
+   "status": "ok",
+   "error_mm": 2.5
+  },
+  {
+   "t": 1795770772.7,
+   "kind": "execute",
+   "step": 8,
+   "instance": "block_warm_light#2",
+   "tipped": false
+  },
+  {
+   "t": 1795770772.7,
+   "kind": "verify",
+   "step": 8,
+   "status": "ok",
+   "error_mm": 2.3
+  },
+  {
+   "t": 1795770772.7,
+   "kind": "final_check",
+   "ok": true,
+   "pending": []
+  }
+ ],
+ "mode": "baseline",
+ "faults": [],
+ "judge": {
+  "box": "2",
+  "gt": "2",
+  "box_ok": true,
+  "finished": true,
+  "aborted": false,
+  "verify_problems": 0,
+  "retries": 0,
+  "replans": 0,
+  "try_packs": 2,
+  "rule_viol_actual": 0,
+  "unverified_exec": 0,
+  "gt_no_rules": "2",
+  "est_s": 118.6,
+  "case": 24,
+  "scene": "s17_blocks_eight",
+  "faults": "-",
+  "mode": "baseline",
+  "sec": 28.6,
+  "tool_calls": "",
+  "tokens": "",
+  "error": "",
+  "method": ""
+ },
+ "llm": {}
+}

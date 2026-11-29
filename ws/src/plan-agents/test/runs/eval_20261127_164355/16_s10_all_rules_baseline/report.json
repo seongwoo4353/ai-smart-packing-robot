@@ -1,0 +1,613 @@
+{
+ "box_id": "2-1",
+ "finished": true,
+ "motion": {
+  "est_seconds": 48.5,
+  "path_mm": 5026,
+  "wrist_deg": 90,
+  "tips": 0,
+  "per_step": [
+   {
+    "step": 1,
+    "instance_id": "ice_box#1",
+    "path_mm": 1033,
+    "wrist_deg": 90,
+    "tipped": false
+   },
+   {
+    "step": 2,
+    "instance_id": "OREO_original#1",
+    "path_mm": 1255,
+    "wrist_deg": 0,
+    "tipped": false
+   },
+   {
+    "step": 3,
+    "instance_id": "pepero_almond#1",
+    "path_mm": 1180,
+    "wrist_deg": 0,
+    "tipped": false
+   },
+   {
+    "step": 4,
+    "instance_id": "watch_box#1",
+    "path_mm": 1262,
+    "wrist_deg": 0,
+    "tipped": false
+   }
+  ]
+ },
+ "workspace": {
+  "home_mm": [
+   367.4,
+   3.1,
+   219.3
+  ],
+  "box_origin_mm": [
+   450.0,
+   -300.0,
+   0.0
+  ],
+  "box_yaw_deg": 0.0,
+  "stopper_mm": [
+   400.0,
+   -50.0
+  ],
+  "picks": [
+   {
+    "instance_id": "ice_box#1",
+    "product_id": "ice_box",
+    "xy": [
+     320.0,
+     120.0
+    ],
+    "yaw_deg": 0.0,
+    "dims_mm": [
+     160.0,
+     85.0,
+     60.0
+    ]
+   },
+   {
+    "instance_id": "watch_box#1",
+    "product_id": "watch_box",
+    "xy": [
+     430.0,
+     120.0
+    ],
+    "yaw_deg": 90.0,
+    "dims_mm": [
+     100.0,
+     80.0,
+     60.0
+    ]
+   },
+   {
+    "instance_id": "OREO_original#1",
+    "product_id": "OREO_original",
+    "xy": [
+     540.0,
+     120.0
+    ],
+    "yaw_deg": 0.0,
+    "dims_mm": [
+     220.0,
+     50.0,
+     50.0
+    ]
+   },
+   {
+    "instance_id": "pepero_almond#1",
+    "product_id": "pepero_almond",
+    "xy": [
+     650.0,
+     120.0
+    ],
+    "yaw_deg": 90.0,
+    "dims_mm": [
+     160.0,
+     90.0,
+     20.0
+    ]
+   }
+  ],
+  "waypoints": [
+   [
+    367.4,
+    3.1,
+    219.3,
+    0
+   ],
+   [
+    320.0,
+    120.0,
+    190.0,
+    1
+   ],
+   [
+    320.0,
+    120.0,
+    60.0,
+    1
+   ],
+   [
+    320.0,
+    120.0,
+    190.0,
+    1
+   ],
+   [
+    508.5,
+    -214.0,
+    190.0,
+    1
+   ],
+   [
+    508.5,
+    -214.0,
+    60.0,
+    1
+   ],
+   [
+    508.5,
+    -214.0,
+    190.0,
+    1
+   ],
+   [
+    540.0,
+    120.0,
+    180.0,
+    2
+   ],
+   [
+    540.0,
+    120.0,
+    50.0,
+    2
+   ],
+   [
+    540.0,
+    120.0,
+    180.0,
+    2
+   ],
+   [
+    667.0,
+    -259.0,
+    180.0,
+    2
+   ],
+   [
+    667.0,
+    -259.0,
+    50.0,
+    2
+   ],
+   [
+    667.0,
+    -259.0,
+    180.0,
+    2
+   ],
+   [
+    650.0,
+    120.0,
+    150.0,
+    3
+   ],
+   [
+    650.0,
+    120.0,
+    20.0,
+    3
+   ],
+   [
+    650.0,
+    120.0,
+    150.0,
+    3
+   ],
+   [
+    729.0,
+    -148.0,
+    150.0,
+    3
+   ],
+   [
+    729.0,
+    -148.0,
+    20.0,
+    3
+   ],
+   [
+    729.0,
+    -148.0,
+    150.0,
+    3
+   ],
+   [
+    430.0,
+    120.0,
+    190.0,
+    4
+   ],
+   [
+    430.0,
+    120.0,
+    60.0,
+    4
+   ],
+   [
+    430.0,
+    120.0,
+    190.0,
+    4
+   ],
+   [
+    607.0,
+    -168.0,
+    190.0,
+    4
+   ],
+   [
+    607.0,
+    -168.0,
+    60.0,
+    4
+   ],
+   [
+    607.0,
+    -168.0,
+    190.0,
+    4
+   ],
+   [
+    367.4,
+    3.1,
+    219.3,
+    5
+   ]
+  ]
+ },
+ "rules": [
+  "same_temperature",
+  "cold_bottom",
+  "heavy_bottom",
+  "valuable_top"
+ ],
+ "rule_violations_actual": [],
+ "items_info": {
+  "ice_box#1": {
+   "temperature": "cold",
+   "weight_g": 350.0,
+   "valuable": false
+  },
+  "watch_box#1": {
+   "temperature": "room",
+   "weight_g": 150.0,
+   "valuable": true
+  },
+  "OREO_original#1": {
+   "temperature": "room",
+   "weight_g": 110.0,
+   "valuable": false
+  },
+  "pepero_almond#1": {
+   "temperature": "room",
+   "weight_g": 45.0,
+   "valuable": false
+  }
+ },
+ "box_name": "대(2-1호)",
+ "box_inner_mm": [
+  340.0,
+  245.0,
+  100.0
+ ],
+ "steps": [
+  {
+   "step": 1,
+   "instance_id": "ice_box#1",
+   "product_id": "ice_box",
+   "pos_mm": [
+    16.0,
+    6.0,
+    0.0
+   ],
+   "size_mm": [
+    85.0,
+    160.0,
+    60.0
+   ],
+   "center_mm": [
+    58.5,
+    86.0,
+    30.0
+   ],
+   "yaw_in_box_deg": 90.0,
+   "tipped": false,
+   "grip_width_mm": 85.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    18.7,
+    5.3,
+    0.0
+   ],
+   "actual_size_mm": [
+    85.0,
+    160.0,
+    60.0
+   ]
+  },
+  {
+   "step": 2,
+   "instance_id": "OREO_original#1",
+   "product_id": "OREO_original",
+   "pos_mm": [
+    107.0,
+    16.0,
+    0.0
+   ],
+   "size_mm": [
+    220.0,
+    50.0,
+    50.0
+   ],
+   "center_mm": [
+    217.0,
+    41.0,
+    25.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 50.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    106.1,
+    15.8,
+    0.0
+   ],
+   "actual_size_mm": [
+    220.0,
+    50.0,
+    50.0
+   ]
+  },
+  {
+   "step": 3,
+   "instance_id": "pepero_almond#1",
+   "product_id": "pepero_almond",
+   "pos_mm": [
+    234.0,
+    72.0,
+    0.0
+   ],
+   "size_mm": [
+    90.0,
+    160.0,
+    20.0
+   ],
+   "center_mm": [
+    279.0,
+    152.0,
+    10.0
+   ],
+   "yaw_in_box_deg": 90.0,
+   "tipped": false,
+   "grip_width_mm": 90.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    231.4,
+    71.9,
+    0.0
+   ],
+   "actual_size_mm": [
+    90.0,
+    160.0,
+    20.0
+   ]
+  },
+  {
+   "step": 4,
+   "instance_id": "watch_box#1",
+   "product_id": "watch_box",
+   "pos_mm": [
+    117.0,
+    82.0,
+    0.0
+   ],
+   "size_mm": [
+    80.0,
+    100.0,
+    60.0
+   ],
+   "center_mm": [
+    157.0,
+    132.0,
+    30.0
+   ],
+   "yaw_in_box_deg": 90.0,
+   "tipped": false,
+   "grip_width_mm": 80.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    116.3,
+    79.4,
+    0.0
+   ],
+   "actual_size_mm": [
+    80.0,
+    100.0,
+    60.0
+   ]
+  }
+ ],
+ "tried": {
+  "1": false,
+  "2": false,
+  "2-1": true
+ },
+ "events": [
+  {
+   "t": 1795765651.03,
+   "kind": "observe_table",
+   "n": 4,
+   "unknown": []
+  },
+  {
+   "t": 1795765651.03,
+   "kind": "try_pack",
+   "box_id": "1",
+   "complete": false,
+   "order": null,
+   "group": false,
+   "plan_id": null
+  },
+  {
+   "t": 1795765654.06,
+   "kind": "try_pack",
+   "box_id": "2",
+   "complete": false,
+   "order": null,
+   "group": false,
+   "plan_id": "P1"
+  },
+  {
+   "t": 1795765654.14,
+   "kind": "try_pack",
+   "box_id": "2-1",
+   "complete": true,
+   "order": null,
+   "group": false,
+   "plan_id": "P2"
+  },
+  {
+   "t": 1795765654.33,
+   "kind": "optimize_motion",
+   "box_id": "2-1",
+   "candidates": 40,
+   "best": 48.5,
+   "default": 49.0
+  },
+  {
+   "t": 1795765654.33,
+   "kind": "commit",
+   "plan_id": "P3",
+   "box_id": "2-1",
+   "reason": "baseline: 첫 성공 상자 + 움직임 최소 계획",
+   "params": {
+    "motion_optimized": true,
+    "used_tipping": false
+   }
+  },
+  {
+   "t": 1795765654.33,
+   "kind": "execute",
+   "step": 1,
+   "instance": "ice_box#1",
+   "tipped": false
+  },
+  {
+   "t": 1795765654.33,
+   "kind": "verify",
+   "step": 1,
+   "status": "ok",
+   "error_mm": 2.8
+  },
+  {
+   "t": 1795765654.33,
+   "kind": "execute",
+   "step": 2,
+   "instance": "OREO_original#1",
+   "tipped": false
+  },
+  {
+   "t": 1795765654.33,
+   "kind": "verify",
+   "step": 2,
+   "status": "missing",
+   "error_mm": null
+  },
+  {
+   "t": 1795765654.33,
+   "kind": "retry",
+   "step": 2,
+   "n": 1
+  },
+  {
+   "t": 1795765654.33,
+   "kind": "verify",
+   "step": 2,
+   "status": "ok",
+   "error_mm": 0.9
+  },
+  {
+   "t": 1795765654.33,
+   "kind": "execute",
+   "step": 3,
+   "instance": "pepero_almond#1",
+   "tipped": false
+  },
+  {
+   "t": 1795765654.33,
+   "kind": "verify",
+   "step": 3,
+   "status": "ok",
+   "error_mm": 2.6
+  },
+  {
+   "t": 1795765654.33,
+   "kind": "execute",
+   "step": 4,
+   "instance": "watch_box#1",
+   "tipped": false
+  },
+  {
+   "t": 1795765654.33,
+   "kind": "verify",
+   "step": 4,
+   "status": "ok",
+   "error_mm": 2.7
+  },
+  {
+   "t": 1795765654.33,
+   "kind": "final_check",
+   "ok": true,
+   "pending": []
+  }
+ ],
+ "mode": "baseline",
+ "faults": [
+  "2:drop"
+ ],
+ "judge": {
+  "box": "2-1",
+  "gt": "2-1",
+  "box_ok": true,
+  "finished": true,
+  "aborted": false,
+  "verify_problems": 1,
+  "retries": 1,
+  "replans": 0,
+  "try_packs": 3,
+  "rule_viol_actual": 0,
+  "unverified_exec": 0,
+  "gt_no_rules": "2",
+  "est_s": 48.5,
+  "case": 16,
+  "scene": "s10_all_rules",
+  "faults": "2:drop",
+  "mode": "baseline",
+  "sec": 3.3,
+  "tool_calls": "",
+  "tokens": "",
+  "error": "",
+  "method": ""
+ },
+ "llm": {}
+}

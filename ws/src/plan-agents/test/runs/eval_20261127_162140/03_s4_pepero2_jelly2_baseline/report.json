@@ -1,0 +1,269 @@
+{
+ "box_id": "1",
+ "finished": true,
+ "box_name": "소(1호)",
+ "box_inner_mm": [
+  211.0,
+  180.0,
+  90.0
+ ],
+ "steps": [
+  {
+   "step": 1,
+   "instance_id": "pepero_almond#1",
+   "product_id": "pepero_almond",
+   "pos_mm": [
+    16.0,
+    6.0,
+    0.0
+   ],
+   "size_mm": [
+    90.0,
+    160.0,
+    20.0
+   ],
+   "center_mm": [
+    61.0,
+    86.0,
+    10.0
+   ],
+   "yaw_in_box_deg": 90.0,
+   "tipped": false,
+   "grip_width_mm": 90.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    18.7,
+    5.3,
+    0.0
+   ],
+   "actual_size_mm": [
+    90.0,
+    160.0,
+    20.0
+   ]
+  },
+  {
+   "step": 2,
+   "instance_id": "pepero_almond#2",
+   "product_id": "pepero_almond",
+   "pos_mm": [
+    16.0,
+    6.0,
+    20.0
+   ],
+   "size_mm": [
+    90.0,
+    160.0,
+    20.0
+   ],
+   "center_mm": [
+    61.0,
+    86.0,
+    30.0
+   ],
+   "yaw_in_box_deg": 90.0,
+   "tipped": false,
+   "grip_width_mm": 90.0,
+   "layer_z_mm": 20.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    15.1,
+    5.8,
+    20.0
+   ],
+   "actual_size_mm": [
+    90.0,
+    160.0,
+    20.0
+   ]
+  },
+  {
+   "step": 3,
+   "instance_id": "jelly_red#1",
+   "product_id": "jelly_red",
+   "pos_mm": [
+    132.0,
+    6.0,
+    0.0
+   ],
+   "size_mm": [
+    30.0,
+    120.0,
+    10.0
+   ],
+   "center_mm": [
+    147.0,
+    66.0,
+    5.0
+   ],
+   "yaw_in_box_deg": 90.0,
+   "tipped": false,
+   "grip_width_mm": 30.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    129.4,
+    5.9,
+    0.0
+   ],
+   "actual_size_mm": [
+    30.0,
+    120.0,
+    10.0
+   ]
+  },
+  {
+   "step": 4,
+   "instance_id": "jelly_red#2",
+   "product_id": "jelly_red",
+   "pos_mm": [
+    132.0,
+    6.0,
+    10.0
+   ],
+   "size_mm": [
+    30.0,
+    120.0,
+    10.0
+   ],
+   "center_mm": [
+    147.0,
+    66.0,
+    15.0
+   ],
+   "yaw_in_box_deg": 90.0,
+   "tipped": false,
+   "grip_width_mm": 30.0,
+   "layer_z_mm": 10.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    131.3,
+    3.4,
+    10.0
+   ],
+   "actual_size_mm": [
+    30.0,
+    120.0,
+    10.0
+   ]
+  }
+ ],
+ "tried": {
+  "1": true
+ },
+ "events": [
+  {
+   "t": 1795764100.25,
+   "kind": "observe_table",
+   "n": 4,
+   "unknown": []
+  },
+  {
+   "t": 1795764100.25,
+   "kind": "try_pack",
+   "box_id": "1",
+   "complete": true,
+   "order": null,
+   "group": false,
+   "plan_id": "P1"
+  },
+  {
+   "t": 1795764100.25,
+   "kind": "commit",
+   "plan_id": "P1",
+   "box_id": "1",
+   "reason": "baseline: 작은 상자부터 첫 성공",
+   "params": {
+    "order": null,
+    "group_same_kind": false
+   }
+  },
+  {
+   "t": 1795764100.25,
+   "kind": "execute",
+   "step": 1,
+   "instance": "pepero_almond#1",
+   "tipped": false
+  },
+  {
+   "t": 1795764100.25,
+   "kind": "verify",
+   "step": 1,
+   "status": "ok",
+   "error_mm": 2.8
+  },
+  {
+   "t": 1795764100.25,
+   "kind": "execute",
+   "step": 2,
+   "instance": "pepero_almond#2",
+   "tipped": false
+  },
+  {
+   "t": 1795764100.25,
+   "kind": "verify",
+   "step": 2,
+   "status": "ok",
+   "error_mm": 0.9
+  },
+  {
+   "t": 1795764100.25,
+   "kind": "execute",
+   "step": 3,
+   "instance": "jelly_red#1",
+   "tipped": false
+  },
+  {
+   "t": 1795764100.25,
+   "kind": "verify",
+   "step": 3,
+   "status": "ok",
+   "error_mm": 2.6
+  },
+  {
+   "t": 1795764100.25,
+   "kind": "execute",
+   "step": 4,
+   "instance": "jelly_red#2",
+   "tipped": false
+  },
+  {
+   "t": 1795764100.25,
+   "kind": "verify",
+   "step": 4,
+   "status": "ok",
+   "error_mm": 2.7
+  },
+  {
+   "t": 1795764100.25,
+   "kind": "final_check",
+   "ok": true,
+   "pending": []
+  }
+ ],
+ "mode": "baseline",
+ "faults": [],
+ "judge": {
+  "box": "1",
+  "gt": "1",
+  "box_ok": true,
+  "finished": true,
+  "aborted": false,
+  "verify_problems": 0,
+  "retries": 0,
+  "replans": 0,
+  "try_packs": 1,
+  "unverified_exec": 0,
+  "case": 3,
+  "scene": "s4_pepero2_jelly2",
+  "faults": "-",
+  "mode": "baseline",
+  "sec": 0.0,
+  "tool_calls": "",
+  "tokens": "",
+  "error": "",
+  "method": ""
+ },
+ "llm": {}
+}

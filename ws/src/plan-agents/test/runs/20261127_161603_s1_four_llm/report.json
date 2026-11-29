@@ -1,0 +1,360 @@
+{
+ "box_id": "2",
+ "finished": true,
+ "steps": [
+  {
+   "step": 1,
+   "instance_id": "pie#1",
+   "product_id": "pie",
+   "pos_mm": [
+    6.0,
+    16.0,
+    0.0
+   ],
+   "size_mm": [
+    230.0,
+    60.0,
+    110.0
+   ],
+   "center_mm": [
+    121.0,
+    46.0,
+    55.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 60.0,
+   "layer_z_mm": 0.0,
+   "state": "verified"
+  },
+  {
+   "step": 2,
+   "instance_id": "OREO_original#1",
+   "product_id": "OREO_original",
+   "pos_mm": [
+    6.0,
+    102.0,
+    0.0
+   ],
+   "size_mm": [
+    220.0,
+    50.0,
+    50.0
+   ],
+   "center_mm": [
+    116.0,
+    127.0,
+    25.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 50.0,
+   "layer_z_mm": 0.0,
+   "state": "accepted"
+  },
+  {
+   "step": 3,
+   "instance_id": "pepero_almond#1",
+   "product_id": "pepero_almond",
+   "pos_mm": [
+    6.0,
+    89.9,
+    0.0
+   ],
+   "size_mm": [
+    160.0,
+    20.0,
+    90.0
+   ],
+   "center_mm": [
+    86.0,
+    99.9,
+    45.0
+   ],
+   "yaw_in_box_deg": null,
+   "tipped": true,
+   "grip_width_mm": 20.0,
+   "layer_z_mm": 0.0,
+   "state": "verified"
+  },
+  {
+   "step": 4,
+   "instance_id": "jelly_red#1",
+   "product_id": "jelly_red",
+   "pos_mm": [
+    172.0,
+    89.9,
+    0.0
+   ],
+   "size_mm": [
+    30.0,
+    10.0,
+    120.0
+   ],
+   "center_mm": [
+    187.0,
+    94.9,
+    60.0
+   ],
+   "yaw_in_box_deg": null,
+   "tipped": true,
+   "grip_width_mm": 30.0,
+   "layer_z_mm": 0.0,
+   "state": "verified"
+  }
+ ],
+ "tried": {
+  "1": false,
+  "2": true
+ },
+ "events": [
+  {
+   "t": 1795763766.86,
+   "kind": "observe_table",
+   "n": 4,
+   "unknown": []
+  },
+  {
+   "t": 1795763771.15,
+   "kind": "try_pack",
+   "box_id": "1",
+   "complete": false,
+   "order": [
+    "pie#1",
+    "OREO_original#1",
+    "pepero_almond#1",
+    "jelly_red#1"
+   ],
+   "group": true,
+   "plan_id": null
+  },
+  {
+   "t": 1795763772.39,
+   "kind": "try_pack",
+   "box_id": "2",
+   "complete": true,
+   "order": [
+    "pie#1",
+    "OREO_original#1",
+    "pepero_almond#1",
+    "jelly_red#1"
+   ],
+   "group": true,
+   "plan_id": "P1"
+  },
+  {
+   "t": 1795763774.27,
+   "kind": "commit",
+   "plan_id": "P1",
+   "box_id": "2",
+   "reason": "소(1호) 상자에는 큰 물건이 들어가지 않아 중(2호) 상자를 선택했습니다. 큰 물건부터 넣고 같은 종류끼리 모았습니다.",
+   "params": {
+    "order": [
+     "pie#1",
+     "OREO_original#1",
+     "pepero_almond#1",
+     "jelly_red#1"
+    ],
+    "group_same_kind": true
+   }
+  },
+  {
+   "t": 1795763775.05,
+   "kind": "execute",
+   "step": 1,
+   "instance": "pie#1",
+   "tipped": false
+  },
+  {
+   "t": 1795763775.8,
+   "kind": "verify",
+   "step": 1,
+   "status": "ok",
+   "error_mm": 2.8
+  },
+  {
+   "t": 1795763776.62,
+   "kind": "execute",
+   "step": 2,
+   "instance": "OREO_original#1",
+   "tipped": false
+  },
+  {
+   "t": 1795763777.54,
+   "kind": "verify",
+   "step": 2,
+   "status": "offset",
+   "error_mm": 13.8
+  },
+  {
+   "t": 1795763778.51,
+   "kind": "retry",
+   "step": 2,
+   "n": 1
+  },
+  {
+   "t": 1795763779.25,
+   "kind": "verify",
+   "step": 2,
+   "status": "offset",
+   "error_mm": 14.1
+  },
+  {
+   "t": 1795763780.44,
+   "kind": "accept",
+   "step": 2,
+   "reason": "물리적 문제는 없으므로 현재 위치를 인정하고 남은 단계를 다시 계획합니다.",
+   "blocked": [
+    3
+   ]
+  },
+  {
+   "t": 1795763781.6,
+   "kind": "replan",
+   "ok": true,
+   "n": 2
+  },
+  {
+   "t": 1795763782.53,
+   "kind": "execute",
+   "step": 3,
+   "instance": "pepero_almond#1",
+   "tipped": true
+  },
+  {
+   "t": 1795763783.55,
+   "kind": "verify",
+   "step": 3,
+   "status": "ok",
+   "error_mm": 2.7
+  },
+  {
+   "t": 1795763784.46,
+   "kind": "execute",
+   "step": 4,
+   "instance": "jelly_red#1",
+   "tipped": true
+  },
+  {
+   "t": 1795763785.49,
+   "kind": "verify",
+   "step": 4,
+   "status": "ok",
+   "error_mm": 1.8
+  },
+  {
+   "t": 1795763786.21,
+   "kind": "final_check",
+   "ok": true,
+   "pending": []
+  }
+ ],
+ "mode": "llm",
+ "faults": [
+  "2:offset:0:14:always"
+ ],
+ "result": {
+  "final_text": "{\"box_id\": \"2\", \"packing_method\": \"큰 물건부터 넣고 같은 종류끼리 모았습니다.\", \"order\": [\"pie#1\", \"OREO_original#1\", \"pepero_almond#1\", \"jelly_red#1\"], \"why_this_box\": \"소(1호) 상자에는 큰 물건이 들어가지 않아 중(2호) 상자를 선택했습니다.\", \"closed_loop_events\": [\"step 2: offset 발생, retry 후 accept 및 replan_remaining\", \"step 3: ok\", \"step 4: ok\"], \"success\": true}",
+  "final_json": {
+   "box_id": "2",
+   "packing_method": "큰 물건부터 넣고 같은 종류끼리 모았습니다.",
+   "order": [
+    "pie#1",
+    "OREO_original#1",
+    "pepero_almond#1",
+    "jelly_red#1"
+   ],
+   "why_this_box": "소(1호) 상자에는 큰 물건이 들어가지 않아 중(2호) 상자를 선택했습니다.",
+   "closed_loop_events": [
+    "step 2: offset 발생, retry 후 accept 및 replan_remaining",
+    "step 3: ok",
+    "step 4: ok"
+   ],
+   "success": true
+  },
+  "tool_calls": [
+   {
+    "tool": "observe_table",
+    "input": "{}"
+   },
+   {
+    "tool": "get_properties",
+    "input": "{'product_ids': ['pepero_almond', 'OREO_original', 'pie', 'jelly_red']}"
+   },
+   {
+    "tool": "list_boxes",
+    "input": "{}"
+   },
+   {
+    "tool": "try_pack",
+    "input": "{'box_id': '1', 'order': ['pie#1', 'OREO_original#1', 'pepero_almond#1', 'jelly_red#1'], 'group_same_kind': True}"
+   },
+   {
+    "tool": "try_pack",
+    "input": "{'box_id': '2', 'order': ['pie#1', 'OREO_original#1', 'pepero_almond#1', 'jelly_red#1'], 'group_same_kind': True}"
+   },
+   {
+    "tool": "commit_plan",
+    "input": "{'plan_id': 'P1', 'reason': '소(1호) 상자에는 큰 물건이 들어가지 않아 중(2호) 상자를 선택했습니다. 큰 물건부터 넣고 같은 종류끼리 모았습니다.'}"
+   },
+   {
+    "tool": "execute_next_step",
+    "input": "{}"
+   },
+   {
+    "tool": "verify_step",
+    "input": "{}"
+   },
+   {
+    "tool": "execute_next_step",
+    "input": "{}"
+   },
+   {
+    "tool": "verify_step",
+    "input": "{}"
+   },
+   {
+    "tool": "retry_step",
+    "input": "{}"
+   },
+   {
+    "tool": "verify_step",
+    "input": "{}"
+   },
+   {
+    "tool": "accept_step",
+    "input": "{'reason': '물리적 문제는 없으므로 현재 위치를 인정하고 남은 단계를 다시 계획합니다.'}"
+   },
+   {
+    "tool": "replan_remaining",
+    "input": "{}"
+   },
+   {
+    "tool": "execute_next_step",
+    "input": "{}"
+   },
+   {
+    "tool": "verify_step",
+    "input": "{}"
+   },
+   {
+    "tool": "execute_next_step",
+    "input": "{}"
+   },
+   {
+    "tool": "verify_step",
+    "input": "{}"
+   },
+   {
+    "tool": "final_check",
+    "input": "{}"
+   }
+  ],
+  "n_tool_calls": 19,
+  "seconds": 23.3,
+  "tokens": {
+   "input": 63077,
+   "output": 490
+  }
+ }
+}

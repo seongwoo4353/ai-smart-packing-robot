@@ -1,0 +1,850 @@
+{
+ "box_id": "1",
+ "finished": true,
+ "round": 1,
+ "left_on_table": [],
+ "route": {
+  "before_s": 66.5,
+  "after_s": 66.3,
+  "before_path_mm": 6819,
+  "after_path_mm": 6797,
+  "old_order": [
+   "block_warm_light#1",
+   "block_warm_light#2",
+   "block_warm_light#4",
+   "block_warm_light#3",
+   "block_warm_light#5",
+   "block_warm_light#6"
+  ],
+  "new_order": [
+   "block_warm_light#1",
+   "block_warm_light#4",
+   "block_warm_light#2",
+   "block_warm_light#5",
+   "block_warm_light#6",
+   "block_warm_light#3"
+  ]
+ },
+ "motion": {
+  "est_seconds": 66.3,
+  "path_mm": 6797,
+  "wrist_deg": 90,
+  "tips": 0,
+  "per_step": [
+   {
+    "step": 1,
+    "instance_id": "block_warm_light#1",
+    "path_mm": 940,
+    "wrist_deg": 0,
+    "tipped": false
+   },
+   {
+    "step": 2,
+    "instance_id": "block_warm_light#4",
+    "path_mm": 1133,
+    "wrist_deg": 0,
+    "tipped": false
+   },
+   {
+    "step": 3,
+    "instance_id": "block_warm_light#2",
+    "path_mm": 1070,
+    "wrist_deg": 90,
+    "tipped": false
+   },
+   {
+    "step": 4,
+    "instance_id": "block_warm_light#5",
+    "path_mm": 1154,
+    "wrist_deg": 0,
+    "tipped": false
+   },
+   {
+    "step": 5,
+    "instance_id": "block_warm_light#6",
+    "path_mm": 1176,
+    "wrist_deg": 0,
+    "tipped": false
+   },
+   {
+    "step": 6,
+    "instance_id": "block_warm_light#3",
+    "path_mm": 1026,
+    "wrist_deg": 0,
+    "tipped": false
+   }
+  ],
+  "floor_fill": 0.474,
+  "route_saving_s": 0.2
+ },
+ "workspace": {
+  "home_mm": [
+   367.4,
+   3.1,
+   219.3
+  ],
+  "box_origin_mm": [
+   450.0,
+   -300.0,
+   0.0
+  ],
+  "box_yaw_deg": 0.0,
+  "stopper_mm": [
+   400.0,
+   -50.0
+  ],
+  "picks": [
+   {
+    "instance_id": "block_warm_light#1",
+    "product_id": "block_warm_light",
+    "xy": [
+     320.0,
+     60.0
+    ],
+    "yaw_deg": 0.0,
+    "dims_mm": [
+     100.0,
+     60.0,
+     40.0
+    ]
+   },
+   {
+    "instance_id": "block_warm_light#2",
+    "product_id": "block_warm_light",
+    "xy": [
+     430.0,
+     60.0
+    ],
+    "yaw_deg": 90.0,
+    "dims_mm": [
+     100.0,
+     60.0,
+     40.0
+    ]
+   },
+   {
+    "instance_id": "block_warm_light#3",
+    "product_id": "block_warm_light",
+    "xy": [
+     540.0,
+     60.0
+    ],
+    "yaw_deg": 0.0,
+    "dims_mm": [
+     100.0,
+     60.0,
+     40.0
+    ]
+   },
+   {
+    "instance_id": "block_warm_light#4",
+    "product_id": "block_warm_light",
+    "xy": [
+     650.0,
+     60.0
+    ],
+    "yaw_deg": 90.0,
+    "dims_mm": [
+     100.0,
+     60.0,
+     40.0
+    ]
+   },
+   {
+    "instance_id": "block_warm_light#5",
+    "product_id": "block_warm_light",
+    "xy": [
+     320.0,
+     160.0
+    ],
+    "yaw_deg": 0.0,
+    "dims_mm": [
+     100.0,
+     60.0,
+     40.0
+    ]
+   },
+   {
+    "instance_id": "block_warm_light#6",
+    "product_id": "block_warm_light",
+    "xy": [
+     430.0,
+     160.0
+    ],
+    "yaw_deg": 90.0,
+    "dims_mm": [
+     100.0,
+     60.0,
+     40.0
+    ]
+   }
+  ],
+  "waypoints": [
+   [
+    367.4,
+    3.1,
+    219.3,
+    0
+   ],
+   [
+    320.0,
+    60.0,
+    160.0,
+    1
+   ],
+   [
+    320.0,
+    60.0,
+    40.0,
+    1
+   ],
+   [
+    320.0,
+    60.0,
+    160.0,
+    1
+   ],
+   [
+    506.0,
+    -254.0,
+    160.0,
+    1
+   ],
+   [
+    506.0,
+    -254.0,
+    40.0,
+    1
+   ],
+   [
+    506.0,
+    -254.0,
+    160.0,
+    1
+   ],
+   [
+    650.0,
+    60.0,
+    160.0,
+    2
+   ],
+   [
+    650.0,
+    60.0,
+    40.0,
+    2
+   ],
+   [
+    650.0,
+    60.0,
+    160.0,
+    2
+   ],
+   [
+    602.0,
+    -244.0,
+    160.0,
+    2
+   ],
+   [
+    602.0,
+    -244.0,
+    40.0,
+    2
+   ],
+   [
+    602.0,
+    -244.0,
+    160.0,
+    2
+   ],
+   [
+    430.0,
+    60.0,
+    160.0,
+    3
+   ],
+   [
+    430.0,
+    60.0,
+    40.0,
+    3
+   ],
+   [
+    430.0,
+    60.0,
+    160.0,
+    3
+   ],
+   [
+    506.0,
+    -168.0,
+    160.0,
+    3
+   ],
+   [
+    506.0,
+    -168.0,
+    40.0,
+    3
+   ],
+   [
+    506.0,
+    -168.0,
+    160.0,
+    3
+   ],
+   [
+    320.0,
+    160.0,
+    160.0,
+    4
+   ],
+   [
+    320.0,
+    160.0,
+    40.0,
+    4
+   ],
+   [
+    320.0,
+    160.0,
+    160.0,
+    4
+   ],
+   [
+    506.0,
+    -168.0,
+    160.0,
+    4
+   ],
+   [
+    506.0,
+    -168.0,
+    80.0,
+    4
+   ],
+   [
+    506.0,
+    -168.0,
+    160.0,
+    4
+   ],
+   [
+    430.0,
+    160.0,
+    160.0,
+    5
+   ],
+   [
+    430.0,
+    160.0,
+    40.0,
+    5
+   ],
+   [
+    430.0,
+    160.0,
+    160.0,
+    5
+   ],
+   [
+    602.0,
+    -244.0,
+    160.0,
+    5
+   ],
+   [
+    602.0,
+    -244.0,
+    80.0,
+    5
+   ],
+   [
+    602.0,
+    -244.0,
+    160.0,
+    5
+   ],
+   [
+    540.0,
+    60.0,
+    160.0,
+    6
+   ],
+   [
+    540.0,
+    60.0,
+    40.0,
+    6
+   ],
+   [
+    540.0,
+    60.0,
+    160.0,
+    6
+   ],
+   [
+    506.0,
+    -254.0,
+    160.0,
+    6
+   ],
+   [
+    506.0,
+    -254.0,
+    80.0,
+    6
+   ],
+   [
+    506.0,
+    -254.0,
+    160.0,
+    6
+   ],
+   [
+    367.4,
+    3.1,
+    219.3,
+    7
+   ]
+  ]
+ },
+ "rules": [
+  "same_temperature",
+  "cold_bottom",
+  "heavy_bottom",
+  "valuable_top",
+  "same_attributes"
+ ],
+ "rule_violations_actual": [],
+ "items_info": {
+  "block_warm_light#1": {
+   "temperature": "room",
+   "weight_g": 50.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  },
+  "block_warm_light#2": {
+   "temperature": "room",
+   "weight_g": 50.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  },
+  "block_warm_light#3": {
+   "temperature": "room",
+   "weight_g": 50.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  },
+  "block_warm_light#4": {
+   "temperature": "room",
+   "weight_g": 50.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  },
+  "block_warm_light#5": {
+   "temperature": "room",
+   "weight_g": 50.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  },
+  "block_warm_light#6": {
+   "temperature": "room",
+   "weight_g": 50.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  }
+ },
+ "box_name": "소(1호)",
+ "box_inner_mm": [
+  211.0,
+  180.0,
+  90.0
+ ],
+ "steps": [
+  {
+   "step": 1,
+   "instance_id": "block_warm_light#1",
+   "product_id": "block_warm_light",
+   "pos_mm": [
+    6.0,
+    16.0,
+    0.0
+   ],
+   "size_mm": [
+    100.0,
+    60.0,
+    40.0
+   ],
+   "center_mm": [
+    56.0,
+    46.0,
+    20.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 60.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    8.7,
+    15.3,
+    0.0
+   ],
+   "actual_size_mm": [
+    100.0,
+    60.0,
+    40.0
+   ]
+  },
+  {
+   "step": 2,
+   "instance_id": "block_warm_light#4",
+   "product_id": "block_warm_light",
+   "pos_mm": [
+    122.0,
+    6.0,
+    0.0
+   ],
+   "size_mm": [
+    60.0,
+    100.0,
+    40.0
+   ],
+   "center_mm": [
+    152.0,
+    56.0,
+    20.0
+   ],
+   "yaw_in_box_deg": 90.0,
+   "tipped": false,
+   "grip_width_mm": 60.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    121.1,
+    5.8,
+    0.0
+   ],
+   "actual_size_mm": [
+    60.0,
+    100.0,
+    40.0
+   ]
+  },
+  {
+   "step": 3,
+   "instance_id": "block_warm_light#2",
+   "product_id": "block_warm_light",
+   "pos_mm": [
+    6.0,
+    102.0,
+    0.0
+   ],
+   "size_mm": [
+    100.0,
+    60.0,
+    40.0
+   ],
+   "center_mm": [
+    56.0,
+    132.0,
+    20.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 60.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    3.4,
+    101.9,
+    0.0
+   ],
+   "actual_size_mm": [
+    100.0,
+    60.0,
+    40.0
+   ]
+  },
+  {
+   "step": 4,
+   "instance_id": "block_warm_light#5",
+   "product_id": "block_warm_light",
+   "pos_mm": [
+    6.0,
+    102.0,
+    40.0
+   ],
+   "size_mm": [
+    100.0,
+    60.0,
+    40.0
+   ],
+   "center_mm": [
+    56.0,
+    132.0,
+    60.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 60.0,
+   "layer_z_mm": 40.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    5.3,
+    99.4,
+    40.0
+   ],
+   "actual_size_mm": [
+    100.0,
+    60.0,
+    40.0
+   ]
+  },
+  {
+   "step": 5,
+   "instance_id": "block_warm_light#6",
+   "product_id": "block_warm_light",
+   "pos_mm": [
+    122.0,
+    6.0,
+    40.0
+   ],
+   "size_mm": [
+    60.0,
+    100.0,
+    40.0
+   ],
+   "center_mm": [
+    152.0,
+    56.0,
+    60.0
+   ],
+   "yaw_in_box_deg": 90.0,
+   "tipped": false,
+   "grip_width_mm": 60.0,
+   "layer_z_mm": 40.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    120.2,
+    6.4,
+    40.0
+   ],
+   "actual_size_mm": [
+    60.0,
+    100.0,
+    40.0
+   ]
+  },
+  {
+   "step": 6,
+   "instance_id": "block_warm_light#3",
+   "product_id": "block_warm_light",
+   "pos_mm": [
+    6.0,
+    16.0,
+    40.0
+   ],
+   "size_mm": [
+    100.0,
+    60.0,
+    40.0
+   ],
+   "center_mm": [
+    56.0,
+    46.0,
+    60.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 60.0,
+   "layer_z_mm": 40.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    8.0,
+    14.1,
+    40.0
+   ],
+   "actual_size_mm": [
+    100.0,
+    60.0,
+    40.0
+   ]
+  }
+ ],
+ "tried": {
+  "1": true
+ },
+ "events": [
+  {
+   "t": 1795921044.59,
+   "kind": "observe_table",
+   "n": 6,
+   "unknown": []
+  },
+  {
+   "t": 1795921044.6,
+   "kind": "try_pack",
+   "box_id": "1",
+   "complete": true,
+   "order": null,
+   "group": false,
+   "plan_id": "P1"
+  },
+  {
+   "t": 1795921044.8,
+   "kind": "optimize_motion",
+   "box_id": "1",
+   "candidates": 280,
+   "best": 66.5,
+   "default": 72.4
+  },
+  {
+   "t": 1795921044.8,
+   "kind": "commit",
+   "plan_id": "P2",
+   "box_id": "1",
+   "reason": "baseline: 첫 성공 상자 + 움직임 최소 계획",
+   "params": {
+    "motion_optimized": true,
+    "used_tipping": false
+   }
+  },
+  {
+   "t": 1795921044.81,
+   "kind": "optimize_route",
+   "before_s": 66.5,
+   "after_s": 66.3,
+   "before_path_mm": 6819,
+   "after_path_mm": 6797
+  },
+  {
+   "t": 1795921044.81,
+   "kind": "execute",
+   "step": 1,
+   "instance": "block_warm_light#1",
+   "tipped": false
+  },
+  {
+   "t": 1795921044.81,
+   "kind": "verify",
+   "step": 1,
+   "status": "ok",
+   "error_mm": 2.8
+  },
+  {
+   "t": 1795921044.81,
+   "kind": "execute",
+   "step": 2,
+   "instance": "block_warm_light#4",
+   "tipped": false
+  },
+  {
+   "t": 1795921044.81,
+   "kind": "verify",
+   "step": 2,
+   "status": "ok",
+   "error_mm": 0.9
+  },
+  {
+   "t": 1795921044.81,
+   "kind": "execute",
+   "step": 3,
+   "instance": "block_warm_light#2",
+   "tipped": false
+  },
+  {
+   "t": 1795921044.81,
+   "kind": "verify",
+   "step": 3,
+   "status": "ok",
+   "error_mm": 2.6
+  },
+  {
+   "t": 1795921044.81,
+   "kind": "execute",
+   "step": 4,
+   "instance": "block_warm_light#5",
+   "tipped": false
+  },
+  {
+   "t": 1795921044.81,
+   "kind": "verify",
+   "step": 4,
+   "status": "ok",
+   "error_mm": 2.7
+  },
+  {
+   "t": 1795921044.81,
+   "kind": "execute",
+   "step": 5,
+   "instance": "block_warm_light#6",
+   "tipped": false
+  },
+  {
+   "t": 1795921044.81,
+   "kind": "verify",
+   "step": 5,
+   "status": "ok",
+   "error_mm": 1.8
+  },
+  {
+   "t": 1795921044.81,
+   "kind": "execute",
+   "step": 6,
+   "instance": "block_warm_light#3",
+   "tipped": false
+  },
+  {
+   "t": 1795921044.81,
+   "kind": "verify",
+   "step": 6,
+   "status": "ok",
+   "error_mm": 2.8
+  },
+  {
+   "t": 1795921044.81,
+   "kind": "final_check",
+   "ok": true,
+   "pending": [],
+   "left": 0
+  }
+ ],
+ "mode": "baseline",
+ "faults": [],
+ "judge": {
+  "box": "1",
+  "gt": "1",
+  "box_ok": true,
+  "boxes": "1",
+  "finished": true,
+  "aborted": false,
+  "verify_problems": 0,
+  "retries": 0,
+  "replans": 0,
+  "try_packs": 1,
+  "rule_viol_actual": 0,
+  "unverified_exec": 0,
+  "gt_no_rules": "1",
+  "est_s": 66.3,
+  "case": 31,
+  "scene": "s24_fill_std_blocks",
+  "faults": "-",
+  "mode": "baseline",
+  "route_saving_s": 0.2,
+  "sec": 0.2,
+  "tool_calls": "",
+  "tokens": "",
+  "error": "",
+  "method": ""
+ },
+ "llm": {}
+}
