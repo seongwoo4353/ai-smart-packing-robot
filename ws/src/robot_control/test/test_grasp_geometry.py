@@ -14,6 +14,8 @@ def cfg():
     # 기본 기하 계산 시험 → RG2 손끝 길이 보정은 끄고 본다 (보정은 test_fingertip.py)
     c = load_config()
     c['gripper']['finger_length_closed_mm'] = 0.0
+    for raw in c['items'].values():        # 물건별 잡는 높이 올림도 끔 (계획 문서 예시와 같은 식)
+        raw.pop('grasp_raise_mm', None)
     return c
 
 
@@ -64,9 +66,9 @@ def test_oreo_pick_from_photo_layout(cfg, grasp_cfg):
     # 잡는 높이 = 작업면 + 높이 50 − 깊이 20
     depth = min(grasp_cfg.grasp_depth_max_mm, grasp_cfg.grasp_depth_ratio * 50.0)   # 11-28: 30
     assert task.poses['grasp'][:3] == pytest.approx([*oreo.center_mm, table_z + 50.0 - depth])
-    assert task.open_width_mm == pytest.approx(80.0)       # 집으러 갈 때 50 + 30
-    assert task.place_open_mm == pytest.approx(70.0)       # 놓을 때 50 + 20
-    assert task.grip_width_mm == pytest.approx(50.0)
+    assert task.open_width_mm == pytest.approx(oreo.width_mm + 30.0)   # 집으러 갈 때 폭 + 30
+    assert task.place_open_mm == pytest.approx(oreo.width_mm + 20.0)   # 놓을 때 폭 + 20
+    assert task.grip_width_mm == pytest.approx(oreo.width_mm)
     # 이동 높이 = 가장 높은 물건 윗면 + (50 − 20) + 이동 여유
     clearance = grasp_cfg.approach_clearance_mm
     assert task.poses['pre_grasp'][2] == pytest.approx(obstacle_top + 50.0 - depth + clearance)

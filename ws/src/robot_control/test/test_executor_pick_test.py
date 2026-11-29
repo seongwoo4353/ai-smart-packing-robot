@@ -59,6 +59,12 @@ def test_selected_names():
         selected_names(cfg, 'banana')
 
 
+def oreo_grip():
+    """robot.yaml 오레오 쥐는 폭(짧은 변) · 힘."""
+    raw = load_config()['items']['oreo']
+    return float(raw['size_mm'][1]), float(raw['grip_force_n'])
+
+
 def z_of(pick, stage):
     return round(pick.task.poses[stage][2], 1)
 
@@ -73,8 +79,9 @@ def test_execute_runs_every_step_in_order():
                                ('movel', round(grasp_z + 30.0, 1), 50.0),   # 감속점
                                ('movel', grasp_z, 20.0)]                    # 잡는 높이, 천천히
     assert robot.calls[-1] == ('movej', home)                               # 놓는 거점
-    # 집으러 갈 때 50 + 30 = 80, 놓을 때 50 + 20 = 70, 쥘 때 50 − 2 = 48
-    assert gripper.calls == [('open', 80.0), ('grip', 48.0, 10.0), ('open', 70.0)]
+    # 집으러 갈 때 폭 + 30, 놓을 때 폭 + 20, 쥘 때 폭 − 2 (robot.yaml items.oreo 에서 계산)
+    w, force = oreo_grip()
+    assert gripper.calls == [('open', w + 30.0), ('grip', w - 2.0, force), ('open', w + 20.0)]
 
 
 def test_grasp_failed_when_fingers_close_too_far():
@@ -88,7 +95,7 @@ def test_run_one_recovers_after_failure():
     """잡기 실패 → 그리퍼 열고 물건 위(pre_grasp)로 올라간다."""
     pick, robot, gripper = oreo_pick(), FakeRobot(), FakeGripper(measured=3.0)
     run_one(pick, robot, gripper, 8.0, log=lambda m: None)
-    assert gripper.calls[-1] == ('open', 80.0)        # 실패 후 집을 때 벌림으로 열기
+    assert gripper.calls[-1] == ('open', oreo_grip()[0] + 30.0)   # 실패 후 집을 때 벌림으로 열기
     assert robot.calls[-1] == ('movel', z_of(pick, 'pre_grasp'), 20.0)
 
 

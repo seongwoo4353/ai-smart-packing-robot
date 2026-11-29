@@ -52,9 +52,10 @@ def test_position_mm_size_from_config_and_grip_force(pcfg):
     item, warnings = scene_object_to_item(scene_object(), '', pcfg)
     assert item.name == 'inst_1' and item.kind == 'oreo' and item.product_id == 'OREO_original'
     assert item.center_mm == pytest.approx((650.0, -100.0))
-    assert item.size_mm == (220.0, 50.0, 50.0)
+    raw = load_config()['items']['oreo']
+    assert item.size_mm == tuple(float(v) for v in raw['size_mm'])
     assert item.yaw_deg == pytest.approx(0.0)
-    assert item.grip_force_n == 10.0
+    assert item.grip_force_n == raw['grip_force_n']
     assert warnings == []            # 중심 Z 59.5 = 작업면 34.5 + 50/2
 
 

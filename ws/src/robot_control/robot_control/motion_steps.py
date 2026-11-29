@@ -21,11 +21,16 @@
   ⑧ 그리퍼 열기
   ⑨ retreat    처음 20 mm 천천히 → 접근점
   ⓒ 놓는 거점   place_hub              movej
+
+밀기 (push.py 설명 참고. 만들어만 둠: pick_test · pack_server 는 아직 쓰지 않는다)
+  push_steps       빈손 밀기: 오므리기 → 물건 옆 위 → 옆으로 내려감 → 벽 쪽으로 밀기 → 위로
+  push_place_steps 잡고 밀기: ⑤ ~ ⑦ 을 벽에서 wall_gap 떨어진 곳에서 하고, 쥔 채 벽까지 밀고 나서 ⑧ 열기
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
+from .push import PushMove, PushTask, shift_along
 from .task import POSE_STAGES, PickPlaceTask
 
 # 단계 종류
@@ -35,6 +40,7 @@ MOVE_LINE = 'movel'            # 직선 이동
 GRIPPER_OPEN = 'open'
 GRIPPER_GRIP = 'grip'          # 닫고 폭 확인
 PLACE_BY_CONTACT = 'contact'   # 순응 + 힘 제어로 닿을 때까지 내려감
+PUSH_BY_CONTACT = 'push'       # 순응 + 힘 제어로 옆(x · y)으로 밀다가 닿으면 멈춤
 
 # 계획 약속의 6단계 이름 (task.POSE_STAGES 와 같음). 단계마다 붙여 실패 · 진행 보고에 쓴다
 PRE_GRASP, GRASP, LIFT, PRE_PLACE, PLACE, RETREAT = POSE_STAGES
@@ -49,8 +55,9 @@ class MotionConfig:
     lift_slow_mm: float
     place_force_enabled: bool
     place_start_above_mm: float
-    grip_squeeze_mm: float
+    grip_squeeze_mm: float         # 쥘 때 목표 폭 = 쥐는 폭 − 이 값 (물건별 값이 없을 때)
     hubs: dict                     # 거점 이름 → 관절 좌표 (deg)
+    squeeze_by_product: dict = field(default_factory=dict)   # 상품 ID → 물건별 덜 닫기 양
 
     @classmethod
     def from_config(cls, cfg: dict) -> 'MotionConfig':
@@ -63,9 +70,15 @@ class MotionConfig:
             place_force_enabled=bool(force['enabled']),
             place_start_above_mm=float(force['start_above_mm']),
             grip_squeeze_mm=float(cfg['gripper']['grip_squeeze_mm']),
+            squeeze_by_product={str(raw['product_id']): float(raw['grip_squeeze_mm'])
+                                for raw in cfg['items'].values() if 'grip_squeeze_mm' in raw},
             hubs={name: tuple(float(v) for v in posj)
                   for name, posj in cfg['waypoints'].items()},
         )
+
+    def squeeze_for(self, product_id: str) -> float:
+        """이 상품을 쥘 때 덜 닫기 양. robot.yaml items.<종류>.grip_squeeze_mm, 없으면 공통값."""
+        return self.squeeze_by_product.get(product_id, self.grip_squeeze_mm)
 
 
 @dataclass(frozen=True)
@@ -79,6 +92,7 @@ class Step:
     expect_mm: 잡은 뒤 예상 폭 = 물건 짧은 변 (grip, 잡기 확인 기준)
     stage   : 계획 약속의 6단계 이름 (pre_grasp · grasp · lift · pre_place · place · retreat).
               /pack feedback · 실패 보고(failed_stage) 에 쓴다
+    push    : 밀기 방향 · 힘 · 예상 거리 (push 단계만)
     """
     label: str
     kind: str
@@ -88,6 +102,7 @@ class Step:
     force_n: float = 0.0
     expect_mm: float = 0.0
     stage: str = ''
+    push: PushMove | None = None
 
 
 def raised(posx, dz_mm: float) -> tuple[float, ...]:
@@ -125,7 +140,8 @@ def pick_grasp_steps(task: PickPlaceTask, cfg: MotionConfig) -> list[Step]:
         Step('② 감속점', MOVE_LINE, raised(grasp, cfg.slow_zone_mm), cfg.movel_vel_mm_s,
              stage=GRASP),
         Step('③ 잡는 높이 (grasp)', MOVE_LINE, tuple(grasp), cfg.slow_vel_mm_s, stage=GRASP),
-        Step('잡기 · 폭 확인', GRIPPER_GRIP, width_mm=task.grip_width_mm - cfg.grip_squeeze_mm,
+        Step('잡기 · 폭 확인', GRIPPER_GRIP,
+             width_mm=task.grip_width_mm - cfg.squeeze_for(task.product_id),
              force_n=task.grip_force_n, expect_mm=task.grip_width_mm, stage=GRASP),
         Step('④ 천천히 들기', MOVE_LINE, raised(grasp, cfg.lift_slow_mm), cfg.slow_vel_mm_s,
              stage=LIFT),
@@ -211,6 +227,58 @@ def pick_place_steps(task: PickPlaceTask, cfg: MotionConfig) -> list[Step]:
     return pick_steps(task, cfg) + transfer_steps(task, cfg) + place_steps(task, cfg)
 
 
+def push_steps(task: PushTask, cfg: MotionConfig, stage: str = PLACE) -> list[Step]:
+    """빈손 밀기: 손가락 오므리기 → 물건 옆 위 → 옆으로 내려감 → 벽 쪽으로 밀기 → 위로.
+
+    다 밀고 나면 '위' 자세(시작점 위)로 movel → 물건에서 뒤로 · 위로 동시에 떨어진다.
+    """
+    return [
+        Step('그리퍼 오므리기 (밀기)', GRIPPER_OPEN, width_mm=0.0, stage=stage),
+        Step('▷ 물건 옆 위', MOVE_JOINT, tuple(task.above_posx), stage=stage),
+        Step('▷ 밀기 시작점 (물건 옆)', MOVE_LINE, tuple(task.start_posx), cfg.slow_vel_mm_s,
+             stage=stage),
+        _push_step('▷ 벽 쪽으로 밀기 (힘 제어)', task.start_posx, task.move, cfg, stage),
+        Step('▷ 위로 빠지기', MOVE_LINE, tuple(task.above_posx), cfg.slow_vel_mm_s,
+             stage=RETREAT),
+    ]
+
+
+def push_place_steps(task: PickPlaceTask, move: PushMove, cfg: MotionConfig) -> list[Step]:
+    """잡고 밀기: place_steps 와 같되, 벽에서 move.expect_mm 떨어진 곳에 내려가 쥔 채 벽까지 민다.
+
+    task.poses['place'] = 다 밀었을 때 자리 (벽에 붙은 자리). 놓는 높이(바닥 + release_gap)에서 밀어
+    물건이 바닥에 거의 끌리지 않는다. 다 밀고 열면 place 위로 빠진다 (실제 위치와 차이 ≤ distance_tol).
+    """
+    def before_wall(posx):
+        return tuple(shift_along(posx, move.direction, -move.expect_mm))
+    place = task.poses['place']
+    release_spot = before_wall(place)
+    return [
+        Step('⑤ 놓을 곳 위 접근점 (벽 앞)', MOVE_JOINT, before_wall(task.poses['pre_place']),
+             stage=PRE_PLACE),
+        Step('⑥ 놓기 시작점 (벽 앞)', MOVE_LINE, raised(release_spot, cfg.place_start_above_mm),
+             cfg.movel_vel_mm_s, stage=PLACE),
+        Step('⑦ 놓는 높이 (벽 앞)', MOVE_LINE, release_spot, cfg.slow_vel_mm_s, stage=PLACE),
+        _push_step('⑦ 쥔 채 벽 쪽으로 밀기 (힘 제어)', release_spot, move, cfg, PLACE),
+        Step('⑧ 그리퍼 열기', GRIPPER_OPEN, width_mm=task.place_open_mm, stage=PLACE),
+        Step('⑨ 천천히 빠지기', MOVE_LINE, raised(place, cfg.lift_slow_mm), cfg.slow_vel_mm_s,
+             stage=RETREAT),
+        Step('⑨ 접근점까지 (retreat)', MOVE_LINE, tuple(task.poses['retreat']),
+             cfg.movel_vel_mm_s, stage=RETREAT),
+        hub_step('ⓒ 놓는 거점', task.place_hub, cfg, RETREAT),
+    ]
+
+
+def pick_push_place_steps(task: PickPlaceTask, move: PushMove, cfg: MotionConfig) -> list[Step]:
+    """물건 1개 전체 순서 (놓을 때 잡고 밀기)."""
+    return pick_steps(task, cfg) + transfer_steps(task, cfg) + push_place_steps(task, move, cfg)
+
+
+def _push_step(label: str, start, move: PushMove, cfg: MotionConfig, stage: str) -> Step:
+    return Step(label, PUSH_BY_CONTACT, tuple(start), cfg.slow_vel_mm_s, force_n=move.force_n,
+                expect_mm=move.expect_mm, stage=stage, push=move)
+
+
 def describe(step: Step) -> str:
     """dry run 출력용 한 줄."""
     if step.kind in (GRIPPER_OPEN, GRIPPER_GRIP):
@@ -218,4 +286,8 @@ def describe(step: Step) -> str:
         return f'{step.label:<28} {step.kind:<8} 폭 {step.width_mm:.0f} mm{force}'
     pos = ', '.join(f'{v:.1f}' for v in step.posx)
     speed = f'  {step.vel_mm_s:.0f} mm/s' if step.vel_mm_s else ''
+    if step.push is not None:
+        d = step.push.direction
+        speed += (f'  {"+" if d.sign > 0 else "−"}{d.axis} {step.push.force_n:.0f} N, '
+                  f'예상 {step.push.expect_mm:.0f} mm')
     return f'{step.label:<28} {step.kind:<8} [{pos}]{speed}'

@@ -66,10 +66,24 @@ def test_heights_and_speeds_for_oreo():
 
 
 def test_grip_step_uses_item_force_and_squeeze():
-    grip = oreo_steps(load_config())[5]
-    assert grip.force_n == pytest.approx(10.0)      # robot.yaml items.oreo.grip_force_n
-    assert grip.width_mm == pytest.approx(48.0)     # 50 − 2 (목표 폭을 조금 좁게, 힘으로 멈춤)
-    assert grip.expect_mm == pytest.approx(50.0)
+    cfg = load_config()
+    raw = cfg['items']['oreo']
+    width, squeeze = float(raw['size_mm'][1]), float(cfg['gripper']['grip_squeeze_mm'])
+    grip = oreo_steps(cfg)[5]
+    assert grip.force_n == pytest.approx(raw['grip_force_n'])    # items.oreo.grip_force_n
+    assert grip.width_mm == pytest.approx(width - squeeze)       # 목표 폭을 조금 좁게, 힘으로 멈춤
+    assert grip.expect_mm == pytest.approx(width)
+
+
+def test_item_squeeze_overrides_common_value():
+    """11-29: 빼빼로만 4 mm 더 닫음 (items.pepero.grip_squeeze_mm), 오레오는 공통 2 mm."""
+    cfg = load_config()
+    motion = MotionConfig.from_config(cfg)
+    pepero, oreo = cfg['items']['pepero'], cfg['items']['oreo']
+    assert motion.squeeze_for(pepero['product_id']) == pytest.approx(pepero['grip_squeeze_mm'])
+    assert motion.squeeze_for(oreo['product_id']) == pytest.approx(
+        cfg['gripper']['grip_squeeze_mm'])
+    assert motion.squeeze_for('unknown') == pytest.approx(cfg['gripper']['grip_squeeze_mm'])
 
 
 def test_force_place_replaces_position_place():

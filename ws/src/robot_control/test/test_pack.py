@@ -45,13 +45,13 @@ def packing_item(seq, iid, product_id, pick_xy_m, place_center_mm, placed_size_m
 
 
 def oreo_item(seq=1, iid='oreo_1', **kw):
-    # 상자 안 오레오 자리 (robot.yaml box_layout 과 같음): 최소 모서리 (225, 12.5), 세로 50 × 220
+    # 상자 안 오레오 자리 (11-28 robot.yaml 배치, 시험용 goal 값): 최소 모서리 (225, 12.5), 세로 50 × 220
     return packing_item(seq, iid, 'OREO_original', (0.6843, -0.101), (250.0, 122.5, 0.0),
                         (50.0, 220.0, 50.0), **kw)
 
 
 def pepero_item(seq=2, iid='pepero_1', **kw):
-    kw.setdefault('grip_width', 85.0)
+    kw.setdefault('grip_width', 85.0)          # robot.yaml 실측 폭과 같게 (경고 없음)
     return packing_item(seq, iid, 'pepero_almond', (0.6534, -0.1846), (100.0, 72.5, 55.0),
                         (160.0, 85.0, 20.0), grip_axis_in_box='y', **kw)
 
@@ -80,7 +80,7 @@ def test_goal_to_tasks_follows_plan_axes(cfg):
     assert oreo.task.poses['place'][3] == pytest.approx(0.0)
     assert oreo.task.poses['place'][:2] == pytest.approx([333.65 + 250.0, 74.22 + 122.5])
     assert pepero.task.poses['place'][3] == pytest.approx(90.0)        # 상자 y 축으로 닫힘
-    assert pepero.place.floor_z_mm == pytest.approx(35.5 + 55.0)        # 몽쉘 위
+    assert pepero.place.floor_z_mm == pytest.approx(35.5 + 55.0)        # 시험 goal 이 준 바닥 z 55
     assert oreo.task.place_hub == 'box_hub' and oreo.task.pick_hub == 'table_hub'
 
 
@@ -113,9 +113,10 @@ def test_box_pose_mismatch_warns_and_uses_config(cfg):
 
 
 def test_plan_width_mismatch_is_warning_only(cfg):
-    goal = plan_goal(plan_msg([pepero_item(grip_width=90.0)]), cfg)    # 계획은 옛 폭 90
+    plan_width = cfg['items']['pepero']['size_mm'][1] + 10.0          # 계획 폭이 10 mm 다름
+    goal = plan_goal(plan_msg([pepero_item(grip_width=plan_width)]), cfg)
     assert goal.failure is None
-    assert any('쥐는 폭 90' in w for w in goal.warnings)
+    assert any(f'쥐는 폭 {plan_width:.0f}' in w for w in goal.warnings)
 
 
 # ---------------------------------------------------------------- 실행 (가짜 로봇)
@@ -210,7 +211,16 @@ def test_robot_run_success(cfg):
     robot, gripper = FakeRobot(), FakeGripper()
     outcome, _ = run(cfg, [oreo_item(), pepero_item()], robot, gripper)
     assert outcome.result['success'] and not outcome.canceled
-    assert [c for c in gripper.calls if c[0] == 'grip'][0][2] == 10.0       # 오레오 힘 10 N
+    oreo_force = cfg['items']['oreo']['grip_force_n']
+    assert [c for c in gripper.calls if c[0] == 'grip'][0][2] == oreo_force   # robot.yaml 오레오 힘
+
+
+def test_goal_grip_uses_item_squeeze(cfg):
+    """계획 goal 로 실행해도 robot.yaml 물건별 덜 닫기 양을 쓴다 (빼빼로 88 − 4)."""
+    goal = plan_goal(plan_msg([pepero_item()]), cfg)
+    grip = [s for s in goal.picks[0].steps if s.kind == 'grip'][0]
+    raw = cfg['items']['pepero']
+    assert grip.width_mm == pytest.approx(raw['size_mm'][1] - raw['grip_squeeze_mm'])
 
 
 def test_grip_check_failure_is_grasp_failed_not_holding(cfg):
@@ -330,7 +340,8 @@ def test_open_max_narrowed_when_finger_hits_neighbor_on_table(cfg):
     # 빼빼로를 110 으로 벌리면 손가락이 물건 옆 12.5 + 두께 10 = 22.5 mm 까지 → 오레오 옆면에 닿음
     goal = plan_goal(plan_msg([pepero_item(1, 'pepero_1', open_width=110.0),
                                oreo_item(2, 'oreo_1', open_width=110.0)]), cfg)
-    assert goal.picks[0].task.open_width_mm == 105.0          # 쥐는 폭 85 + 20
+    pepero_width = cfg['items']['pepero']['size_mm'][1]
+    assert goal.picks[0].task.open_width_mm == pytest.approx(pepero_width + 20.0)   # 쥐는 폭 + 20
     assert any('oreo_1 에 닿음' in w for w in goal.warnings)
 
 
@@ -344,7 +355,8 @@ def test_open_max_kept_when_neighbor_is_lower_than_finger_tips(cfg):
 def test_open_max_narrowed_when_neighbor_taller_than_finger_tips(cfg):
     # 빼빼로 높이 25 (11-28) > 오레오 손끝 20 → 16 mm 옆 빼빼로 옆면에 닿음 → 쥐는 폭 + 20 으로 줄임
     goal = plan_goal(plan_msg([oreo_item(open_width=110.0), pepero_item(open_width=110.0)]), cfg)
-    assert goal.picks[0].task.open_width_mm == 70.0
+    oreo_width = cfg['items']['oreo']['size_mm'][1]
+    assert goal.picks[0].task.open_width_mm == pytest.approx(oreo_width + 20.0)
 
 
 def test_grip_point_offsets_pick_and_place(cfg):
@@ -357,7 +369,8 @@ def test_grip_point_offsets_pick_and_place(cfg):
 
 
 def test_unknown_box_is_not_executed(cfg):
-    goal = plan_goal(plan_msg([oreo_item(), pepero_item()], inner=(211.0, 180.0, 90.0)), cfg)
+    # robot.yaml 에 없는 크기 (11-29 통합으로 1호 B001 이 들어와 1호는 이제 아는 상자)
+    goal = plan_goal(plan_msg([oreo_item(), pepero_item()], inner=(150.0, 150.0, 150.0)), cfg)
     assert goal.picks == [] and goal.failure.instance_id == 'oreo_1'
     assert '상자 불일치' in goal.failure.message
 
