@@ -1,0 +1,165 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>강화학습 알고리즘 · 코드 설명 (yolo_real_1203)</title><style>
+:root{--ink:#172033;--muted:#64748b;--line:#e2e8f0;--bg:#f4f7fb;--card:#fff;--blue:#2563eb;--teal:#0f766e;--orange:#c2410c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Arial,"Noto Sans KR",sans-serif;line-height:1.65}
+main{max-width:1100px;margin:0 auto;padding:34px 22px 60px}header{padding:30px;border-radius:20px;background:#14233d;color:#fff}
+.eyebrow{font-size:12px;letter-spacing:.12em;color:#9db7e5;font-weight:700}h1{font-size:30px;margin:8px 0}header p{margin:6px 0;color:#d8e3f4}
+h2{font-size:21px;margin:36px 0 14px}h3{font-size:16px;margin:18px 0 8px}
+.note{border-left:4px solid var(--blue);background:#eaf1ff;padding:14px 16px;border-radius:8px;margin:14px 0}.warn{border-left-color:#ea580c;background:#fff3e8}
+table{width:100%;border-collapse:collapse;background:#fff;font-size:13px}th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{background:#f1f5f9;color:#475569;white-space:nowrap}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;margin:10px 0}
+code{background:#eef2f7;border-radius:4px;padding:1px 5px;font-size:12.5px}
+pre{background:#0f1a2e;color:#dbe6f7;border-radius:12px;padding:16px;overflow-x:auto;font-size:12.5px;line-height:1.55}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:14px 0}.flow .s{background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:13px;font-weight:700}
+.flow .s.rl{border-color:var(--blue);background:#eaf1ff;color:#1d4ed8}.flow .a{color:var(--muted)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:17px}
+.card h3{margin-top:0}.good{color:var(--teal);font-weight:700}.bad{color:#b91c1c;font-weight:700}
+ul{padding-left:20px}.muted{color:var(--muted);font-size:13px}
+footer{margin-top:34px;padding-top:15px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+@media(max-width:760px){.two{grid-template-columns:1fr}h1{font-size:24px}main{padding:18px 12px 40px}}
+</style></head><body><main>
+<header><div class="eyebrow">PHYSICAL AI · PPO · 적재 계획</div><h1>강화학습 알고리즘 · 코드 설명</h1>
+<p>대상: yolo_real_1203.zip (packing_planner phase2 · demo/test)</p>
+<p>상자에 물건을 담는 <b>순서와 자리</b>를 PPO 로 고른다. 가상 학습한 정책을 시뮬 · 실제 로봇으로 돌려 결과를 점수로 기록하고, 10 에포크마다 PPO 를 한 번 갱신한다.</p></header>
+
+<h2>1. 전체 흐름</h2>
+<div class="flow"><span class="s">음성 주문</span><span class="a">→</span><span class="s">YOLO · CV 인식</span><span class="a">→</span><span class="s rl">정책: 순서 · 자리 선택</span><span class="a">→</span><span class="s">팝업 [네]</span><span class="a">→</span><span class="s">로봇 적재</span><span class="a">→</span><span class="s">CV 결과 확인</span><span class="a">→</span><span class="s rl">물건별 점수 기록 (record)</span><span class="a">→</span><span class="s rl">10 에포크마다 PPO 갱신 (update)</span></div>
+<div class="tablewrap"><table><thead><tr><th>단계</th><th>파일</th><th>하는 일</th></tr></thead><tbody>
+<tr><td>루프</td><td><code>demo/test/yolo_final_loop.py</code></td><td>1 에포크 = 검출 → 계획 → 적재 → 결과. 10 에포크 모이면 갱신 호출</td></tr>
+<tr><td>점수 · 갱신</td><td><code>demo/test/real_rl_update.py</code></td><td><code>record</code>: 결과를 물건별 점수로 저장 · <code>update</code>: 모은 에포크로 PPO 갱신</td></tr>
+<tr><td>환경</td><td><code>packing_planner/phase2.py</code></td><td><code>PackingEnv</code>: 후보 자리 생성 · 놓기 · 되짚기 · 목적함수</td></tr>
+<tr><td>정책 · PPO</td><td><code>packing_planner/phase2_ppo.py</code></td><td><code>TwoPolicy</code> · 관측 · rollout · update</td></tr>
+<tr><td>점수 규칙</td><td><code>packing_planner/phase2_reward.py</code></td><td>가상 · 시뮬 · 실제 로봇이 같은 점수 (item_v6)</td></tr>
+<tr><td>계획 연결</td><td><code>packing_planner/phase2_plan.py</code></td><td>정책 결과를 기존 PlanResult 로 변환, <code>tall_ok</code>(키 큰 물건은 가까운 자리만)</td></tr>
+</tbody></table></div>
+
+<h2>2. 강화학습 정의</h2>
+<div class="tablewrap"><table><thead><tr><th>요소</th><th>내용</th></tr></thead><tbody>
+<tr><td>상태</td><td>상자 안에 놓인 물건(<code>placed</code>) + 남은 물건(<code>remaining</code>) + 상자 크기</td></tr>
+<tr><td>행동</td><td><b>2단계</b> — ① 어떤 물건을 놓을지(순서) → ② 그 물건의 자리 · 자세</td></tr>
+<tr><td>후보 (<code>_choices</code>)</td><td>물건마다 세운 자세 + (쥘 수 있으면) 눕힌 자세. 그리퍼 폭 · 상자 크기 · 충돌 · 지지 검사를 통과한 자리만, 자세당 최대 32개. 무거운 물건부터 묶음으로 정렬</td></tr>
+<tr><td>관측 (23개 / 후보)</td><td>크기 3 · 중심 3 (상자 대비) · 상자 크기 3 · 모양 3 (box / cylinder / hex_prism) · 무게 · 쥐는 폭 · 쥐는 축 · 90° 회전 · 남은 수 · 놓은 수 · 채운 부피 비율 · 여유 간격 · <b>바닥 물건과 XY 거리 · J4 증가 · 바닥 칸 증가</b></td></tr>
+<tr><td>에피소드 끝</td><td>다 담음 / 되짚기 10번 연속 막힘 / (상자에 다 안 들어가는 주문) 더 놓을 자리 없음</td></tr>
+</tbody></table></div>
+
+<h2>3. 정책망 <code>TwoPolicy</code></h2>
+<pre>후보 묶음 (물건별)  ──▶ encoder: Linear(23→48) · tanh · Linear(48→32) · tanh
+                         │
+             물건별 평균 = items      전체 평균 = context
+                         │
+  actor_a( [items, context] )              ──▶ Categorical : 물건 고르기 (순서)
+  actor_b( [후보, context, 고른 물건] )      ──▶ Categorical : 자리 고르기
+
+후보 묶음 ──▶ critic_encoder (따로) ──▶ 평균 ──▶ critic ──▶ 물건 1개당 예상 점수 × 남은 물건 수</pre>
+<div class="two">
+<div class="card"><h3>왜 이렇게 했나</h3><ul>
+<li>후보 수가 매번 달라도 <b>패딩 없이</b> 묶음 리스트 그대로 처리</li>
+<li>자리 선택은 고른 물건 · 전체 상황을 조건으로 받음 (조건부 정책)</li>
+<li>로그 확률 = <code>log π_a(물건) + log π_b(자리)</code></li></ul></div>
+<div class="card"><h3>가치망 설계 (12-01 · 12-02)</h3><ul>
+<li>인코더를 정책과 나눔 → 가치망 오차가 정책 기울기를 흐리지 않게</li>
+<li>‘남은 물건 1개당’ 값을 배우고 개수를 곱함 → 2 ~ 4개 조합의 점수 크기 차이 해결 (이전 오차 6.7 ~ 21)</li>
+<li>입력 20개짜리 예전 파일은 새 입력 3개를 0 으로 채워 읽음</li></ul></div></div>
+
+<h2>4. 보상 · 페널티 정책 (<code>phase2_reward.py</code>, item_v6)</h2>
+<div class="note"><b>불변식: 실패한 물건 ≤ −5 &lt; 0 ≤ 성공한 물건.</b> 점수는 물건마다 매기고(raw), 배울 때 <code>SCALE = 5</code> 로 나눈다.<br>
+성공한 물건 = <code>max(0, 담김 + 순서 + 평평 + 놓기 + 완료 몫 − 감점)</code> · 실패한 물건 = <code>−max(감점 합, 5)</code>. 실패한 물건은 순서 · 평평 · 놓기 · 완료 점수를 받지 않는다.</div>
+
+<h3>4-1. 보상 (성공한 물건이 받는 점수)</h3>
+<div class="tablewrap"><table><thead><tr><th>항목 (상수)</th><th>점수</th><th>판정 기준</th><th>누가 판정</th></tr></thead><tbody>
+<tr><td>담김 <code>LOAD</code></td><td class="good">+10</td><td>물건이 상자에 담기고 집기 실패가 없음. 순서 −5 · 평평 −5 를 같이 받아도 0 아래로 잘리지 않게 받쳐 주는 바닥값 (v3 에서 5 → 10)</td><td>로봇 결과 (가상 학습은 늘 담김으로 봄)</td></tr>
+<tr><td>순서 <code>ORDER</code></td><td>±5</td><td><b>큰 것부터</b>: 부피 기준. 가상 학습은 ‘지금 놓을 수 있는 물건 중 가장 큰 것’을 골랐으면 +5 (<code>order_ok</code>, 못 놓는 물건은 세지 않음). 실제 · 시뮬은 <b>실제로 담긴 물건끼리만</b> 비교 — 뒤에 담긴 물건보다 작으면 −5 (<code>loaded_order</code>). 못 담긴 물건은 비교에서 빠짐</td><td>계획 (부피)</td></tr>
+<tr><td>평평함 <code>FLAT</code></td><td>±5 / 0</td><td>상자 위 깊이 사진에서 놓을 자리 가운데 70% 의 점으로 평면을 맞춰 <b>윗면 기울기 ≤ 8°</b> 이고 <b>높이가 물건 세 변 중 하나와 10 mm 이내</b>면 +5, 아니면 −5. 점이 100개 미만이라 못 보면 0 (<code>box_check.flat_check</code>)</td><td>CV (cv_apply 켰을 때)</td></tr>
+<tr><td>바닥 칸 (J5) <code>FLOOR_CELL_MM</code></td><td class="good">+1 / 30 mm 칸</td><td>이 물건으로 상자 맨 밑이 채워진 면적. 5 mm 칸 수 × 25 / 900 = 30 mm 칸 수. 바닥에 놓으면 약 +4 ~ +16, 위에 쌓으면 0. cv_apply 면 CV 깊이 격자로 센 칸, 아니면 계획 칸</td><td>계획 또는 CV</td></tr>
+<tr><td>감싸는 부피 (J4) <code>J4</code></td><td class="bad">−2 × 증가율</td><td>놓은 물건 전체를 감싸는 직육면체 부피 증가 ÷ 상자 부피 (0 ~ 1). 바닥이 같을 때 더 모아 놓은 쪽을 가르는 작은 값 (최대 −2)</td><td>계획</td></tr>
+<tr><td>완료 <code>DONE</code> + 개선 <code>OBJECTIVE</code></td><td class="good">(+2 + 5 × 개선) ÷ 담은 수</td><td>주문을 <b>모두</b> 담았을 때만. 개선 = 기존 알고리즘 배치 대비 목적함수 개선 (7장, 대략 −1 ~ +2.8). 실제 · 시뮬은 담은 물건 모두에 나눠 주고, 가상 학습은 마지막 물건에 준다</td><td>계획</td></tr>
+</tbody></table></div>
+
+<h3>4-2. 감점 (성공했지만 깎는 점수)</h3>
+<div class="tablewrap"><table><thead><tr><th>항목 (상수)</th><th>점수</th><th>판정 기준</th><th>누가 판정</th></tr></thead><tbody>
+<tr><td>무게 순서 <code>STACK_HEAVY</code></td><td class="bad">−5</td><td>받치는 물건(윗면이 1 mm 이내로 닿고 XY 가 겹침) 중 <b>더 가벼운 것</b>이 있음. 무게가 둘 다 있으면 무게, 없으면 부피로 비교 (<code>_stack_sign = −1</code>)</td><td>계획</td></tr>
+<tr><td>자리 벗어남 <code>MOVED</code></td><td class="bad">0 ~ −5 (눕힌 원통 ×2)</td><td>CV 로 본 계획 자리 칸 중 물건이 보이는 비율 spot. <b>spot ≥ 0.6 이면 0</b>, 아래면 <code>−5 × (0.6 − spot) / 0.6</code>. 눕힌 원통은 굴러가므로 ×2 (<code>ROLL_MULT</code>). 높이 20 mm 미만(마이쮸)은 CV 로 판정 못 해 0</td><td>CV</td></tr>
+<tr><td>바닥 면적 차이 <code>FOOT_DIFF</code></td><td class="bad">−1 / 칸, 최대 −5</td><td>CV 로 잰 바닥 칸 증가와 계획 바닥 칸 증가의 차이 (30 mm 칸). <b>1칸까지는 잡음으로 봐서 뺌</b> (<code>FOOT_TOL</code>). 넘어뜨려 눕힌 · 밀어 붙인 물건이 계획 면적대로 놓였는지 확인</td><td>CV</td></tr>
+<tr><td>다시 집기 <code>RETRY</code></td><td class="bad">−2 / 회</td><td>같은 물건을 바뀐 위치로 다시 집은 횟수 (실행 알림에서 셈)</td><td>로봇 알림</td></tr>
+<tr><td>상자에 걸림 <code>STUCK_PER_S</code></td><td class="bad">−1 / 초</td><td>적재 중 상자에 걸린 시간. 힘 센서 값을 기본으로 사람이 확인 입력</td><td>힘 센서 · 사람</td></tr>
+<tr><td>인식 실패 <code>UNSEEN</code></td><td class="bad">−5</td><td>놓은 뒤 확인(VERIFY)에서 물건이 안 보임</td><td>CV</td></tr>
+<tr><td>계획과 다름 <code>COMPARE</code></td><td class="bad">−5 × (1 − IoU)</td><td>CV 로 본 상자 격자와 계획 격자의 겹침. 완료 점수에서 뺌. 제대로 놓여도 IoU 0.62 ~ 0.75 로 나와 <b>기본은 꺼짐</b> (<code>use_iou</code>)</td><td>CV</td></tr>
+</tbody></table></div>
+
+<h3>4-3. 페널티 (실패한 물건)</h3>
+<div class="tablewrap"><table><thead><tr><th>항목 (상수)</th><th>점수</th><th>판정 기준</th><th>원인 · 학습 가중치 w</th></tr></thead><tbody>
+<tr><td>아예 못 잡음 <code>GRASP.missed</code></td><td class="bad">−15</td><td>실물: 사람이 선택 (카메라 추정 기본값). 시뮬: 물건이 처음 자리에서 <b>15 mm 안</b>에 그대로 있음</td><td>외부 · 0.5 (고장 없는 시뮬은 순서만 1.0)</td></tr>
+<tr><td>잡았다 놓침 <code>GRASP.dropped</code></td><td class="bad">−10</td><td>시뮬: 작업대에서 옮겨졌는데 상자 밖 / 사라짐</td><td>외부 · 0.3 (고장 없는 시뮬은 순서만 1.0)</td></tr>
+<tr><td>집다가 넘어뜨림 <code>tipped</code></td><td class="bad">−10 (dropped)</td><td>시뮬: 작업대에 남은 물건이 <b>15° 넘게 기울거나</b> 옆으로 누움</td><td>외부 · 0.3</td></tr>
+<tr><td>찌그러짐 <code>GRASP.crushed</code></td><td class="bad">−5</td><td>사람이 순서 번호로 입력 (담겼어도 실패로 봄)</td><td>외부 · 0.3</td></tr>
+<tr><td>인식 실패로 끝남 <code>UNSEEN</code></td><td class="bad">−5</td><td>끝 코드 <code>VERIFY_FAILED</code> 이고 집기 실패가 아님</td><td>정책 탓 · 1.0 (시뮬 정답으로 담겼으면 cv_miss · 0)</td></tr>
+<tr><td>작업 멈춤 <code>STOPPED</code></td><td class="bad">−5</td><td>끝 코드 <code>ORDER_CANCELLED</code> (사람 · 장치가 멈춤)</td><td>외부 · 0</td></tr>
+<tr><td>강제 종료 <code>FORCED</code></td><td class="bad">−10 추가</td><td>한 묶음 안에서 <b>멈춤 2회</b> 또는 <b>인식 실패 3회</b>. 멈춤은 −5 대신 −10 (합 −10), 인식 실패는 −5 에 더해 −10 (합 −15)</td><td>위 원인을 따름</td></tr>
+<tr><td>그 밖의 실패 <code>FAIL</code></td><td class="bad">−5 (최소)</td><td>담기지 않았는데 위 종류가 없음 (자리 · 순서 탓으로 봄). 실패 벌점은 아무리 작아도 −5</td><td>정책 탓 · 1.0</td></tr>
+<tr><td>주입 고장 · IK · 건너뜀</td><td>해당 벌점</td><td>시뮬이 넣은 고장, 팔이 닿지 않음, 받쳐 줄 물건이 건너뛰어져 시도 안 함</td><td>외부 · 0 (배우지 않음)</td></tr>
+</tbody></table></div>
+<p class="muted">로봇이 움직이기 전에 끝난 경우(예: UNREACHABLE)는 정책이 고른 자리의 결과가 아니라 배우지 않는다.</p>
+
+<h3>4-4. 주문 · 계획 단계 페널티</h3>
+<div class="tablewrap"><table><thead><tr><th>항목</th><th>점수</th><th>판정 기준</th><th>적용 방식</th></tr></thead><tbody>
+<tr><td>못 담은 물건 <code>LEFT</code></td><td class="bad">−5 / 개</td><td>상자에 다 안 들어가 계획조차 못 한 물건</td><td>마지막 선택에 붙이고 할인율로 앞 선택까지 전해짐 → 공간을 덜 쓰는 배치를 배움</td></tr>
+<tr><td>다 못 담은 가상 롤아웃</td><td class="bad">−5 × 못 담은 비율</td><td>가상 학습에서 막혀 끝남</td><td>모든 선택의 + 점수를 0 으로 자르고 마지막 선택에서 뺌 (<code>unloaded_penalty</code>)</td></tr>
+<tr><td>되짚기 <code>INVALID_PENALTY</code></td><td class="bad">−0.1</td><td>다음 물건을 놓을 자리가 없어 직전 선택을 취소</td><td>취소된 선택의 점수를 −0.1 로 바꿈. 10번 연속이면 포기</td></tr>
+</tbody></table></div>
+
+<h3>4-5. 외부 원인 실패의 학습 방식</h3>
+<p>학습 목표 = <code>w × 벌점 + (1 − w) × 그 자리 예상 점수</code> → 이득 = <code>w × (점수 − 예상)</code>. w = 0 이면 그 선택은 배우지 않고 앞 선택은 예상 점수로 이어진다.
+여러 원인이 겹치면 가장 작은 w. 집기 전에 실패하면 자리 선택은 실행되지 않았으므로 <b>순서(actor_a)만</b> 배운다. 확률을 강제로 내리는 장치(실패 누르기)에는 외부 원인을 넣지 않는다.</p>
+
+<h3>4-6. 계산 예</h3>
+<div class="two">
+<div class="card"><h3>성공 — 큰 것부터 바닥에 평평하게, 마지막 물건 (3개 주문, 개선 +0.2)</h3>
+<pre>담김 10 + 순서 5 + 평평 5
++ 바닥 칸 9 − J4 2×0.1
++ 완료 (2 + 5×0.2) ÷ 3 = +1.0
+= 29.8  → 학습값 29.8 / 5 = 5.96</pre></div>
+<div class="card"><h3>실패 — 잡았다 놓침, 상자에 3초 걸림</h3>
+<pre>놓침 10 + 걸림 3 = 13
+→ −max(13, 5) = −13  → 학습값 −2.6
+원인 외부 (w 0.3): 목표 = 0.3×(−2.6) + 0.7×예상</pre></div></div>
+
+
+<h2>5. 롤아웃 (<code>rollout</code>)</h2>
+<ul>
+<li>정책으로 물건 → 자리를 샘플링 (평가 · 실행 때는 greedy).</li>
+<li>다음 물건을 놓을 자리가 없으면 <b>되짚기</b>: 직전 선택을 취소(<code>undo</code>)하고 그 선택은 −0.1, 같은 상태에서 다시 고르지 않게 기억. 10번 연속이면 포기.</li>
+<li>다 못 담은 주문: 모든 선택 점수를 0 이하로 자르고, 마지막 선택에서 <code>5 × 못 담은 비율</code>을 더 뺌 → 공간을 덜 쓰는 배치를 배움.</li>
+<li>선택마다 <code>[관측, 물건 i, 자리 j, logp, 예상값, 점수]</code>를 저장하고, 화면 · DB 용 내역(<code>env.trace</code>)도 남김.</li>
+</ul>
+
+<h2>6. PPO 갱신 (<code>update</code> · <code>batch_update</code>)</h2>
+<p>기본: <b>GAE (γ 0.99, λ 0.95) · clip 0.8 ~ 1.2 · 엔트로피 보너스 · 정책 / 가치망 기울기 자르기 각각 0.5 · 이득 정규화</b>. 여기에 아래 장치를 붙였다.</p>
+<div class="tablewrap"><table><thead><tr><th>장치</th><th>하는 일</th></tr></thead><tbody>
+<tr><td>실패 누르기 (<code>failed</code> · <code>lower_failed</code>)</td><td>정책 탓 실패의 이득을 −0.5 이하로 고정, 확률(로그)이 0.01 이상 내려갈 때까지 더 누름. 지난 실패(최근 기록)도 같이 누름</td></tr>
+<tr><td>조합 기준 (<code>baseline</code>)</td><td>기준 = (가치망 예상 + 같은 조합의 지난 평균) / 2 → 조합 난이도 차이를 빼고 선택 차이만 봄</td></tr>
+<tr><td>지난 기록 재사용 (<code>replay</code>)</td><td>최근 로컬 기록 중 지금 정책과 가까운 것만 같이 학습. 몫 0.5 → 0.3 → 0 자동 조절, 실패 누르기 · KL 계산에서는 뺌</td></tr>
+<tr><td><code>target_kl</code> 0.08</td><td>정책이 한 번에 이만큼 바뀌면 그 갱신 반복을 멈춤</td></tr>
+<tr><td>가치망 먼저</td><td>갱신 전 가치망 30번 맞춤. 점수 규칙이 바뀐 직후 처음 몇 번은 가치망만(warmup)</td></tr>
+<tr><td>학습률</td><td>정책 7.5e-4 · 순서 머리(actor_a) × 2 · 가치망 1e-3 · 반복 10 (Adam 상태는 파일로 이어 씀)</td></tr>
+<tr><td>엔트로피 가중치</td><td>0.02 → (갱신 10 ~ 30회) → 0.005 로 줄임</td></tr>
+<tr><td>정규화 최소 표준편차</td><td>0.5 — 10 에포크 결과가 비슷할 때 작은 차이를 부풀리지 않게</td></tr>
+<tr><td>안전장치</td><td>값이 유한하지 않으면 저장 안 함. 점수 규칙(<code>LINKED</code>) · 가치망 방식이 바뀌면 가치망 새로 시작</td></tr>
+</tbody></table></div>
+<p class="muted">갱신 출력: loss · value_loss · 엔트로피 전/후 · 고른 확률/무작위 · 실패 선택 확률 변화 · 정책 탓 / 외부 실패율 · 놓기 점수 · replay 몫.</p>
+
+<h2>7. 목적함수 (<code>improvement</code>, floor_j4)</h2>
+<div class="note">팀 결정 (12-01): <b>① 바닥 칸을 최대로 채우고 ② 그중 J4(감싸는 부피)가 가장 작은 배치</b>. 기존 알고리즘 배치(baseline)와 비교한다.<br>
+바닥이 기준보다 적으면 <code>−1 + 2 × 바닥 차이</code> (② 로 메울 수 없음) · 같거나 많으면 <code>2 × 바닥 증가 + J4 감소율(±0.5) + XY 중심 거리 감소(±0.3)</code>.</div>
+
+<h2>8. 앞 보고서 지표와의 연결</h2>
+<div class="tablewrap"><table><thead><tr><th>보고서 지표</th><th>코드에서 의미</th></tr></thead><tbody>
+<tr><td>순서 맞춤 (큰 것부터)</td><td>4-1 순서 점수가 +5 였던 비율 (<code>order_ok</code> · <code>loaded_order</code>)</td></tr>
+<tr><td>고른 확률 / 무작위</td><td>actor_a · actor_b 가 고른 확률이 균등 선택의 몇 배인지 — 정책이 얼마나 모였나</td></tr>
+<tr><td>설명 분산</td><td>가치망(critic)이 실제 점수를 얼마나 설명하나</td></tr>
+<tr><td>정책 탓 / 외부 실패</td><td><code>cause()</code> 가 policy / external 로 나눈 비율</td></tr>
+<tr><td>놓기 점수</td><td><code>placement_points</code> = 바닥 칸 − 2 × J4 (성공한 물건 평균)</td></tr>
+<tr><td>기존 대비 개선</td><td>7장 <code>improvement</code></td></tr>
+</tbody></table></div>
+
+<footer>자료: yolo_real_1203.zip — phase2.py · phase2_ppo.py · phase2_reward.py · phase2_plan.py · real_rl_update.py · yolo_final_loop.py. 생성: 2026-12-04.</footer>
+</main></body></html>

@@ -1,0 +1,62 @@
+{
+ "box_id": "B001",
+ "box_name": "B001",
+ "box_inner_mm": [
+  211.0,
+  180.0,
+  90.0
+ ],
+ "finished": true,
+ "tried": {
+  "B001": true
+ },
+ "steps": [
+  {
+   "step": 1,
+   "instance_id": "chocobi#1",
+   "product_id": "chocobi",
+   "pos_mm": [
+    0.0,
+    15.0,
+    0.0
+   ],
+   "size_mm": [
+    129.0,
+    93.0,
+    77.0
+   ],
+   "actual_pos_mm": [
+    0.0,
+    15.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    129.0,
+    93.0,
+    77.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계획값",
+   "pose": {
+    "axis": "x"
+   }
+  }
+ ],
+ "items_info": {
+  "chocobi#1": {
+   "shape": "hex_prism",
+   "weight_g": 0.0,
+   "temperature": "room",
+   "valuable": false
+  }
+ },
+ "events": [],
+ "result": {
+  "final_json": {
+   "packing_method": "계획 노드 Phase 1 · 최대 1개 · 성공 · 1개 · 문제 0개",
+   "why_this_box": "계획 노드: 물건을 직육면체(바운딩 박스)로 보고, 빈 공간도 직육면체로 나눠 채움. 목표 = 바닥 덮기 + 동작 시간. Phase 1 = 모든 모양을 상자로 봄 · 눕히기 가능 / Phase 2 = 실제 모양 · 둥근 물건 눕히기 금지. 물건 6개 이상이면 exact 대신 EMS."
+  }
+ },
+ "mode": "llm"
+}

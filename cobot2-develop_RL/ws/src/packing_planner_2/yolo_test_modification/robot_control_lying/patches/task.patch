@@ -1,0 +1,12 @@
+--- a/robot_control/robot_control/task.py	2026-12-03 12:37:47.655203470 +0900
++++ b/robot_control/robot_control/task.py	2026-12-03 12:37:47.663219612 +0900
+@@ -39,6 +39,9 @@
+     kind: str = ''
+     grip_axis: str = 'width'
+     grip_offset_mm: tuple[float, float] = (0.0, 0.0)
++    # 작업대에 누운 물건 (2026-12-03): 물건 로컬 축(x=길이, y=폭, z=높이, robot.yaml 순서)의 3D 자세 쿼터니언 (x, y, z, w).
++    #   None = 세워진 물건 (yaw 만). 인지가 이 값을 pose.orientation 으로 보내면 계획 · 제어가 누운 자세로 집는다
++    pose_quat: tuple | None = None
+ 
+     @property
+     def length_mm(self) -> float:

@@ -1,0 +1,136 @@
+{
+ "box_id": "B001",
+ "box_name": "B001 (1호)",
+ "box_inner_mm": [
+  211.0,
+  180.0,
+  90.0
+ ],
+ "finished": true,
+ "tried": {
+  "B001": true
+ },
+ "steps": [
+  {
+   "step": 1,
+   "instance_id": "digestive#1",
+   "product_id": "digestive",
+   "pos_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    70.0,
+    106.0,
+    70.0
+   ],
+   "actual_pos_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    70.0,
+    106.0,
+    70.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "y"
+   }
+  },
+  {
+   "step": 2,
+   "instance_id": "digestive#2",
+   "product_id": "digestive",
+   "pos_mm": [
+    70.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    70.0,
+    106.0,
+    70.0
+   ],
+   "actual_pos_mm": [
+    70.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    70.0,
+    106.0,
+    70.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "y"
+   }
+  },
+  {
+   "step": 3,
+   "instance_id": "digestive#3",
+   "product_id": "digestive",
+   "pos_mm": [
+    140.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    70.0,
+    106.0,
+    70.0
+   ],
+   "actual_pos_mm": [
+    140.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    70.0,
+    106.0,
+    70.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "y"
+   }
+  }
+ ],
+ "items_info": {
+  "digestive#1": {
+   "shape": "cylinder",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "digestive#2": {
+   "shape": "cylinder",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "digestive#3": {
+   "shape": "cylinder",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  }
+ },
+ "mode": "baseline",
+ "events": [],
+ "result": {
+  "final_json": {
+   "packing_method": "실제 모양 · 눕힘 · 축 세로 · 바둑판 · 3개",
+   "why_this_box": "실제 모양 계산: 원 · 정육각형 · 원뿔대의 꽉 차는 무늬(엇갈림 · 벌집 · 위아래 번갈아)를 직접 계산. 눕힌 원은 홈에만 쌓음. 손가락 자리 · 미는 동작은 무시한 상한."
+  }
+ }
+}

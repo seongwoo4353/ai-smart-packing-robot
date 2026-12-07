@@ -1,0 +1,210 @@
+{
+ "box_id": "B003",
+ "box_name": "B003",
+ "box_inner_mm": [
+  340.0,
+  245.0,
+  100.0
+ ],
+ "finished": true,
+ "tried": {
+  "B003": true
+ },
+ "steps": [
+  {
+   "step": 1,
+   "instance_id": "chocobi#1",
+   "product_id": "chocobi",
+   "pos_mm": [
+    15.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    93.0,
+    129.0,
+    77.0
+   ],
+   "actual_pos_mm": [
+    15.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    93.0,
+    129.0,
+    77.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계획값",
+   "pose": {
+    "axis": "y"
+   }
+  },
+  {
+   "step": 2,
+   "instance_id": "chocobi#2",
+   "product_id": "chocobi",
+   "pos_mm": [
+    138.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    77.0,
+    129.0,
+    93.0
+   ],
+   "actual_pos_mm": [
+    138.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    77.0,
+    129.0,
+    93.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "문제: 모서리로 섬",
+   "pose": {
+    "axis": "y"
+   }
+  },
+  {
+   "step": 3,
+   "instance_id": "chocobi#3",
+   "product_id": "chocobi",
+   "pos_mm": [
+    245.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    77.0,
+    129.0,
+    93.0
+   ],
+   "actual_pos_mm": [
+    245.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    77.0,
+    129.0,
+    93.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "문제: 모서리로 섬",
+   "pose": {
+    "axis": "y"
+   }
+  },
+  {
+   "step": 4,
+   "instance_id": "chocobi#4",
+   "product_id": "chocobi",
+   "pos_mm": [
+    0.0,
+    144.0,
+    0.0
+   ],
+   "size_mm": [
+    129.0,
+    77.0,
+    93.0
+   ],
+   "actual_pos_mm": [
+    0.0,
+    144.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    129.0,
+    77.0,
+    93.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "문제: 모서리로 섬",
+   "pose": {
+    "axis": "x"
+   }
+  },
+  {
+   "step": 5,
+   "instance_id": "chocobi#5",
+   "product_id": "chocobi",
+   "pos_mm": [
+    129.0,
+    144.0,
+    0.0
+   ],
+   "size_mm": [
+    129.0,
+    77.0,
+    93.0
+   ],
+   "actual_pos_mm": [
+    129.0,
+    144.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    129.0,
+    77.0,
+    93.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "문제: 모서리로 섬",
+   "pose": {
+    "axis": "x"
+   }
+  }
+ ],
+ "items_info": {
+  "chocobi#1": {
+   "shape": "hex_prism",
+   "weight_g": 0.0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocobi#2": {
+   "shape": "hex_prism",
+   "weight_g": 0.0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocobi#3": {
+   "shape": "hex_prism",
+   "weight_g": 0.0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocobi#4": {
+   "shape": "hex_prism",
+   "weight_g": 0.0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocobi#5": {
+   "shape": "hex_prism",
+   "weight_g": 0.0,
+   "temperature": "room",
+   "valuable": false
+  }
+ },
+ "events": [],
+ "result": {
+  "final_json": {
+   "packing_method": "계획 노드 Phase 1 · 최대 5개 · 성공 · 5개 · 문제 4개",
+   "why_this_box": "계획 노드: 물건을 직육면체(바운딩 박스)로 보고, 빈 공간도 직육면체로 나눠 채움. 목표 = 바닥 덮기 + 동작 시간. Phase 1 = 모든 모양을 상자로 봄 · 눕히기 가능 / Phase 2 = 실제 모양 · 둥근 물건 눕히기 금지. 물건 6개 이상이면 exact 대신 EMS."
+  }
+ },
+ "mode": "llm"
+}

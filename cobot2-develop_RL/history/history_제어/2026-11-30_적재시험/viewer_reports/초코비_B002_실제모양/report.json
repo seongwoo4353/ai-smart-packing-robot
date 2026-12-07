@@ -1,0 +1,209 @@
+{
+ "box_id": "B002",
+ "box_name": "B002 (2호)",
+ "box_inner_mm": [
+  260.0,
+  170.0,
+  150.0
+ ],
+ "finished": true,
+ "tried": {
+  "B002": true
+ },
+ "steps": [
+  {
+   "step": 1,
+   "instance_id": "chocobi#1",
+   "product_id": "chocobi",
+   "pos_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    90.0,
+    77.9,
+    129.0
+   ],
+   "actual_pos_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    90.0,
+    77.9,
+    129.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "state": "계산값",
+   "pose": {
+    "axis": "z"
+   }
+  },
+  {
+   "step": 2,
+   "instance_id": "chocobi#2",
+   "product_id": "chocobi",
+   "pos_mm": [
+    135.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    90.0,
+    77.9,
+    129.0
+   ],
+   "actual_pos_mm": [
+    135.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    90.0,
+    77.9,
+    129.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "state": "계산값",
+   "pose": {
+    "axis": "z"
+   }
+  },
+  {
+   "step": 3,
+   "instance_id": "chocobi#3",
+   "product_id": "chocobi",
+   "pos_mm": [
+    67.5,
+    39.0,
+    0.0
+   ],
+   "size_mm": [
+    90.0,
+    77.9,
+    129.0
+   ],
+   "actual_pos_mm": [
+    67.5,
+    39.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    90.0,
+    77.9,
+    129.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "state": "계산값",
+   "pose": {
+    "axis": "z"
+   }
+  },
+  {
+   "step": 4,
+   "instance_id": "chocobi#4",
+   "product_id": "chocobi",
+   "pos_mm": [
+    0.0,
+    77.9,
+    0.0
+   ],
+   "size_mm": [
+    90.0,
+    77.9,
+    129.0
+   ],
+   "actual_pos_mm": [
+    0.0,
+    77.9,
+    0.0
+   ],
+   "actual_size_mm": [
+    90.0,
+    77.9,
+    129.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "state": "계산값",
+   "pose": {
+    "axis": "z"
+   }
+  },
+  {
+   "step": 5,
+   "instance_id": "chocobi#5",
+   "product_id": "chocobi",
+   "pos_mm": [
+    135.0,
+    77.9,
+    0.0
+   ],
+   "size_mm": [
+    90.0,
+    77.9,
+    129.0
+   ],
+   "actual_pos_mm": [
+    135.0,
+    77.9,
+    0.0
+   ],
+   "actual_size_mm": [
+    90.0,
+    77.9,
+    129.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "state": "계산값",
+   "pose": {
+    "axis": "z"
+   }
+  }
+ ],
+ "items_info": {
+  "chocobi#1": {
+   "shape": "hex_prism",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocobi#2": {
+   "shape": "hex_prism",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocobi#3": {
+   "shape": "hex_prism",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocobi#4": {
+   "shape": "hex_prism",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocobi#5": {
+   "shape": "hex_prism",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  }
+ },
+ "mode": "실제모양",
+ "events": [],
+ "result": {
+  "final_json": {
+   "packing_method": "세움 · 벌집 · 5개"
+  }
+ }
+}

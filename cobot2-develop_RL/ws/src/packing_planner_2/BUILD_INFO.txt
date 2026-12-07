@@ -1,0 +1,5 @@
+Local snapshot commit: fb14bf2e7b885ab06c2d02ba7cda6ecdc1901a63
+Branch: 4kdia_planning
+Source: supplied branch ZIP; remote revision unverified
+Test results: 25 passed, 2 skipped
+Smoke: one CPU update per resolution, synthetic data, not convergence evidence

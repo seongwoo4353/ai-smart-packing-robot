@@ -1,0 +1,98 @@
+{
+ "box_id": "B001",
+ "box_name": "B001 (1호)",
+ "box_inner_mm": [
+  211.0,
+  180.0,
+  90.0
+ ],
+ "finished": true,
+ "tried": {
+  "B001": true
+ },
+ "steps": [
+  {
+   "step": 1,
+   "instance_id": "chocobi#1",
+   "product_id": "chocobi",
+   "pos_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    129.0,
+    90.0,
+    77.9
+   ],
+   "actual_pos_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    129.0,
+    90.0,
+    77.9
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "x"
+   }
+  },
+  {
+   "step": 2,
+   "instance_id": "chocobi#2",
+   "product_id": "chocobi",
+   "pos_mm": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "size_mm": [
+    129.0,
+    90.0,
+    77.9
+   ],
+   "actual_pos_mm": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    129.0,
+    90.0,
+    77.9
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "x"
+   }
+  }
+ ],
+ "items_info": {
+  "chocobi#1": {
+   "shape": "hex_prism",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocobi#2": {
+   "shape": "hex_prism",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  }
+ },
+ "mode": "실제모양",
+ "events": [],
+ "result": {
+  "final_json": {
+   "packing_method": "눕힘(면이 바닥) · 축 가로 · 벌집 · 2개"
+  }
+ }
+}

@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>packing_looping</name>
+  <version>0.1.0</version>
+  <description>새 구조(docs/설계/새구조.html): 감시 루프(주기) + 상황판단 하류 이벤트 기반 작업 지휘. 다른 ws/src 패키지 코드를 import 하지 않는다 (필요한 코드는 복사해 둠: world · planning · motion · llm · hw · seed · ros).</description>
+  <maintainer email="todo@todo.todo">cobot2 team</maintainer>
+  <license>TODO</license>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>dsr_msgs2</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-scipy</exec_depend>
+  <exec_depend>python3-opencv</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <exec_depend>python3-fastapi</exec_depend>
+  <exec_depend>python3-uvicorn</exec_depend>
+  <test_depend>python3-pytest</test_depend>
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

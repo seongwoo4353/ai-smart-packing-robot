@@ -1,0 +1,11 @@
+checkpoints: runs/training
+grid_mm: 5
+python: ../.phase2-venv/bin/python
+robot_host: "192.168.1.100"
+transformer:
+  checkpoint: ../models/checkpoint_best_total.pth
+  factory: "rfdetr_loader:load"
+  python: ~/.venvs/rfdetr/bin/python
+voice: false
+confirm: popup
+ui_port: 8000

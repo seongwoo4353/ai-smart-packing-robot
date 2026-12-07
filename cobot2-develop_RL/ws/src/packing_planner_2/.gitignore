@@ -1,0 +1,10 @@
+# 학습 결과 로그 · 모델 (2026-12-03): 학습할 때마다 바뀌어 저장소에 올리지 않음. 필요하면 ZIP 으로 전달
+results/mujoco_rl_v4/*
+!results/mujoco_rl_v4/.gitignore
+!results/mujoco_rl_v4/README.md
+results/mujoco_rl_v4_data/
+results/mujoco_rl_v5/
+results/mujoco_rl_v6/
+.pytest_cache/
+results/mujoco_rl_v6_old_*/
+results/mujoco_rl_v6_gpu/

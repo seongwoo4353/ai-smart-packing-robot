@@ -1,0 +1,90 @@
+{
+ "PerceptionResult": [
+  {
+   "perception_result_id": "PR001",
+   "order_id": "ORD001",
+   "original_image_path": "/images/original/image001.jpg",
+   "cropped_image_path": "/images/cropped/image001.jpg",
+   "detections": [
+    {
+     "product_id": "P001",
+     "class_name": "egg",
+     "confidence": 0.95,
+     "pose": {
+      "position": {
+       "x": 0.35,
+       "y": 0.12,
+       "z": 0.45
+      },
+      "orientation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "frame_id": "camera_link"
+     }
+    },
+    {
+     "product_id": "P001",
+     "class_name": "egg",
+     "confidence": 0.95,
+     "pose": {
+      "position": {
+       "x": 0.45,
+       "y": 0.12,
+       "z": 0.45
+      },
+      "orientation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "frame_id": "camera_link"
+     }
+    }
+   ]
+  }
+ ],
+ "ProductInstance": [
+  {
+   "instance_id": "INS001",
+   "product_id": "P001",
+   "perception_result_id": "PR001",
+   "instance_pose": {
+    "position": {
+     "x": 0.35,
+     "y": 0.12,
+     "z": 0.45
+    },
+    "orientation": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "w": 1
+    },
+    "frame_id": "camera_link"
+   }
+  },
+  {
+   "instance_id": "INS002",
+   "product_id": "P001",
+   "perception_result_id": "PR001",
+   "instance_pose": {
+    "position": {
+     "x": 0.45,
+     "y": 0.12,
+     "z": 0.45
+    },
+    "orientation": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "w": 1
+    },
+    "frame_id": "camera_link"
+   }
+  }
+ ]
+}

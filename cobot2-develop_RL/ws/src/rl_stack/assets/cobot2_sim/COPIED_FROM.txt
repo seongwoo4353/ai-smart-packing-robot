@@ -1,0 +1,2 @@
+원본: ~/Downloads/cobot2_mujoco_3d/ws/src/cobot2_sim/assets/ (팀원 모방학습 환경), mongo_seed.json 은 packing_planner/config/
+복사일: 2026-12-01. 이 폴더 파일은 수정하지 않음 — 변경은 rl_stack/sim/scene.py 에서 빌드할 때 적용.

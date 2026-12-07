@@ -1,0 +1,26 @@
+--- a/robot_control/test/test_camera_scan.py	2026-12-03 12:37:47.657203613 +0900
++++ b/robot_control/test/test_camera_scan.py	2026-12-03 12:37:47.664591182 +0900
+@@ -151,3 +151,23 @@
+     fixed = scan_items(dets, depth, INTR, tcp, wrong)
+     assert fixed.table_z_measured == pytest.approx(34.5, abs=1.5)
+     assert [o.accepted for o in fixed.objects] == [True, True, True]
++
++
++def test_is_lying():
++    """2026-12-03: 누운 초코픽 (윤곽 119×59 · 높이 60, 세운 65×65×121) = 누움, 세운 물건 · 조금 다른 물건은 아님."""
++    from robot_control.camera_scan import is_lying
++    assert is_lying((119, 59), 60, (65, 65, 121), 30, 15)
++    assert not is_lying((65, 64), 120, (65, 65, 121), 30, 15)
++    assert not is_lying((90, 77), 130, (93, 77, 129), 30, 15)
++
++
++def test_lying_pose_matches_control_footprint():
++    """2026-12-03: 누운 초코픽 → 3D 쿼터니언 · 지금 자세 크기. 제어 footprint 가 같은 크기 · 위 축(높이 아님)을 낸다."""
++    from robot_control.camera_scan import lying_pose
++    from robot_control.perception_adapter import footprint_axes
++    from robot_control.transforms import quat_to_matrix
++    q, now = lying_pose((119, 59), 60, (65, 65, 121), 20.0)
++    assert now == (121.0, 65.0, 65.0)
++    fp = footprint_axes(quat_to_matrix(q), (65, 65, 121))
++    assert fp.size_mm == (121.0, 65.0, 65.0) and fp.up_axis != 2 and abs(fp.yaw_deg - 20.0) < 1e-6
++    assert fp.short_axis != fp.up_axis

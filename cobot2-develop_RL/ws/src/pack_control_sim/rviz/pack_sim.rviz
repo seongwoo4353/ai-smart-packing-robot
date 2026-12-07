@@ -1,0 +1,50 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Cell Size: 0.1
+      Plane Cell Count: 20
+      Reference Frame: <Fixed Frame>
+    - Class: rviz_default_plugins/TF
+      Name: TF
+      Enabled: true
+      Show Names: true
+      Marker Scale: 0.2
+    - Class: rviz_default_plugins/RobotModel
+      Name: RobotModel (두산 실행 시)
+      Enabled: true
+      Description Source: Topic
+      Description Topic:
+        Value: /dsr01/robot_description
+    - Class: rviz_default_plugins/MarkerArray
+      Name: 시뮬레이션 (상자 · 물건 · TCP 경로)
+      Enabled: true
+      Topic:
+        Value: /pack_sim/markers
+        Durability Policy: Transient Local
+    - Class: rviz_default_plugins/MarkerArray
+      Name: 계획 미리 보기 (/plan/markers)
+      Enabled: false
+      Topic:
+        Value: /plan/markers
+        Durability Policy: Transient Local
+  Global Options:
+    Fixed Frame: base_link
+    Background Color: 48; 48; 48
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 1.6
+      Focal Point:
+        X: 0.4
+        Y: -0.25
+        Z: 0.1
+      Pitch: 0.75
+      Yaw: -0.6

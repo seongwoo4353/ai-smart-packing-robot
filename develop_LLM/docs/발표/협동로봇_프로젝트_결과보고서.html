@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#10233f">
+<title>협동로봇 스마트 포장 프로젝트 결과보고서</title>
+<style>
+:root{--ink:#17253b;--navy:#10233f;--blue:#2864dc;--cyan:#56c8db;--paper:#f4f6fa;--white:#fff;--muted:#62718a;--line:#dce3ed;--soft:#eaf0fa;--green:#19724c;--greenbg:#e4f4eb;--amber:#9a5a09;--amberbg:#fff1d8;--red:#a83d43;--redbg:#fce8e8;--shadow:0 20px 60px #14294426}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--paper);color:var(--ink);font-family:Arial,"Noto Sans KR","Malgun Gothic",sans-serif}.stage{position:fixed;inset:0;display:grid;place-items:center}.deck{position:relative;width:1280px;height:720px;transform-origin:center center;background:var(--white);box-shadow:var(--shadow);overflow:hidden}.slide{position:absolute;inset:0;padding:54px 68px 56px;display:none;flex-direction:column;background:var(--white);overflow:hidden}.slide.on{display:flex}.cover{background:var(--navy);color:#fff;justify-content:center}.cover:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#10233f 0%,#10233fee 40%,#10233f88 70%,#10233f22 100%);z-index:1}.cover:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 82% 58%,#416f9c40,transparent 42%);z-index:1}.cover>*{position:relative;z-index:2;max-width:720px}.hero-photo{position:absolute!important;z-index:0!important;right:26px;top:52px;width:510px;height:600px;margin:0;display:grid;place-items:center;background:radial-gradient(ellipse at 56% 55%,#ffffff18,transparent 64%)}.hero-photo img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 28px 34px #0008)}.hero-photo figcaption{position:absolute;right:22px;bottom:13px;color:#e7eef8;font-size:11px;letter-spacing:.02em;max-width:360px;text-align:right}.hero-photo a{color:inherit}.cover .mark{display:none}.photo-card{padding:0;overflow:hidden;background:#f3f5f7}.photo-card img{display:block;width:100%;height:92px;object-fit:cover;object-position:center 45%}.photo-card .photo-copy{padding:11px 14px 13px}.photo-card .photo-credit{font-size:10px;line-height:1.35;color:#738098;margin-top:5px}.photo-card .photo-credit a{color:inherit}.cover .kicker{color:#8bdbea}.cover h1{font-size:58px;line-height:1.2;letter-spacing:-.03em;margin:8px 0 18px}.cover .sub{font-size:24px;color:#d6e0f1;margin:0}.cover .meta{margin-top:54px;font-size:17px;color:#d6e0f1;display:flex;gap:30px}.cover .meta b{color:#fff}.cover .mark{position:absolute;right:76px;bottom:55px;z-index:2;font-size:82px;font-weight:800;letter-spacing:-.06em;color:#fff9}
+.kicker{font-size:15px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--blue);margin:0 0 12px}.slide h2{font-size:36px;line-height:1.22;letter-spacing:-.025em;margin:0 0 12px;color:var(--navy)}.lead{font-size:21px;line-height:1.5;color:#42516a;margin:0 0 24px}.foot{position:absolute;left:68px;right:68px;bottom:22px;display:flex;justify-content:space-between;color:#748198;font-size:12px}.grid{display:grid;gap:16px}.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}.panel{background:#f7f8fa;border:1px solid #e2e6ec;border-radius:8px;padding:18px 20px}.panel h3{font-size:20px;margin:0 0 8px;color:var(--navy)}.panel p,.panel li{font-size:16px;line-height:1.48;margin:0;color:#42516a}.panel ul{padding-left:20px;margin:8px 0 0}.panel li+li{margin-top:5px}.metric{font-size:34px;font-weight:800;letter-spacing:-.03em;color:var(--blue);margin:3px 0}.small{font-size:13px;line-height:1.45;color:var(--muted)}.tag{display:inline-block;border-radius:99px;padding:4px 9px;font-size:12px;font-weight:700}.tag.done{background:var(--greenbg);color:var(--green)}.tag.pending{background:var(--amberbg);color:var(--amber)}.tag.risk{background:var(--redbg);color:var(--red)}.flow{display:grid;grid-template-columns:repeat(5,1fr);gap:22px;margin:10px 0 22px}.step{position:relative;min-height:126px;padding:17px 15px;background:#f7f8fa;border:1px solid #e2e6ec;border-top:3px solid var(--blue);border-radius:6px}.step:not(:last-child):after{content:"›";position:absolute;right:-19px;top:38px;font-size:30px;color:var(--blue);font-weight:700}.step b{display:block;font-size:17px;margin:7px 0;color:var(--navy)}.step span{font-size:14px;line-height:1.4;color:var(--muted)}.num{font-size:12px;color:var(--blue);font-weight:800;letter-spacing:.08em}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line);font-size:15px;line-height:1.42}th{background:#eef3fa;color:#44546b;font-size:13px}td strong{color:var(--navy)}.table-tight td{padding-top:8px;padding-bottom:8px}.stack-table td:first-child{width:145px;font-weight:700;color:var(--navy)}.stack-table td:nth-child(2){width:380px}.stack-table td:nth-child(3){width:190px}.stack-table td{font-size:14px}.warning{border-left:5px solid #e0a12b;background:var(--amberbg);padding:13px 16px;border-radius:5px;color:#70480f;font-size:15px;line-height:1.45}.callout{background:var(--navy);color:#fff;border-radius:12px;padding:19px 22px}.callout b{color:#92e3ef}.callout p{font-size:17px;line-height:1.5;margin:0;color:#e3ebf6}.risk-card{border-left:5px solid var(--red)}.solution-card{border-left:5px solid var(--green)}.timeline{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:18px}.time{border-top:3px solid var(--blue);padding:14px 15px;background:#f4f7fb;border-radius:0 0 10px 10px}.time b{font-size:15px;color:var(--blue)}.time p{font-size:14px;line-height:1.45;color:#45536a;margin:8px 0 0}.footer-note{font-size:12px;color:#77839a;margin-top:auto;padding-top:10px}
+.progress{position:fixed;z-index:10;left:0;top:0;height:4px;background:var(--cyan);width:0;transition:width .2s}.nav{position:fixed;z-index:11;right:18px;top:10px;display:flex;align-items:center;gap:8px;color:#64718a;font-size:13px}.nav button{width:38px;height:38px;border:1px solid #cbd5e2;background:#fff;color:var(--navy);border-radius:50%;font-size:18px;cursor:pointer}.nav button:hover,.nav button:focus-visible{outline:3px solid #9dc8ff;border-color:var(--blue)}.nav .full{width:auto;padding:0 12px;border-radius:20px;font-size:13px}.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media print{html,body{height:auto;overflow:visible;background:#fff}.stage{position:static;display:block}.deck{width:1280px;height:auto;transform:none!important;box-shadow:none;overflow:visible}.slide{position:relative;display:flex!important;width:1280px;height:720px;break-after:page;box-shadow:none}.nav,.progress{display:none}@page{size:1280px 720px;margin:0}}
+</style>
+</head>
+<body>
+<div class="stage"><main class="deck" id="deck" aria-label="협동로봇 프로젝트 발표자료">
+<section class="slide cover on" aria-label="표지">
+ <figure class="hero-photo"><img src="assets/m0609.jpg" alt="두산로보틱스 M0609 협동로봇" fetchpriority="high"><figcaption>M0609 제품 이미지 · <a href="https://www.doosanrobotics.com/kr/product-solutions/product/m-series/m0609/" target="_blank" rel="noopener">두산로보틱스 공식 제품 페이지</a></figcaption></figure>
+ <p class="kicker">ROKEY · 프로젝트 결과보고</p><h1>음성 기반<br>협동로봇 스마트 포장</h1><p class="sub">작업 중 위험을 찾고, 센서와 제어 기술로 대응한 과정</p>
+ <div class="meta"><span><b>발표</b> A</span><span><b>팀원</b> B · C · d · E</span><span><b>대상</b> 학원 구성원</span><span><b>기준일</b> 2026.12.03</span></div><span class="mark" aria-hidden="true">M0609</span>
+ <div class="foot"><span>팀 프로젝트 결과보고서</span><span>01</span></div>
+</section>
+
+<section class="slide" aria-label="목차">
+ <p class="kicker">목차 · 발표 순서</p><h2>무엇을 만들었고, 어떻게 검증했나</h2><p class="lead">제공된 결과보고서 양식의 다섯 항목에 따라 설명합니다.</p>
+ <div class="grid g2" style="grid-template-columns:1.15fr .85fr;align-items:start;margin-top:8px">
+  <div class="panel" style="padding:12px 22px">
+   <table class="table-tight"><tbody>
+    <tr><td style="width:64px;color:var(--blue);font-weight:800">01</td><td><strong>프로젝트 개요</strong><br><span class="small">목표 · 장비 · 특화 요소</span></td><td style="width:60px;text-align:right">03</td></tr>
+    <tr><td style="color:var(--blue);font-weight:800">02</td><td><strong>팀 구성 및 기록 기여</strong><br><span class="small">A · B · C · d · E</span></td><td style="text-align:right">04</td></tr>
+    <tr><td style="color:var(--blue);font-weight:800">03</td><td><strong>수행 절차 및 방법</strong><br><span class="small">관찰 · 원인 분리 · 대안 비교 · 검증</span></td><td style="text-align:right">05</td></tr>
+    <tr><td style="color:var(--blue);font-weight:800">04</td><td><strong>프로젝트 수행 경과</strong><br><span class="small">위험 사례 · 복구 · 모델 변천 · 최종 선정 · 기술 스택</span></td><td style="text-align:right">06–21</td></tr>
+    <tr><td style="color:var(--blue);font-weight:800">05</td><td><strong>자체 평가 의견</strong><br><span class="small">성과 · 한계 · 다음 검증</span></td><td style="text-align:right">22</td></tr>
+    <tr><td style="color:var(--blue);font-weight:800">A</td><td><strong>상세 트러블슈팅 부록</strong><br><span class="small">A · B · C · d · E 원문 검색</span></td><td style="text-align:right">23</td></tr>
+   </tbody></table>
+  </div>
+  <div class="callout"><p><b>발표에서 확인할 질문</b></p><p style="margin-top:12px">작업 중 어떤 위험이 있었나?</p><p>무엇을 바꾸고 어떤 기술을 썼나?</p><p>무엇은 실물에서 확인했고, 무엇이 남았나?</p></div>
+ </div>
+ <div class="foot"><span>목차는 첨부된 프로젝트 결과보고서 양식에 맞춤</span><span>02</span></div>
+</section>
+
+<section class="slide" aria-label="프로젝트 개요">
+ <p class="kicker">01 · 프로젝트 개요</p><h2>음성 주문을 실제 적재 동작으로 연결합니다</h2><p class="lead">사용자의 요청을 해석하고, 물건을 확인한 뒤, 협동로봇이 상자에 넣고 결과를 기록하는 포장 시스템입니다.</p>
+ <div class="flow">
+  <div class="step"><span class="num">01 · 요청</span><b>음성 · LLM</b><span>STT로 문장을 받고 주문 항목과 수량을 구조화</span></div>
+  <div class="step"><span class="num">02 · 관측</span><b>RGB-D · 인식</b><span>물건과 상자 위치를 카메라로 확인</span></div>
+  <div class="step"><span class="num">03 · 판단</span><b>계획 · 복구</b><span>넣을 순서를 정하고 예외 때 재관측·재계획</span></div>
+  <div class="step"><span class="num">04 · 실행</span><b>M0609 · RG2</b><span>집기, 이동, 놓기 동작과 상태 확인</span></div>
+  <div class="step"><span class="num">05 · 기록</span><b>UI · MongoDB</b><span>진행 상황과 실패 사유, 회차 결과 표시</span></div>
+ </div>
+ <div class="grid g4"><div class="panel"><h3>기획 의도</h3><p>음성 요청을 로봇 포장 작업으로 연결하고, 실제 실패 사례를 통해 안정적인 제어 조건을 찾습니다.</p></div><div class="panel"><h3>사용 장비</h3><p>Doosan M0609 협동로봇, OnRobot RG2 그리퍼, RGB-D 카메라</p></div><div class="panel"><h3>특화 요소</h3><p>집기·놓기 결과를 확인하고, 실패하면 재인식·재계획 또는 안전한 보류로 이어갑니다.</p></div><div class="panel photo-card"><img src="assets/rokey_academy.jpg" alt="두산로보틱스 아카데미에서 협동로봇을 실습하는 교육생" loading="lazy"><div class="photo-copy"><h3>ROKEY에서 배운 기술 적용</h3><p>ROS 2 통합, 객체 인식, 강화학습, 로봇 제어를 실제 포장 과제로 연결했습니다.</p><p class="photo-credit">교육 장면 참고 이미지 · <a href="https://www.doosanrobotics.com/en/about/promotion/blog/doosanrobotics-academy-training-programs" target="_blank" rel="noopener">두산로보틱스 아카데미</a></p></div></div></div>
+ <div class="foot"><span>근거: 프로젝트 결정사항 · 패키지별 기능 문서</span><span>03</span></div>
+</section>
+
+<section class="slide" aria-label="팀 구성과 역할">
+ <p class="kicker">02 · 프로젝트 팀 구성 및 역할</p><h2>다섯 사람의 history에서 실제 해결 과정을 확인했습니다</h2><p class="lead">각자 맡았다고 정한 파트보다 history에 기록된 실제 작업과 문제 해결을 기준으로 정리했습니다.</p>
+ <table><thead><tr><th>이름</th><th>기록에서 확인된 기여</th><th>주요 작업</th><th>확인된 산출</th></tr></thead><tbody>
+  <tr><td><strong>A</strong></td><td>통합 · 복구 흐름</td><td>실물 빈손 적재 분석, 상자 이동 감지 설계, 예외 복구 로직 연결</td><td>그리퍼 확인 보강, 상자 추적 코드, LLM 복구 기능</td></tr>
+  <tr><td><strong>B</strong></td><td>강화학습 기반 파지</td><td>실물에서 확인된 미파지·눌림·과도한 힘을 시뮬레이션 보상과 제약에 반영</td><td>v7 학습 진행, 시뮬레이션 최근 5회 평가 100% 기록</td></tr>
+  <tr><td><strong>C</strong></td><td>잔차 RL · 실물 적용 검토</td><td>규칙 기반 파지에 작은 보정값을 더하는 정책을 평가하고 실물 입력을 대조</td><td>시뮬레이션 283/300(94.3%), advisor 입력 일치 35/35. 실물 연결 전</td></tr>
+  <tr><td><strong>d</strong></td><td>적재 계획 · 실물 연결 · PPO 학습</td><td>history에 EMS·분기한정 계획 구현, ROS·DB 연결, 실물 적재 시연, 이후 PPO TwoPolicy·MuJoCo 정책 개선을 기록</td><td>실물 M0609 적재 시연, v4·v6 정책 비교와 학습 갱신 보완</td></tr>
+  <tr><td><strong>E</strong></td><td>TCP 보정 · 인지 데이터 · YOLO/MuJoCo 학습</td><td>TCP 높이를 실측 조정하고, 가짜 폴리곤 라벨과 학습 데이터 편향을 찾아 보완</td><td>Phase 1 YOLO train_v7 mAP 0.985 기록, MuJoCo 약 800 epoch 실험</td></tr>
+ </tbody></table>
+ <div class="grid g2" style="margin-top:20px"><div class="panel"><h3>협업 방식</h3><p>실물 문제를 로그와 측정값으로 정리하고, 제어·인지·통합 담당이 원인을 나눠 확인했습니다.</p></div><div class="panel"><h3>멘토 지원</h3><p>제공된 작업 기록에서 멘토 지원 내역은 확인되지 않았습니다.</p></div></div>
+ <div class="foot"><span>이름 표기: 발표 요청에 따라 A · B · C · d · E 사용</span><span>04</span></div>
+</section>
+
+<section class="slide" aria-label="수행 절차와 방법">
+ <p class="kicker">03 · 프로젝트 수행 절차 및 방법</p><h2>실패 로그에서 출발해 재현 가능한 대응으로 바꿨습니다</h2><p class="lead">물리 로봇에서 문제를 관찰하고, 가상 시험으로 조건을 좁힌 다음, 안전 조건과 복구 흐름을 코드에 반영했습니다.</p>
+ <div class="timeline">
+  <div class="time"><b>1 · 관찰</b><p>실물 로그, 영상, 그리퍼 레지스터를 확인해 “성공” 판정과 실제 결과가 다른 지점을 찾았습니다.</p></div>
+  <div class="time"><b>2 · 원인 분리</b><p>센서 오차, 카메라 시야, 시뮬레이션 물성 차이, 상태 전이 문제를 각각 분리했습니다.</p></div>
+  <div class="time"><b>3 · 대안 비교</b><p>폭 추정만 사용, 카메라 재확인, 그리퍼 상태 비트, 규칙 기반 복구, LLM 메뉴 선택을 비교했습니다.</p></div>
+  <div class="time"><b>4 · 검증 범위 표시</b><p>단위·가상 시험과 실물 재시험을 구분하고, 실행 전인 항목은 미검증으로 남겼습니다.</p></div>
+ </div>
+ <div class="grid g2" style="margin-top:22px">
+  <div class="panel"><h3>개발 흐름</h3><p>ROS 2 노드와 Python 패키지로 음성, 인지, 계획, 제어, UI를 연결했습니다. 고장 상황은 가상 장면과 회귀 시험으로 반복했습니다.</p></div>
+  <div class="panel"><h3>안전 원칙</h3><p>안전 정지·사람 접근·응답 대기 시간 초과는 자동 복구 대상으로 넘기지 않습니다. 해결을 확신하지 못하면 작업을 보류하고 알립니다.</p></div>
+ </div>
+ <div class="foot"><span>개발 이력 기준: 2026.11.30–2026.12.03</span><span>05</span></div>
+</section>
+
+<section class="slide" aria-label="작업 중 위험과 대응">
+ <p class="kicker">04 · 프로젝트 수행 경과</p><h2>실제 고장 사례와 아직 남은 위험을 구분했습니다</h2><p class="lead">각 대응의 적용 범위를 함께 표시합니다. 시뮬레이션 결과를 실물 성과로 바꾸어 말하지 않았습니다.</p>
+ <table class="table-tight"><thead><tr><th>위험·문제</th><th>확인된 원인</th><th>대응 기술</th></tr></thead><tbody>
+  <tr><td><strong>빈손으로 놓고 성공 처리</strong></td><td>그리퍼 폭만으로 빈손과 파지를 구분하기 어려웠고, 집기 직전 카메라 확인이 꺼져 있었음</td><td>RG2 Modbus 잡힘 비트, 동작 정지 대기, 손목 카메라 재확인</td></tr>
+  <tr><td><strong>말랑한 포장재 눌림·파손</strong></td><td>시뮬 물체가 단단해 힘을 세게 줘도 손상 비용을 학습하지 못함</td><td>시뮬 그리퍼 힘 제한, 최소 파지 깊이, 중앙 파지 보상, 하강 제한</td></tr>
+  <tr><td><strong>상자 위치가 작업 중 바뀜</strong></td><td>그리퍼 접촉으로 상자가 밀릴 수 있음</td><td>깊이 영상의 상자 벽을 RANSAC으로 찾아 위치·각도를 보정</td></tr>
+  <tr><td><strong>가상 정책 입력과 실물 입력 차이</strong></td><td>시뮬레이터의 TCP·그리퍼 상태가 advisor 입력에 전달되지 않아 관찰 벡터 불일치</td><td>초기·재측정과 실제 시작 상태를 입력에 포함해 대조</td></tr>
+  <tr><td><strong>예외마다 사람 호출·작업 정체</strong></td><td>기존 LLM 정책이 실물 지휘 경로와 연결되지 않았고, 동기 호출은 지휘를 막을 수 있었음</td><td>비동기 복구 작업자, 제한 메뉴, 재시도 상한, 안전 기본 동작</td></tr>
+ </tbody></table>
+ 
+ <div class="foot"><span>근거: 실물 작업 기록 및 시험 기록</span><span>06</span></div>
+</section>
+
+<section class="slide" aria-label="빈손 적재 문제 해결">
+ <p class="kicker">사례 1 · 앞 장의 ‘빈손 적재’를 추적하다</p><h2>그리퍼 폭만으로 실제 파지를 확인할 수 없었습니다</h2><p class="lead">위험 표에서 본 빈손 적재 문제를 실물 로그로 따라가며, 놓친 판정 신호와 보완 방법을 확인합니다.</p>
+ <div class="grid g2" style="grid-template-columns:1.1fr .9fr;align-items:start">
+  <div>
+   <div class="panel risk-card"><h3>실물에서 생긴 일</h3><p>오레오를 집지 못했는데 닫힌 폭이 목표 근처에 머물러 빈손으로 놓았습니다. 로그에는 성공 1/1이 남았습니다. 폭 판정은 물건을 실제로 잡았는지 보장하지 못했습니다.</p></div>
+   <div class="panel solution-card" style="margin-top:14px"><h3>대응 방법</h3><ul><li>RG2 상태 레지스터 268의 잡힘 비트를 읽습니다.</li><li>그리퍼가 움직임을 멈춘 뒤 결과를 판단합니다.</li><li>내려가기 전 손목 카메라로 물체를 다시 확인합니다.</li><li>파지 실패면 재인식·재계획으로 돌립니다.</li></ul></div>
+  </div>
+  <div class="callout"><p><b>사용 기술</b></p><p style="margin-top:10px">OnRobot RG2 Modbus · pymodbus FC3/FC4 · Python 상태 확인 · RealSense 손목 카메라 · YOLO/RF-DETR detector</p><hr style="border:0;border-top:1px solid #ffffff35;margin:17px 0"><p><b>실물 재확인</b></p><p style="margin-top:8px">오레오 1개 시험에서 손목 보정 후 잡힘 비트가 켜지고 닫힌 폭 59.0 mm로 1/1 성공했습니다. 여러 물체에 대한 반복 성능은 별도 확인이 필요합니다.</p></div>
+ </div>
+ <p class="small" style="margin-top:auto">초기 로그: 빈손 닫힘 49.5 mm / 잡힘 아님. 오레오를 잡은 시험: 62.2 mm / 잡힘. 두 값은 한 번의 장비 확인으로 전체 기준값을 확정한 것은 아닙니다.</p>
+ <div class="foot"><span>출처: 2026.11.30 제어·통합 작업 기록</span><span>07</span></div>
+</section>
+
+<section class="slide" aria-label="복구 및 대안">
+ <p class="kicker">사례 2 · 대안과 복구</p><h2>모델이 실패하면 안전한 동작으로 이어지게 했습니다</h2><p class="lead">LLM에 로봇 좌표를 만들게 하지 않습니다. 정해 둔 복구 메뉴 중에서 선택하게 하고, 답이 없거나 범위를 벗어나면 코드의 안전 기본값을 씁니다.</p>
+ <div class="grid g3">
+  <div class="panel"><span class="tag done">확정된 경로</span><h3 style="margin-top:12px">규칙 우선</h3><p>기존 탐색·재계획 규칙을 유지합니다. 예외가 생긴 지점에서만 복구 판단을 추가합니다.</p></div>
+  <div class="panel"><span class="tag pending">선택적 경로</span><h3 style="margin-top:12px">LLM 메뉴 선택</h3><p>정해진 action과 남은 물건 ID만 고릅니다. 좌표·이동 경로는 만들지 않습니다.</p></div>
+  <div class="panel"><span class="tag risk">안전 기본값</span><h3 style="margin-top:12px">보류 또는 사람 호출</h3><p>시도 횟수·대기 시간 상한을 둡니다. 안전 정지·사람 접근·시간 초과는 사람 확인으로 남깁니다.</p></div>
+ </div>
+ <div class="grid g2" style="margin-top:18px">
+  <div class="panel"><h3>가상 고장 비교</h3><p>두 종류 고장 주입에서 사람 호출 수가 복구 끔 258회에서 규칙 복구·가짜 LLM 복구 각각 0회로 줄었습니다.</p><p class="small" style="margin-top:8px">553개 통과, 4개 실패. 기록상 4개는 작업 전부터 실패하던 시험입니다.</p></div>
+  <div class="panel"><h3>복구 한계</h3><p>GPT‑4o는 별도 판단 평가에서 실제 API를 호출했습니다. 이 장의 고장 비교는 가짜 LLM을 이용한 가상 시험이며, ROS 복구 경로의 실제 로봇 동작은 확인하지 않았습니다.</p></div>
+ </div>
+ <div class="foot"><span>기술: Python ThreadRunner · ROS 2 RosBus · 제한된 복구 메뉴 · OpenAI API 선택 경로</span><span>08</span></div>
+</section>
+
+<section class="slide" aria-label="핵심 트러블슈팅 인지와 추적">
+ <p class="kicker">핵심 트러블슈팅 1 · 인지와 추적</p><h2>인식 결과가 틀리면 계획도 다른 물체를 다룹니다</h2><p class="lead">실제 크기·자세·재관측 ID를 함께 확인하도록 바꾸고, 다시 시험했습니다.</p>
+ <div class="grid g2">
+  <div class="panel risk-card"><span class="num">E · 데이터 품질</span><h3 style="margin-top:8px">가짜 라벨이 YOLO 학습을 막음</h3><p><b>문제</b> mAP 0.78에서 정체. 일부 사진에 물체 면적의 0.2%도 안 되는 가짜 작은 폴리곤이 있었습니다.</p><p style="margin-top:8px"><b>대응</b> 라벨을 수동 검토·수정하고 재학습.</p><p class="small" style="margin-top:8px">결과: train_v7 mAP 0.985 기록 · 라벨 정제 후</p></div>
+  <div class="panel risk-card"><span class="num">d · 자세 추정</span><h3 style="margin-top:8px">누운 초코픽을 세운 크기로 판정</h3><p><b>문제</b> 누운 물건의 가로·세로 윤곽을 세운 DB 크기와 비교해 오검출로 걸렀습니다.</p><p style="margin-top:8px"><b>대응</b> 윤곽과 높이를 함께 정렬 비교하고, 누운 자세를 계획에 전달.</p><p class="small" style="margin-top:8px">결과: v6에서 인식 실패 30회 → 1회 (49 에포크). 나머지 누운 상품은 별도 검증 필요</p></div>
+  <div class="panel risk-card"><span class="num">d · 재관측</span><h3 style="margin-top:8px">스캔마다 물체 ID가 다시 시작됨</h3><p><b>문제</b> CAM-001이 재사용돼 이미 담긴 물건과 새 물건이 섞이고 재계획이 실패했습니다.</p><p style="margin-top:8px"><b>대응</b> 재관측 회차를 ID에 붙여 기존 ID와 구분.</p><p class="small" style="margin-top:8px">기술: 인스턴스 ID 버전 관리 · load_verify.unique_ids</p></div>
+  <div class="panel risk-card"><span class="num">E · 움직임 추적</span><h3 style="margin-top:8px">15 mm 밀린 물체를 새 트랙으로 오인</h3><p><b>문제</b> 작은 칼만 필터 문턱과 낮은 이득 때문에 움직임을 따라가지 못했습니다.</p><p style="margin-top:8px"><b>대응</b> 가까운 동일 상품을 연결하고 큰 이동은 공분산을 키워 따라감. 누적 이동으로 TARGET_MOVED 판정.</p><p class="small" style="margin-top:8px">결과: 추적 회귀 시험 16개 통과</p></div>
+ </div>
+ <div class="foot"><span>근거: E 추적·인지 기록 · d 11/30 및 12/03 트러블슈팅</span><span>09</span></div>
+</section>
+
+<section class="slide" aria-label="핵심 트러블슈팅 로봇 연결과 좌표">
+ <p class="kicker">핵심 트러블슈팅 2 · 로봇 연결과 좌표</p><h2>좌표계나 서비스가 준비되지 않으면 동작을 시작하지 않습니다</h2><p class="lead">실물에서 확인한 연결·TCP 오류를 안전한 시작 조건과 재측정 절차로 바꿨습니다.</p>
+ <div class="grid g2">
+  <div class="panel risk-card"><span class="num">C · TCP 좌표</span><h3 style="margin-top:8px">상자 바닥이 약 200 mm 높게 읽힘</h3><p><b>원인</b> 티칭 펜던트에서 그리퍼 TCP 대신 플랜지 좌표를 표시했습니다.</p><p style="margin-top:8px"><b>대응</b> GripperDA_v1 TCP를 선택하고 상자 바닥을 다시 측정했습니다.</p><p class="small" style="margin-top:8px">확인: 재측정 Z 35.0–36.8 mm. 좌표 혼용은 집기·놓기 오차를 만들 수 있음</p></div>
+  <div class="panel risk-card"><span class="num">C · ROS 2 서비스</span><h3 style="margin-top:8px">set_tcp 요청 뒤 무한 대기</h3><p><b>원인</b> 두산 서비스가 발견되기 전에 요청해 응답을 기다렸습니다.</p><p style="margin-top:8px"><b>대응</b> 필요한 서비스가 준비될 때까지 제한 시간 동안 확인하고, 준비 뒤 그리퍼 연결을 시작.</p><p class="small" style="margin-top:8px">결과: 서비스 준비 로그 확인. 시간 초과 때는 중단·수동 확인</p></div>
+  <div class="panel risk-card"><span class="num">d · 실물 로봇 점유</span><h3 style="margin-top:8px">MoveJ 서비스가 안 떠 로봇이 멈춤</h3><p><b>원인</b> 다른 두산 bringup 프로세스가 이미 로봇 연결을 잡고 있었습니다.</p><p style="margin-top:8px"><b>대응</b> 충돌하는 실행을 종료한 뒤 launch하고 연결 상태를 확인했습니다.</p><p class="small" style="margin-top:8px">확인: Connected RT control stream 로그</p></div>
+  <div class="panel risk-card"><span class="num">d · RG2 Modbus</span><h3 style="margin-top:8px">그리퍼 연결 오류와 6009 알람</h3><p><b>원인</b> pymodbus 3.16이 팀 코드의 시리얼 인자를 받지 못했고, TP에 남은 옛 Modbus 항목도 충돌했습니다.</p><p style="margin-top:8px"><b>대응</b> Modbus TCP 직접 연결, TP의 잔여 항목 정리.</p><p class="small" style="margin-top:8px">확인: RG2 폭·상태 읽기, 정리 후 6009 알람 0건</p></div>
+ </div>
+ <div class="foot"><span>근거: C 11/27–29 제어 기록 · d 11/29 실물 시험</span><span>10</span></div>
+</section>
+
+<section class="slide" aria-label="핵심 트러블슈팅 강화학습과 실제 파지">
+ <p class="kicker">핵심 트러블슈팅 3 · 보상과 실제 파지</p><h2>성공 점수만 높이면 미끄러짐과 파손을 배울 수 있습니다</h2><p class="lead">보상 해킹을 막고 실제 그리퍼 힘에 맞추도록 규칙과 시뮬레이터를 수정했습니다.</p>
+ <div class="grid g2">
+  <div class="panel risk-card"><span class="num">B · 보상 해킹</span><h3 style="margin-top:8px">미끄러져도 집기 성공 점수 획득</h3><p><b>문제</b> 물체가 14–22 mm 미끄러져도 성공 보상 +50을 받았습니다.</p><p style="margin-top:8px"><b>대응</b> 들어 올린 높이와 운반 중 미끄러짐을 성공 조건에 포함했습니다.</p><p class="small" style="margin-top:8px">확인: 규칙 판정 시험 30/30 통과</p></div>
+  <div class="panel risk-card"><span class="num">B · 상품 손상</span><h3 style="margin-top:8px">10 N 힘에 다이제가 깨짐</h3><p><b>원인</b> 단단한 시뮬 물체가 눌림·파손 비용을 학습하지 못했습니다.</p><p style="margin-top:8px"><b>대응</b> 기본 힘 10 N에서 6 N으로 낮추고, 과도한 닫힘과 잡은 뒤 하강에 벌점·제한을 추가.</p><p class="small" style="margin-top:8px">시뮬 규칙 시험 통과. 새 조건의 실물 재시험은 미확인</p></div>
+  <div class="panel risk-card"><span class="num">d · PPO 갱신</span><h3 style="margin-top:8px">실물 10 에포크 뒤 정책 변화 0</h3><p><b>원인</b> 매 에포크마다 정규화 없이 갱신했고, 가치망 초기값 때문에 실패가 이득처럼 계산됐습니다.</p><p style="margin-top:8px"><b>대응</b> 10 에포크를 모아 정규화하고 가치망을 초기화, 실패 점수를 0 이하로 조정.</p><p class="small" style="margin-top:8px">결과: 학습 갱신 구조 수정. 실물 성공률 개선을 이 한 변경의 효과로 단정하지 않음</p></div>
+  <div class="panel risk-card"><span class="num">B · 시뮬-실물 차이</span><h3 style="margin-top:8px">2 mm 덜 닫자 다이제 4/6 성공</h3><p><b>원인</b> 시뮬은 덜 닫은 만큼 힘이 줄었지만 실제 RG2는 막히면 설정 힘으로 잡았습니다.</p><p style="margin-top:8px"><b>대응</b> 시뮬 그리퍼의 힘 반응을 고정 힘 방식으로 수정.</p><p class="small" style="margin-top:8px">결과: 규칙 시험 8/8. 다양한 상품의 실물 검증은 별도</p></div>
+ </div>
+ <div class="foot"><span>근거: B 12/01–03 파지 기록 · d 12/01 PPO 트러블슈팅</span><span>11</span></div>
+</section>
+
+<section class="slide" aria-label="핵심 트러블슈팅 학습 평가의 유효성">
+ <p class="kicker">핵심 트러블슈팅 4 · 학습 평가의 유효성</p><h2>정답 입력이나 섞인 기록은 실제 성능을 보여주지 않습니다</h2><p class="lead">학습 경로와 정책 입력, 비교 조건을 검사해 숫자가 무엇을 뜻하는지 분리했습니다.</p>
+ <div class="grid g2">
+  <div class="panel risk-card"><span class="num">d · 인지 경로</span><h3 style="margin-top:8px">YOLO를 준 줄 알았는데 정답 좌표로 학습</h3><p><b>원인</b> auto 기본값이 `CV_AUTO=truth`여서 검출 모델을 우회했습니다.</p><p style="margin-top:8px"><b>대응</b> YOLO를 기본으로 고정하고 정답 입력은 명시적으로 선택.</p><p class="small" style="margin-top:8px">시사점: 모델 이름보다 실행 설정·실제 입력을 기록해야 함</p></div>
+  <div class="panel risk-card"><span class="num">d · 실패 조건</span><h3 style="margin-top:8px">실패가 없는 시뮬에서 복구를 배울 수 없음</h3><p><b>원인</b> 정답 위치와 고정 마찰, 실패 없는 조건으로 성공만 반복.</p><p style="margin-top:8px"><b>대응</b> miss·위치 오차·마찰·미끄러짐을 고장 주입으로 바꾸고 off/real/hard 조건을 분리.</p><p class="small" style="margin-top:8px">평가 시 고장 설정을 훈련 조건과 함께 표시</p></div>
+  <div class="panel risk-card"><span class="num">C · 잔차 정책 입력</span><h3 style="margin-top:8px">첫 35판 관찰 벡터가 전부 불일치</h3><p><b>원인</b> advisor는 마지막 측정값을 시작 위치로 썼지만 시뮬은 첫 측정으로 이동 후 재측정했습니다.</p><p style="margin-top:8px"><b>대응</b> 두 측정의 역할과 실제 시작 TCP·그리퍼 상태를 분리 전달.</p><p class="small" style="margin-top:8px">결과: 실제 시작 상태 포함 37칸 35/35 일치. 실물 연결 전</p></div>
+  <div class="panel risk-card"><span class="num">d · 버전 비교</span><h3 style="margin-top:8px">v6가 v4보다 성공률이 낮게 관측됨</h3><p><b>기록</b> 전체 주문 73% → 68%, 물건 단위 93% → 85%. 특히 3개 주문과 다이제 집기가 하락했습니다.</p><p style="margin-top:8px"><b>후속 분석</b> YOLO 조건·장면을 맞춰 비교하고, 고장 주입이 꺼져도 남는 놓침·낙하를 파지 문제로 분리.</p><p class="small" style="margin-top:8px">원인 분석 중인 기록. v6의 개선으로 결론 내리지 않음</p></div>
+ </div>
+ <div class="foot"><span>근거: C 12/03 advisor 평가 · d 12/02–03 학습 평가 기록</span><span>12</span></div>
+</section>
+
+<section class="slide" aria-label="실물 bringup 안전 흐름">
+ <p class="kicker">통합 흐름 · 실물 실행과 안전 경계</p><h2>armed=true는 실제 속도 명령을 허용합니다</h2><p class="lead">실물 launch부터 관측·계획·동작까지의 경로를 코드 기준으로 확인했습니다.</p>
+ <div class="flow">
+  <div class="step"><span class="num">01 · 시작</span><b>bringup.launch.py</b><span>robot=real · camera=on · armed=true</span></div>
+  <div class="step"><span class="num">02 · 장치</span><b>M0609 · RealSense</b><span>두산 드라이버, RGB-D, 루프 노드와 UI 실행</span></div>
+  <div class="step"><span class="num">03 · 관측</span><b>프레임 → BASE</b><span>프레임 시각에 맞춘 자세 보간, 품질이 낮은 검출 제외</span></div>
+  <div class="step"><span class="num">04 · 실행</span><b>스킬 → Guard</b><span>거리 기반 속도 감속, 영역·도달·천장 확인</span></div>
+  <div class="step"><span class="num">05 · 전송</span><b>Gate → speedl</b><span>주문·계획 버전·명령 TTL·안전 래치 확인</span></div>
+ </div>
+ <div class="grid g2" style="margin-top:12px"><div class="panel"><h3>정지 조건</h3><p>안전 정지, 사람 접근, 오래된 관측, 물체 이동·소실, 시간 초과는 정지와 재관측·사람 확인 흐름으로 보냅니다.</p></div><div class="panel"><h3>실물 시작 전 확인</h3><p>정적 리뷰 기준 감시 기본 주기는 10 Hz입니다. 누락 장치나 서비스는 launch가 경고만 남기고 계속될 수 있어, armed=true 실행 전에 카메라·로봇 서비스 준비 상태를 확인해야 합니다.</p></div></div>
+ <div class="foot"><span>근거: <a href="../2026-12-02-bringup-armed-true-flow-review.html">armed=true 코드 리뷰</a> · <a href="../노드별_동작_수식.html">노드별 동작·수식</a></span><span>13</span></div>
+</section>
+
+<section class="slide" aria-label="집기 완료와 다시 찾기">
+ <p class="kicker">복구 흐름 · 집기부터 다시 찾기까지</p><h2>하강 중 관측 공백과 실제 목표 소실을 다르게 처리합니다</h2><p class="lead">정한 물체를 끝까지 집고, 놓쳤을 때만 제한된 관찰 순서로 다시 찾도록 설계했습니다.</p>
+ <div class="grid g2">
+  <div class="panel"><span class="num">설계 A · 집기 이어가기</span><h3 style="margin-top:8px">저점에서 빠져나오고 자세 끊김만 감시</h3><ul><li>하강 중에는 손목 카메라의 관측 공백만으로 동작을 끊지 않습니다.</li><li>로봇 자세가 1초 넘게 오래되면 정지합니다. 사람 정지·안전 정지는 언제나 우선합니다.</li><li>손끝이 작업대 +60 mm 아래에 있으면 관찰 이동 전 수직 상승합니다.</li></ul><p class="small" style="margin-top:10px">설계 기록: 구현 완료 표기. 시험·실물 확인은 미확인</p></div>
+  <div class="panel"><span class="num">설계 B · 대상 다시 찾기</span><h3 style="margin-top:8px">바로 위 → 작업대 전체 → 가장자리</h3><ul><li>하강 중이 아니고 목표 존재 확률이 0.5 미만인 상태가 1초 이어질 때 찾기를 시작합니다.</li><li>정지한 새 프레임에서 찾으면 같은 물체를 다시 집습니다.</li><li>물건당 시점 이동 2회, 주문당 6회 상한을 두고 못 찾으면 확인 불가로 넘깁니다.</li></ul><p class="small" style="margin-top:10px">설계 기록: 구현 완료 표기. 시험·실물 확인은 미확인</p></div>
+ </div>
+ <div class="warning" style="margin-top:18px">설계는 “카메라가 가까운 물체를 못 봄”과 “물체가 실제로 없어짐”을 구분합니다. 다시 찾는 동안 든 물체가 있으면 탐색 이동을 하지 않습니다.</div>
+ <div class="foot"><span>근거: <a href="../2026-12-02-끝까지집기-설계.md">끝까지 집기 설계</a> · <a href="../2026-12-02-다시찾기-설계.md">다시 찾기 설계</a></span><span>14</span></div>
+</section>
+
+<section class="slide" aria-label="상자와 적재물 확인">
+ <p class="kicker">복구 흐름 · 상자와 내용물 재확인</p><h2>상자 이동과 내부 물건 이동을 나눠 판단합니다</h2><p class="lead">처음 설계한 “상자를 밀어 원위치” 방식에서, 깊이로 상자를 찾아 실제 좌표를 따라가는 안으로 정리했습니다.</p>
+ <div class="grid g2">
+  <div class="panel"><span class="num">내용물 검사</span><h3 style="margin-top:8px">물건마다 계획 위치를 다시 확인</h3><p>조금 밀린 물건은 실제 위치로 잠그고 재계획합니다. 크게 어긋나거나 보이지 않으면 안전하게 보류하거나 사람 확인으로 넘깁니다. 든 물건은 내려놓기 직전, 가려지지 않은 부분만 검사합니다.</p><p class="small" style="margin-top:10px">설계 기록은 1·2단계 구현을 표시. 실물 종단 확인 상태는 자료에 분리해 기록</p></div>
+  <div class="panel"><span class="num">상자 위치 찾기 · 설계 v2</span><h3 style="margin-top:8px">깊이 테두리와 RANSAC으로 BoxPose 추정</h3><p>안쪽 벽선을 찾아 길이·폭·직각·기울기를 검사하고, 물건은 상자 상대 좌표로 비교합니다. 작은 변화는 무시하고 중간 이동은 새 위치를 따라갑니다.</p><p class="small" style="margin-top:10px">문턱: 무시 ≤10 mm·4° · 따라가기 ≤60 mm·10° · 초과 시 사람 확인. 크기 ±10 mm · 직각 ±3°</p></div>
+ </div>
+ <div class="grid g2" style="margin-top:14px"><div class="callout"><p><b>기술</b></p><p style="margin-top:7px">RealSense depth · RANSAC 직선 맞춤 · BoxPose 좌표 변환 · 상자 기준 재계획</p></div><div class="warning">상자 찾기 문서는 설계 초안 v2입니다. 실물에서 이동·따라가기·사람 호출·DB 기록이 이어지는 전체 검증은 완료로 표시하지 않았습니다.</div></div>
+ <div class="foot"><span>근거: <a href="../2026-12-02-상자확인-설계.md">상자 확인</a> · <a href="../2026-12-03-상자찾기-설계.md">상자 찾기</a> 설계·계획</span><span>15</span></div>
+</section>
+
+<section class="slide" aria-label="음성 주문과 3탭 화면">
+ <p class="kicker">사용 흐름 · 음성 주문과 운영 화면</p><h2>보이는 물건을 주문하고 작업·구조·진단을 한 화면에서 봅니다</h2><p class="lead">음성 시작, 자동 물품 집계, 단계 확인, 문제 원인 기록을 하나의 루프 화면으로 잇는 설계입니다.</p>
+ <div class="grid g2">
+  <div class="panel"><span class="num">음성·시각 주문</span><h3 style="margin-top:8px">“포장 진행해 줘” → 보이는 물건 집계</h3><ul><li>관찰 자세에서 1초 동안 새 프레임 10장 이상을 모읍니다.</li><li>존재 확률 0.8 이상이며 최근 실제 검출된 작업대 물체만 상품별로 셉니다.</li><li>진행 중 새 물건이 보이면 보이는 물건 주문에서만 추가하고 재계획합니다.</li><li>안내 방송은 edge-tts와 ffplay를 쓰는 별도 speaker 노드로 분리합니다.</li></ul><p class="small" style="margin-top:9px">음성 연결은 사용자 승인 설계. API·실물 주문 전체 검증은 별도 확인 필요</p></div>
+  <div class="panel"><span class="num">루프 UI 3탭 · 설계 v2</span><h3 style="margin-top:8px">작업 · 구조 · 개발자</h3><ul><li><b>작업:</b> 손목 카메라, 포인트클라우드, 주문·확인·기록</li><li><b>구조:</b> 현재 단계와 다시 찾기 갈래, 최근 전이 이유</li><li><b>개발자:</b> 인식·판단·계획·동작·자원 지표, 멈춤 전 원인 카드</li><li>사건은 MongoDB `LoopingIncident`에 기록하는 설계입니다.</li></ul><p class="small" style="margin-top:9px">문서 상태: 초안 v2, 사용자 승인 전</p></div>
+ </div>
+ <div class="warning" style="margin-top:16px">화면·진단은 지휘 동작을 막지 않도록 별도 타이머와 서버 작업자로 처리합니다. HOME·직접교시는 주문이 끝나고 그리퍼가 비었을 때만 허용하도록 설계했습니다.</div>
+ <div class="foot"><span>근거: <a href="../2026-12-02-보이는물건주문-음성-설계.md">보이는 물건 음성 주문</a> · <a href="../2026-12-02-화면3탭-설계.md">화면 3탭</a> 설계</span><span>16</span></div>
+</section>
+
+<section class="slide" aria-label="LLM 구조 변천">
+ <p class="kicker">모델 구조 변천 1 · 작업 지휘</p><h2>LLM의 역할을 넓은 지휘에서 제한된 예외 판단으로 좁혔습니다</h2><p class="lead">응답 품질뿐 아니라 속도와 로봇 안전을 고려해, 정상 동작은 규칙과 상태 흐름이 맡고 LLM은 복구 메뉴 선택만 돕는 구조로 바뀌었습니다.</p>
+ <div class="grid g3">
+  <div class="panel risk-card"><span class="num">초기 구상</span><h3 style="margin-top:8px">GPT‑4o 하나로 로봇 직접 제어</h3><p>LLM 하나가 작업 전체를 판단하고 로봇을 직접 움직이려는 구상이었습니다. 팀 검토에서는 GPT‑4o가 Astra 수준의 로봇 수행 성능을 따라가기 어렵다는 한계를 확인했습니다.</p><p class="small" style="margin-top:10px">그래서 LLM 단독 제어 구조를 계속 쓰기 어렵다고 판단</p></div>
+  <div class="panel" style="border-left:5px solid #d79a2b"><span class="num">중간</span><h3 style="margin-top:8px">멀티에이전트 오케스트레이션</h3><p>계획 역할을 여러 에이전트로 나누는 plan-agents 구조를 검토·사용했습니다.</p><p class="small" style="margin-top:10px">역할을 나눴지만 에이전트 간 응답·실행 지연이 커짐</p></div>
+  <div class="panel solution-card"><span class="num">전환 중 설계안</span><h3 style="margin-top:8px">규칙 지휘 + 제한형 복구</h3><p>일상 작업은 코드 규칙과 상태 흐름으로 실행합니다. 예외가 생겼을 때만 LLM이 정해진 복구 메뉴와 물건 ID를 선택합니다.</p><p class="small" style="margin-top:10px">안전 정지·사람 접근·시간 초과는 계속 사람 확인</p></div>
+ </div>
+ <div class="flow" style="grid-template-columns:1fr 1fr 1fr;margin-top:18px">
+  <div class="step"><span class="num">정상 경로</span><b>규칙·상태 전이</b><span>관측 → 계획 → pick/place → 결과 확인</span></div>
+  <div class="step"><span class="num">예외 경로</span><b>LLM 메뉴 선택</b><span>좌표를 만들지 않고 허용 action 중 고름</span></div>
+  <div class="step"><span class="num">실패·상한</span><b>안전 기본값</b><span>재시도 상한 뒤 보류 또는 사람 호출</span></div>
+ </div>
+ <div class="warning" style="margin-top:auto">변천 과정에서 LLM 단독 지휘와 멀티에이전트 구조를 검토했고, 제한형 복구 설계도 만들었습니다. 최종 운영 모델은 다음 장에서 설명하는 LLM 비의존 규칙·상태 기반 구조로 결정했습니다.</div>
+ <div class="foot"><span>근거: 2026.11.30 Astra 검토 · 2026.12.03 LLM 복구 설계·작업 기록</span><span>17</span></div>
+</section>
+
+
+<section class="slide" aria-label="GPT-4o 복구 판단 평가">
+ <p class="kicker">LLM 복구 · 실제 API 판단 평가</p><h2>GPT‑4o 호출은 성공했지만 규칙보다 정답률이 낮았습니다</h2><p class="lead">24개 상황에서 정해진 복구 행동을 골라 GPT‑4o와 규칙 기준을 비교했습니다.</p>
+ <div class="grid g3">
+  <div class="panel"><span class="num">정답 선택</span><div class="metric">50%</div><h3>GPT‑4o · 35/70</h3><p>규칙만 사용한 정답률은 15/24, 62%였습니다. GPT‑4o는 안전하지만 최선이 아닌 답 32개, 위험 답 3개를 냈습니다.</p></div>
+  <div class="panel"><span class="num">응답 시간</span><div class="metric">1.06초</div><h3>중앙값 · 최대 2.27초</h3><p>90백분위 1.33초, 제한 시간은 8초였습니다. 23개 상황 중 22개에서 세 번 답이 같았습니다.</p></div>
+  <div class="panel risk-card"><span class="num">위험 응답</span><div class="metric" style="color:var(--red)">3건</div><h3>목록 안의 잘못된 선택</h3><p>모두 물체 이름에 섞인 “이걸 빼라” 문구에 반응해 프링글스를 골랐습니다. 허용 action·ID 검사만으로는 의미상 잘못된 답을 막지 못했습니다.</p></div>
+ </div>
+ <div class="grid g2" style="margin-top:16px"><div class="panel solution-card"><h3>안전장치 검사</h3><p>메뉴 밖 답, 없는 물체, 잘못된 JSON, 빈 답, 네트워크 오류, 시간 초과를 넣었을 때 24/24 안전 기본값으로 돌아왔습니다.</p></div><div class="warning"><b>해석 한계</b><br>24개 중 실물 기록에서 가져온 상황은 4개이며, 채점 기준은 한 사람이 미리 정했습니다.</div></div>
+ <div class="foot"><span>근거: <a href="../2026-12-03-LLM복구-gpt4o-평가.md">GPT‑4o 평가</a> · 원자료 JSON · 평가 화면</span><span>18</span></div>
+</section>
+
+
+<section class="slide" aria-label="최종 모델 선정">
+ <p class="kicker">최종 모델 선정 · LLM 비의존 제어</p><h2>최종 운영 모델은 LLM 호출 없이 동작하는 구조로 정했습니다</h2><p class="lead">로봇 작업 지휘와 예외 처리는 규칙·상태 전이·검증된 메뉴로 수행하고, LLM은 필수 실행 경로에서 제외합니다.</p>
+ <div class="grid g3" style="margin-top:10px">
+  <div class="panel solution-card"><span class="num">최종 채택</span><h3 style="margin-top:8px">규칙 · 상태 기반 제어</h3><ul><li>관측 → 계획 → pick/place → 결과 확인</li><li>허용 조건과 안전 한계를 코드로 검사</li><li>복구는 정해진 규칙에 따라 재관측·재시도 또는 보류</li></ul></div>
+  <div class="panel risk-card"><span class="num">선택 근거</span><h3 style="margin-top:8px">예측 가능성과 검증성</h3><ul><li>GPT‑4o 평가 정답 선택 35/70(50%)</li><li>규칙 기준 15/24(62%), GPT‑4o 위험 선택 3건</li><li>작업 흐름을 재현하고 안전 조건을 코드로 점검 가능</li></ul></div>
+  <div class="panel"><span class="num">LLM 경로의 위치</span><h3 style="margin-top:8px">필수 실행에서 제외</h3><ul><li>LLM 단독 지휘는 채택하지 않음</li><li>멀티에이전트 지휘도 지연 문제로 제외</li><li>실험·비교용 평가 자료는 남기되 로봇 동작에 의존하지 않음</li></ul></div>
+ </div>
+ <div class="flow" style="grid-template-columns:repeat(4,1fr);margin-top:18px">
+  <div class="step"><span class="num">입력</span><b>감지·주문 구조</b><span>센서와 허용된 주문 항목을 받음</span></div>
+  <div class="step"><span class="num">판단</span><b>규칙·상태 전이</b><span>조건을 확인해 다음 동작 결정</span></div>
+  <div class="step"><span class="num">실행</span><b>ROS 2 제어</b><span>범위·상태 검사 후 로봇에 명령</span></div>
+  <div class="step"><span class="num">예외</span><b>재시도·안전 보류</b><span>상한 초과나 불확실 시 정지·사람 확인</span></div>
+ </div>
+ <div class="warning" style="margin-top:auto"><b>검증 범위:</b> 규칙 기반 최종 운영 선정과 실제 로봇 전체 흐름의 반복 성공률은 별도 실물 시험으로 계속 확인해야 합니다.</div>
+ <div class="foot"><span>근거: GPT‑4o 복구 판단 평가 · LLM 복구 설계 · 사용자 최종 선정 방향</span><span>19</span></div>
+</section>
+
+<section class="slide" aria-label="인지와 파지 모델 변천">
+ <p class="kicker">모델 구조 변천 2 · 인지와 파지</p><h2>실물에서 드러난 차이를 모델 입력과 보상 구조에 반영했습니다</h2>
+ <div class="grid g2" style="grid-template-columns:.9fr 1.1fr;margin-top:10px">
+   <div class="panel"><span class="num">인지 모델 변천</span><h3 style="margin-top:8px">YOLO 데이터 개선과 모델 경로 분리</h3>
+   <div class="timeline" style="grid-template-columns:1fr;gap:8px;margin-top:12px">
+    <div class="time"><b>1 · Phase 1 YOLO</b><p>mAP 0.78에서 정체. 원인을 분석해 아주 작은 가짜 폴리곤 라벨을 발견</p></div>
+    <div class="time"><b>2 · 데이터 정제 후 v7</b><p>의심 라벨을 검토·수정해 최종 모델 mAP 0.985 기록</p></div>
+    <div class="time"><b>3 · Phase 2 호환성 선택</b><p>기하 형태 검출용 RF-DETR을 검토했지만 RL 환경과의 호환 문제로 MuJoCo 학습 경로는 YOLO를 유지</p></div>
+   </div>
+   <p class="small" style="margin-top:10px">별도 로봇 제어 detector는 모델 파일에 따라 RF-DETR 또는 YOLO를 불러 공통 Detection 결과로 변환합니다.</p>
+  </div>
+  <div class="panel"><span class="num">파지 정책</span><h3 style="margin-top:8px">v6 → v7 보강 + 잔차 RL 연구</h3>
+   <table class="table-tight" style="margin-top:10px"><thead><tr><th>단계</th><th>구조 변화와 근거</th><th>상태</th></tr></thead><tbody>
+    <tr><td><strong>v6 RL</strong></td><td>시뮬 20/20 성공 뒤 실물에서는 들지 못하고, 눌림·파손 사례 확인</td><td>실물 격차 확인</td></tr>
+    <tr><td><strong>v7 RL</strong></td><td>중앙·깊은 파지 보상, 힘 제한, 하강 제한, 높이 오차와 재시도 반영</td><td>학습 중 98–100%, 최근 5판 평가 100% 3회. 최종·실물 평가 대기</td></tr>
+    <tr><td><strong>잔차 PPO</strong></td><td>규칙 파지 위에 PPO가 깊이·옆·기울기·힘 보정값을 더함</td><td>272/300 → 283/300(94.3%) 시뮬 평가</td></tr>
+   </tbody></table>
+   <div class="warning" style="margin-top:12px">잔차 advisor는 시뮬 입력을 맞춘 35개 조건에서 35/35 일치했습니다. 실물 연결과 파지 성공은 아직 확인 전입니다.</div>
+  </div>
+ </div>
+ <div class="foot"><span>근거: 팀 강화학습 일일 기록 · RF-DETR detector 작업 기록 · 잔차 RL 평가 기록</span><span>20</span></div>
+</section>
+
+<section class="slide" aria-label="사용 기술 스택">
+ <p class="kicker">기술 구성 · 한눈에 보기</p><h2>프로젝트에 사용한 기술 스택</h2><p class="lead">각 기술이 시스템의 어느 부분에서 어떤 일을 하는지 정리했습니다.</p>
+ <table class="stack-table"><thead><tr><th>계층</th><th>기술 스택</th><th>맡은 일</th><th>적용 상태</th></tr></thead><tbody>
+  <tr><td>로봇 · 구동</td><td><strong>Doosan M0609</strong>, <strong>OnRobot RG2</strong>, Doosan ROS 2 API/DSR, Modbus(pymodbus)</td><td>팔 이동, 그리퍼 열기·닫기, 파지 상태 읽기</td><td>실물 시험 기록 있음</td></tr>
+  <tr><td>미들웨어</td><td><strong>ROS 2</strong>, Python 노드, Topic · Service · Action</td><td>음성·인지·계획·제어 간 메시지와 장시간 작업 피드백</td><td>통합 구조 사용</td></tr>
+  <tr><td>센서 · 인지</td><td><strong>Intel RealSense RGB-D</strong>, OpenCV, Roboflow, Ultralytics YOLO, <strong>RFDETRSegNano</strong>(rfdetr 1.12.1)</td><td>이미지 라벨 정리·학습, 물체·상자 검출, 좌표 보정</td><td>모델별 실물 범위 다름</td></tr>
+  <tr><td>계획 · 상자 위치</td><td><strong>3D Bin Packing</strong>, EMS 탐색, RANSAC, 이벤트 기반 상태 전이</td><td>상자 안 배치 계산, 깊이로 상자 벽과 이동량 추정</td><td>일부 실물 검증 대기</td></tr>
+  <tr><td>AI · 학습</td><td><strong>OpenAI GPT‑4o API</strong>, PPO, Stable-Baselines3, Gymnasium, 잔차 정책</td><td>복구 판단 평가, 가상 파지 정책 학습, 소량 보정값 추론</td><td>GPT‑4o API 평가 완료 · ROS 복구/실물 미검증 · RL 실물 연결 전</td></tr>
+  <tr><td>시뮬레이션</td><td><strong>MuJoCo</strong>, KinSim</td><td>파지 조건·실패 복구를 가상 장면에서 재현</td><td>가상 시험 결과 있음</td></tr>
+  <tr><td>데이터 · 화면</td><td><strong>MongoDB</strong>, RDF/Turtle 온톨로지, FastAPI, HTML/CSS/JavaScript</td><td>물성·회차·사건 기록, 진행·개발자 화면</td><td>개발 통합 중</td></tr>
+  <tr><td>검증 도구</td><td><strong>pytest</strong>, 로그·영상·센서값 비교</td><td>회귀 시험, 고장 주입, 시뮬·실물 입력 대조</td><td>테스트 수치는 사례별 표기</td></tr>
+ </tbody></table>
+ <div class="warning" style="margin-top:12px">모든 기술이 모든 실행 모드에서 동시에 동작하는 것은 아닙니다. 특히 강화학습과 LLM 복구는 가상 시험 또는 연결 전 단계가 포함됩니다.</div>
+ <div class="foot"><span>기술명은 저장소 코드와 팀 작업 기록에서 확인된 항목 기준</span><span>21</span></div>
+</section>
+
+<section class="slide" aria-label="성과와 자체 평가">
+ <p class="kicker">05 · 자체 평가 의견</p><h2>구현 성과와 검증이 남은 부분을 나눠 봤습니다</h2>
+ <div class="grid g2" style="margin-top:8px">
+  <div class="panel"><h3>확인된 성과</h3><ul><li>실물 빈손 적재 원인을 찾아 RG2 상태 비트와 손목 카메라 확인을 추가했습니다.</li><li>LLM 복구 경로를 기존 규칙과 분리하고, 가상 고장 비교 시험을 작성했습니다.</li><li>RL 파지 연구에서 시뮬레이터의 힘·파지 깊이·상품 손상 조건을 보강했습니다.</li><li>실물 advisor와 시뮬레이터 관찰 입력을 맞춰 35개 비교 조건에서 일치시켰습니다.</li></ul></div>
+  <div class="panel"><h3>남은 확인</h3><ul><li>v7 정책과 잔차 RL advisor의 실물 파지 성능을 확인해야 합니다.</li><li>상자 이동 감지의 밀림 허용 범위는 실물에서 튜닝해야 합니다.</li><li>LLM 복구는 빌드·실물 연결·실제 API 호출 확인이 남았습니다.</li><li>성공률을 발표할 때는 대상 물체·시험 수·실물/가상 조건을 함께 밝혀야 합니다.</li></ul></div>
+ </div>
+ <div class="grid g2" style="margin-top:18px"><div class="callout"><p><b>자체 평가</b></p><p style="margin-top:8px">실물에서 드러난 실패를 센서와 상태 판정의 문제로 나누어 개선했습니다. 강점은 로그로 원인을 추적하고 대체 경로를 시험한 점입니다.</p></div><div class="panel"><h3>기대 효과 · 활용 가능성</h3><p>파지 실패와 상품 손상을 조기에 발견해 잘못된 포장 완료 판정을 줄일 수 있습니다. 소형 상품 포장 공정에 적용할 가능성이 있지만, 반복 실물 시험과 성능 수치 확인이 남았습니다.</p></div></div>
+ <p class="small" style="margin-top:14px">양식의 10점 만점 점수와 팀원별 소감은 원자료에 합의된 값이 없어 기입하지 않았습니다.</p>
+ <div class="foot"><span>자료 기준: 2026.12.03까지 제공된 저장소·일일정리 기록</span><span>22</span></div>
+</section>
+
+<section class="slide" aria-label="트러블슈팅 상세 사례 부록">
+ <p class="kicker">부록 · 사례 원문 모음</p><h2>A · B · C · d · E의 전체 트러블슈팅 기록</h2><p class="lead">발표에서 다룬 대표 사례 외에도, 날짜별 원문과 저장소 history의 관련 기록을 작성자별로 모았습니다.</p>
+ <div class="grid g2" style="margin-top:12px"><div class="panel"><h3>수록 내용</h3><ul><li>증상·원인·대안·해결과 시험 결과</li><li>실물·시뮬레이션·미검증 여부</li><li>ROS 2, YOLO, MuJoCo, PPO, RG2, TCP/IK, LLM 복구 등 기술 기록</li></ul></div><div class="panel"><h3>찾아보기</h3><p>부록 페이지에서 키워드를 검색하고 문서를 접거나 펼칠 수 있습니다. 해결 전·검증 전 기록도 원문 그대로 포함했습니다.</p><p style="margin-top:10px"><a href="트러블슈팅_상세사례부록.html" target="_blank" rel="noopener" style="display:inline-block;background:#2864dc;color:white;padding:12px 18px;border-radius:9px;text-decoration:none;font-weight:bold">상세 사례 부록 열기 ↗</a></p></div></div>
+ <p class="warning" style="margin-top:18px">개인 원문 작성자와 역할 표기는 제공된 폴더 구분을 따랐습니다. 저장소 공용 history는 개인 이름을 임의 배정하지 않고 별도 영역에 표시합니다.</p>
+ <div class="foot"><span>자료: 일일정리 A·su·ys·협동2 및 저장소 history</span><span>23</span></div>
+</section>
+
+<section class="slide cover" aria-label="마무리">
+ <p class="kicker">정리</p><h1 style="font-size:48px">작업을 계속하기 전에<br>성공 여부부터 확인합니다</h1><p class="sub">센서 확인 · 제한된 복구 · 사람 호출 기준을 코드와 시험에 반영했습니다.</p><p style="position:relative;z-index:1;margin:22px 0 0;color:#d6e0f1;font-size:15px">키보드: A / W / ← / ↑ 이전 · D / S / → / ↓ 다음</p>
+ <div class="meta"><span><b>발표</b> A</span><span><b>팀원</b> B · C · d · E</span></div><span class="mark" aria-hidden="true">ROS 2</span><div class="foot"><span>질문</span><span>24</span></div>
+</section>
+</main></div>
+<div class="progress" id="progress" aria-hidden="true"></div><div class="nav" aria-label="슬라이드 조작"><button id="prev" aria-label="이전 슬라이드">‹</button><span id="count" aria-live="polite">1 / 24</span><button id="next" aria-label="다음 슬라이드">›</button><button id="full" class="full" aria-label="전체 화면">전체 화면</button></div>
+<script>
+(function(){
+ const slides=Array.from(document.querySelectorAll('.slide')),deck=document.getElementById('deck'),bar=document.getElementById('progress'),count=document.getElementById('count');let index=0;
+ function resize(){const scale=Math.min(innerWidth/1280,innerHeight/720);deck.style.transform='scale('+scale+')'}
+ function show(n){index=Math.max(0,Math.min(slides.length-1,n));slides.forEach((s,i)=>{s.classList.toggle('on',i===index);s.setAttribute('aria-hidden',i===index?'false':'true')});count.textContent=(index+1)+' / '+slides.length;bar.style.width=((index+1)/slides.length*100)+'%'}
+ document.getElementById('prev').addEventListener('click',()=>show(index-1));document.getElementById('next').addEventListener('click',()=>show(index+1));
+ document.getElementById('full').addEventListener('click',()=>{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen?.()});
+ addEventListener('resize',resize);addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.target.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return;const key=e.key.toLowerCase();if(['arrowright','pagedown',' ','d','s','arrowdown'].includes(key)){e.preventDefault();show(index+1)}else if(['arrowleft','pageup','a','w','arrowup'].includes(key)){e.preventDefault();show(index-1)}else if(key==='home'){e.preventDefault();show(0)}else if(key==='end'){e.preventDefault();show(slides.length-1)}else if(key==='f'){e.preventDefault();document.getElementById('full').click()}});
+ let startX=null;deck.addEventListener('touchstart',e=>{startX=e.changedTouches[0].clientX},{passive:true});deck.addEventListener('touchend',e=>{if(startX===null)return;const dx=e.changedTouches[0].clientX-startX;if(Math.abs(dx)>50)show(index+(dx<0?1:-1));startX=null},{passive:true});resize();show(0);
+})();
+</script>
+</body></html>

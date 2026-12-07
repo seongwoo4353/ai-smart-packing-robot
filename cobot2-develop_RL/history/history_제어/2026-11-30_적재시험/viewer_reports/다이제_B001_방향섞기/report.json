@@ -1,0 +1,172 @@
+{
+ "box_id": "B001",
+ "box_name": "B001 (1호)",
+ "box_inner_mm": [
+  211.0,
+  180.0,
+  90.0
+ ],
+ "finished": true,
+ "tried": {
+  "B001": true
+ },
+ "steps": [
+  {
+   "step": 1,
+   "instance_id": "digestive#1",
+   "product_id": "digestive",
+   "pos_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    70.0,
+    106.0,
+    70.0
+   ],
+   "actual_pos_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    70.0,
+    106.0,
+    70.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "y"
+   }
+  },
+  {
+   "step": 2,
+   "instance_id": "digestive#2",
+   "product_id": "digestive",
+   "pos_mm": [
+    70.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    106.0,
+    70.0,
+    70.0
+   ],
+   "actual_pos_mm": [
+    70.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    106.0,
+    70.0,
+    70.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "x"
+   }
+  },
+  {
+   "step": 3,
+   "instance_id": "digestive#3",
+   "product_id": "digestive",
+   "pos_mm": [
+    70.0,
+    70.0,
+    0.0
+   ],
+   "size_mm": [
+    70.0,
+    106.0,
+    70.0
+   ],
+   "actual_pos_mm": [
+    70.0,
+    70.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    70.0,
+    106.0,
+    70.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "y"
+   }
+  },
+  {
+   "step": 4,
+   "instance_id": "digestive#4",
+   "product_id": "digestive",
+   "pos_mm": [
+    140.0,
+    70.0,
+    0.0
+   ],
+   "size_mm": [
+    70.0,
+    106.0,
+    70.0
+   ],
+   "actual_pos_mm": [
+    140.0,
+    70.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    70.0,
+    106.0,
+    70.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "y"
+   }
+  }
+ ],
+ "items_info": {
+  "digestive#1": {
+   "shape": "cylinder",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "digestive#2": {
+   "shape": "cylinder",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "digestive#3": {
+   "shape": "cylinder",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "digestive#4": {
+   "shape": "cylinder",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  }
+ },
+ "mode": "방향섞기",
+ "events": [],
+ "result": {
+  "final_json": {
+   "packing_method": "계획 예비 탐색 좌표 (불안정 자세 제외) · 4개"
+  }
+ }
+}

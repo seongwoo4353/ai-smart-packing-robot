@@ -1,0 +1,8 @@
+# 시스템 파이썬 (UI · 안내 방송 · 음성 · 상태 점검 노드)
+fastapi>=0.110
+uvicorn>=0.29
+edge-tts>=6
+openai>=1
+langchain-openai>=0.3
+sounddevice>=0.4
+python-dotenv>=1

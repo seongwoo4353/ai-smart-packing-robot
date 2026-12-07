@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>적재 결과 3D</title>
+<style>
+  :root { --bg:#f6f7f9; --panel:#fff; --ink:#1d2330; --mute:#6b7385; --line:#e2e5eb; --accent:#2f6fed;
+          --ok:#1f9d55; --warn:#c77700; --bad:#d64545; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui,"Noto Sans KR",sans-serif; color:var(--ink); background:var(--bg);
+         display:grid; grid-template-columns: 1fr 380px; height:100vh; }
+  #view { position:relative; min-width:0; }
+  #c { width:100%; height:100%; display:block; }
+  #hud { position:absolute; left:16px; top:14px; background:rgba(255,255,255,.92); border:1px solid var(--line);
+         border-radius:10px; padding:10px 14px; max-width:520px; }
+  #hud h1 { font-size:16px; margin:0 0 4px; }
+  #hud .sub { color:var(--mute); font-size:13px; }
+  #bar { position:absolute; left:16px; right:16px; bottom:14px; background:rgba(255,255,255,.95);
+         border:1px solid var(--line); border-radius:10px; padding:10px 14px; display:flex; gap:12px; align-items:center; }
+  #bar input[type=range] { flex:1; accent-color:var(--accent); }
+  button, select { font:inherit; border:1px solid var(--line); background:#fff; border-radius:8px; padding:5px 10px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  aside { background:var(--panel); border-left:1px solid var(--line); overflow:auto; padding:14px 16px; }
+  aside h2 { font-size:13px; text-transform:none; color:var(--mute); margin:16px 0 6px; font-weight:600; }
+  select { width:100%; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td, th { padding:5px 4px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+  th { color:var(--mute); font-weight:600; }
+  tr.cur { background:#eef3ff; }
+  tr.later td { color:#aab0bd; }
+  .sw { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; vertical-align:-1px; }
+  .tag { display:inline-block; font-size:11px; padding:0 6px; border-radius:99px; border:1px solid currentColor; }
+  .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+  .ev { font-size:12.5px; padding:4px 0; border-bottom:1px dashed var(--line); }
+  .ev b { font-weight:600; }
+  .legend { font-size:12.5px; color:var(--mute); }
+  .kv { display:grid; grid-template-columns:auto 1fr; gap:2px 10px; font-size:13px; }
+  .kv span:nth-child(odd) { color:var(--mute); }
+</style></head>
+<body>
+<div id="view">
+  <canvas id="c"></canvas>
+  <div id="hud"><h1 id="title"></h1><div class="sub" id="subtitle"></div></div>
+  <div id="bar">
+    <button id="play">▶ 재생</button>
+    <input id="slider" type="range" min="0" max="0" value="0">
+    <span id="stepLabel" style="min-width:90px;text-align:right"></span>
+    <label class="legend"><input type="checkbox" id="showTarget" checked> 목표 자리(점선)</label>
+    <button id="resetCam">시점 초기화</button>
+  </div>
+</div>
+<aside>
+  <h2>경우</h2>
+  <select id="pick"></select>
+  <h2>결과</h2>
+  <div class="kv" id="summary"></div>
+  <h2>단계</h2>
+  <table><thead><tr><th>#</th><th>물건</th><th>자세</th><th>확인</th><th>오차</th></tr></thead><tbody id="steps"></tbody></table>
+  <h2>이 단계의 폐루프 기록</h2>
+  <div id="events"></div>
+  <h2>보는 법</h2>
+  <div class="legend">마우스 끌기 = 회전, 휠 = 확대, 오른쪽 끌기 = 이동.<br>
+  색 상자 = 실제로 놓인 자리(확인 결과), 점선 = 계획한 목표 자리. 둘이 다르면 밀린 것.<br>
+  좌표: 상자 내부 바닥 모서리 원점, 가로 = 긴 변, 세로 = 짧은 변 (mm).</div>
+</aside>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+const DATA = [{"name": "20261127_162321_s1_four_baseline", "mode": "baseline", "faults": ["2:offset:0:14:always"], "box_id": "2", "box_name": "중(2호)", "box_inner_mm": [260.0, 170.0, 150.0], "finished": true, "tried": {"1": false, "2": true}, "steps": [{"step": 1, "instance_id": "pie#1", "product_id": "pie", "pos_mm": [6.0, 16.0, 0.0], "size_mm": [230.0, 60.0, 110.0], "center_mm": [121.0, 46.0, 55.0], "yaw_in_box_deg": 0.0, "tipped": false, "grip_width_mm": 60.0, "layer_z_mm": 0.0, "state": "verified", "actual_pos_mm": [8.7, 15.3, 0.0], "actual_size_mm": [230.0, 60.0, 110.0]}, {"step": 2, "instance_id": "OREO_original#1", "product_id": "OREO_original", "pos_mm": [6.0, 102.0, 0.0], "size_mm": [220.0, 50.0, 50.0], "center_mm": [116.0, 127.0, 25.0], "yaw_in_box_deg": 0.0, "tipped": false, "grip_width_mm": 50.0, "layer_z_mm": 0.0, "state": "accepted", "actual_pos_mm": [5.3, 113.4, 0.0], "actual_size_mm": [220.0, 50.0, 50.0]}, {"step": 3, "instance_id": "pepero_almond#1", "product_id": "pepero_almond", "pos_mm": [6.0, 87.4, 0.0], "size_mm": [160.0, 20.0, 90.0], "center_mm": [86.0, 97.4, 45.0], "yaw_in_box_deg": null, "tipped": true, "grip_width_mm": 20.0, "layer_z_mm": 0.0, "state": "verified", "actual_pos_mm": [4.2, 87.8, 0.0], "actual_size_mm": [160.0, 20.0, 90.0]}, {"step": 4, "instance_id": "jelly_red#1", "product_id": "jelly_red", "pos_mm": [172.0, 87.4, 0.0], "size_mm": [30.0, 10.0, 120.0], "center_mm": [187.0, 92.4, 60.0], "yaw_in_box_deg": null, "tipped": true, "grip_width_mm": 30.0, "layer_z_mm": 0.0, "state": "verified", "actual_pos_mm": [174.0, 85.5, 0.0], "actual_size_mm": [30.0, 10.0, 120.0]}], "events": [{"t": 1795764201.57, "kind": "observe_table", "n": 4, "unknown": []}, {"t": 1795764201.57, "kind": "commit", "plan_id": "P1", "box_id": "2", "reason": "baseline: 작은 상자부터 첫 성공", "params": {"order": null, "group_same_kind": false}}, {"t": 1795764201.57, "kind": "execute", "step": 1, "instance": "pie#1", "tipped": false}, {"t": 1795764201.57, "kind": "verify", "step": 1, "status": "ok", "error_mm": 2.8}, {"t": 1795764201.57, "kind": "execute", "step": 2, "instance": "OREO_original#1", "tipped": false}, {"t": 1795764201.57, "kind": "verify", "step": 2, "status": "offset", "error_mm": 13.8}, {"t": 1795764201.57, "kind": "retry", "step": 2, "n": 1}, {"t": 1795764201.57, "kind": "verify", "step": 2, "status": "offset", "error_mm": 14.1}, {"t": 1795764201.57, "kind": "retry", "step": 2, "n": 2}, {"t": 1795764201.57, "kind": "verify", "step": 2, "status": "offset", "error_mm": 11.4}, {"t": 1795764201.57, "kind": "accept", "step": 2, "reason": "baseline: 재시도 소진", "blocked": [3]}, {"t": 1795764201.58, "kind": "replan", "ok": true, "n": 2}, {"t": 1795764201.58, "kind": "execute", "step": 3, "instance": "pepero_almond#1", "tipped": true}, {"t": 1795764201.58, "kind": "verify", "step": 3, "status": "ok", "error_mm": 1.8}, {"t": 1795764201.58, "kind": "execute", "step": 4, "instance": "jelly_red#1", "tipped": true}, {"t": 1795764201.58, "kind": "verify", "step": 4, "status": "ok", "error_mm": 2.8}, {"t": 1795764201.58, "kind": "final_check", "ok": true, "pending": []}], "method": "", "why_box": "", "judge": {}}];
+const NAMES = { pepero_almond:"빼빼로", OREO_original:"오레오", pie:"몽쉘", jelly_red:"마이쮸" };
+const COLORS = { pepero_almond:0xd94f3d, OREO_original:0x2b3a8c, pie:0xc98a2b, jelly_red:0x8e44ad };
+const fallbackColors = [0x2a9d8f,0xe76f51,0x264653,0xf4a261];
+const colorOf = pid => COLORS[pid] ?? fallbackColors[[...pid].reduce((a,c)=>a+c.charCodeAt(0),0)%fallbackColors.length];
+const hex = c => "#" + c.toString(16).padStart(6,"0");
+const STATE = { verified:["확인 OK","ok"], accepted:["인정(밀림)","warn"], placed:["확인 전","warn"], planned:["안 놓음","bad"] };
+
+// ---- three.js 기본
+const canvas = document.getElementById("c");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
+renderer.setPixelRatio(devicePixelRatio);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf6f7f9);
+const camera = new THREE.PerspectiveCamera(40, 1, 1, 5000);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0xb0b6c2, 1.0));
+const sun = new THREE.DirectionalLight(0xffffff, 1.1); sun.position.set(300, 600, 400); scene.add(sun);
+const world = new THREE.Group(); scene.add(world);
+
+function resize(){ const r = canvas.parentElement.getBoundingClientRect();
+  renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); }
+addEventListener("resize", resize);
+
+// 계산 좌표(x=긴 변, y=짧은 변, z=위, 오른손) → three(x, y=위, z=화면 앞쪽). y → -z 로 바꿔야 거울상이 안 된다
+const V = (x,y,z) => new THREE.Vector3(x, z, -y);
+
+function label(text, color="#1d2330", size=28){
+  const cv = document.createElement("canvas"), g = cv.getContext("2d");
+  g.font = `600 ${size}px system-ui, "Noto Sans KR", sans-serif`;
+  const w = Math.ceil(g.measureText(text).width) + 16; cv.width = w; cv.height = size + 14;
+  g.font = `600 ${size}px system-ui, "Noto Sans KR", sans-serif`;
+  g.fillStyle = "rgba(255,255,255,.85)"; g.fillRect(0,0,cv.width,cv.height);
+  g.fillStyle = color; g.textBaseline = "middle"; g.fillText(text, 8, cv.height/2);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:new THREE.CanvasTexture(cv), depthTest:false }));
+  sp.scale.set(cv.width*0.32, cv.height*0.32, 1); sp.renderOrder = 10; return sp;
+}
+
+function cuboid(pos, size, color, opts={}){
+  const [sx,sy,sz] = size, g = new THREE.BoxGeometry(sx, sz, sy);
+  const grp = new THREE.Group();
+  if (!opts.wireOnly){
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, roughness:.65, transparent:!!opts.opacity, opacity:opts.opacity ?? 1 }));
+    grp.add(m);
+  }
+  const e = new THREE.LineSegments(new THREE.EdgesGeometry(g),
+    opts.dashed ? new THREE.LineDashedMaterial({ color, dashSize:6, gapSize:4 })
+                : new THREE.LineBasicMaterial({ color: opts.edge ?? 0x1d2330, transparent:true, opacity:.55 }));
+  if (opts.dashed) e.computeLineDistances();
+  grp.add(e);
+  grp.position.copy(V(pos[0]+sx/2, pos[1]+sy/2, pos[2]+sz/2));
+  return grp;
+}
+
+// ---- 상태
+let R = null, step = 0, timer = null;
+const pick = document.getElementById("pick"), slider = document.getElementById("slider");
+DATA.forEach((r,i) => { const o = document.createElement("option"); o.value = i;
+  o.textContent = `${r.name}${r.box_id ? "  · 상자 " + r.box_id : "  · 상자 없음"}`; pick.appendChild(o); });
+
+function setReport(i){
+  R = DATA[i]; step = R.steps.length;
+  slider.max = R.steps.length; slider.value = step;
+  const inner = R.box_inner_mm;
+  document.getElementById("title").textContent = R.box_id ? `${R.box_name ?? "상자 " + R.box_id}  ${inner.map(Math.round).join("×")}mm` : "상자 확정 안 됨";
+  document.getElementById("subtitle").textContent =
+    [R.mode && `방식 ${R.mode}`, R.faults.length ? `고장 ${R.faults.join(", ")}` : "고장 없음",
+     R.finished ? "완료" : "미완료"].filter(Boolean).join(" · ");
+  const tried = Object.entries(R.tried).map(([b,ok]) => `${b}호 ${ok ? "✓" : "✗"}`).join("  ");
+  const j = R.judge || {};
+  document.getElementById("summary").innerHTML =
+    `<span>시도한 상자</span><span>${tried || "-"}</span>` +
+    (j.gt !== undefined ? `<span>정답 상자</span><span>${j.gt ?? "없음"} ${j.box_ok ? '<span class="tag ok">맞음</span>' : '<span class="tag bad">틀림</span>'}</span>` : "") +
+    (R.method ? `<span>정리 방법</span><span>${R.method}</span>` : "") +
+    (R.why_box ? `<span>상자 이유</span><span>${R.why_box}</span>` : "") +
+    (j.tool_calls ? `<span>LLM 비용</span><span>tool ${j.tool_calls}회 · ${j.tokens} 토큰 · ${j.sec}s</span>` : "");
+  fitCamera(); draw();
+}
+
+function fitCamera(){
+  const [W,D,H] = R.box_inner_mm ?? [300,200,100];
+  controls.target.copy(V(W/2, D/2, H/3));
+  camera.position.copy(V(W*1.05, -D*1.05, Math.max(W, D)*1.9));   // 앞쪽 위에서 비스듬히 내려다봄
+  controls.update();
+}
+
+function draw(){
+  world.clear();
+  const showT = document.getElementById("showTarget").checked;
+  if (R.box_inner_mm){
+    const [W,D,H] = R.box_inner_mm;
+    world.add(cuboid([0,0,0],[W,D,H],0x6b7385,{ wireOnly:true, edge:0x6b7385 }));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ color:0xd8c3a0, side:THREE.DoubleSide }));
+    floor.rotation.x = -Math.PI/2; floor.position.copy(V(W/2, D/2, -0.5)); world.add(floor);
+    const lx = label(`가로 ${Math.round(W)}`, "#6b7385", 22); lx.position.copy(V(W/2, -18, 0)); world.add(lx);
+    const ly = label(`세로 ${Math.round(D)}`, "#6b7385", 22); ly.position.copy(V(-24, D/2, 0)); world.add(ly);
+    const lz = label(`높이 ${Math.round(H)}`, "#6b7385", 22); lz.position.copy(V(-24, -10, H)); world.add(lz);
+  }
+  R.steps.forEach((s, k) => {
+    if (k >= step) return;
+    const col = colorOf(s.product_id), cur = k === step - 1;
+    if (s.actual_pos_mm){
+      world.add(cuboid(s.actual_pos_mm, s.actual_size_mm ?? s.size_mm, col, { opacity: cur ? 1 : .88, edge: cur ? 0x000000 : 0x1d2330 }));
+    }
+    const off = s.actual_pos_mm ? Math.hypot(s.actual_pos_mm[0]-s.pos_mm[0], s.actual_pos_mm[1]-s.pos_mm[1]) : Infinity;
+    if (showT && (off > 3 || !s.actual_pos_mm)) world.add(cuboid(s.pos_mm, s.size_mm, col, { wireOnly:true, dashed:true }));
+    const p = s.actual_pos_mm ?? s.pos_mm, sz = s.actual_size_mm ?? s.size_mm;
+    const lb = label(`${s.step}. ${NAMES[s.product_id] ?? s.product_id}${s.tipped ? " (세움)" : ""}`, hex(col), 24);
+    lb.position.copy(V(p[0]+sz[0]/2, p[1]+sz[1]/2, p[2]+sz[2]+12)); world.add(lb);
+  });
+  document.getElementById("stepLabel").textContent = `${step} / ${R.steps.length} 단계`;
+  renderTable(); renderEvents();
+}
+
+function renderTable(){
+  document.getElementById("steps").innerHTML = R.steps.map((s,k) => {
+    const [txt, cls] = STATE[s.state] ?? [s.state, ""];
+    const off = s.actual_pos_mm ? Math.hypot(s.actual_pos_mm[0]-s.pos_mm[0], s.actual_pos_mm[1]-s.pos_mm[1]).toFixed(1)+"mm" : "-";
+    const rowCls = k === step-1 ? "cur" : (k >= step ? "later" : "");
+    return `<tr class="${rowCls}" data-k="${k}"><td>${s.step}</td>
+      <td><span class="sw" style="background:${hex(colorOf(s.product_id))}"></span>${NAMES[s.product_id] ?? s.product_id}</td>
+      <td>${s.tipped ? "밀어서 세움" : (s.yaw_in_box_deg ? s.yaw_in_box_deg + "°" : "그대로")}<br><span class="legend">${s.size_mm.map(Math.round).join("×")}</span></td>
+      <td><span class="tag ${cls}">${txt}</span></td><td>${off}</td></tr>`;
+  }).join("");
+  document.querySelectorAll("#steps tr").forEach(tr => tr.onclick = () => { step = +tr.dataset.k + 1; slider.value = step; draw(); });
+}
+
+const EV = { observe_table:"작업대 확인", commit:"계획 확정", execute:"놓기", verify:"확인", retry:"다시 놓기",
+             accept:"그 자리 인정", replan:"남은 물건 재계획", final_check:"최종 확인", abort:"중단" };
+function renderEvents(){
+  // 현재 단계에 해당하는 기록: execute(step) 부터 다음 execute 전까지
+  const ev = R.events; let html = "";
+  if (step === 0){ html = ev.filter(e => ["observe_table","commit","abort"].includes(e.kind)).map(fmt).join(""); }
+  else {
+    let on = false;
+    for (const e of ev){
+      if (e.kind === "execute") on = e.step === step;
+      if (on || (e.kind === "final_check" && step === R.steps.length) || (e.kind === "abort" && step === R.steps.length)) html += fmt(e);
+    }
+  }
+  document.getElementById("events").innerHTML = html || '<div class="legend">기록 없음</div>';
+}
+function fmt(e){
+  let d = "";
+  if (e.kind === "verify") d = `<span class="${e.status === "ok" ? "ok" : (e.status === "offset" || e.status === "rotated" ? "warn" : "bad")}">${e.status}</span>` + (e.error_mm != null ? ` · ${e.error_mm}mm` : "");
+  else if (e.kind === "accept") d = (e.blocked?.length ? `막힌 단계 ${e.blocked.join(", ")}` : "막힌 단계 없음") + (e.reason ? ` · ${e.reason}` : "");
+  else if (e.kind === "replan") d = e.ok ? `<span class="ok">성공</span>` : `<span class="bad">실패</span>`;
+  else if (e.kind === "commit") d = `상자 ${e.box_id}` + (e.reason ? ` · ${e.reason}` : "");
+  else if (e.kind === "abort") d = `<span class="bad">${e.reason}</span>`;
+  else if (e.kind === "final_check") d = e.ok ? `<span class="ok">OK</span>` : `<span class="bad">미완료 ${e.pending}</span>`;
+  else if (e.kind === "execute") d = e.instance + (e.tipped ? " · 밀어서 세움" : "");
+  else if (e.kind === "retry") d = `${e.n}회째`;
+  else if (e.kind === "observe_table") d = `물건 ${e.n}개`;
+  return `<div class="ev"><b>${EV[e.kind] ?? e.kind}</b> ${d}</div>`;
+}
+
+slider.oninput = () => { step = +slider.value; draw(); };
+pick.onchange = () => setReport(+pick.value);
+document.getElementById("showTarget").onchange = draw;
+document.getElementById("resetCam").onclick = fitCamera;
+document.getElementById("play").onclick = () => {
+  if (timer){ clearInterval(timer); timer = null; document.getElementById("play").textContent = "▶ 재생"; return; }
+  step = 0; slider.value = 0; draw(); document.getElementById("play").textContent = "■ 멈춤";
+  timer = setInterval(() => { if (step >= R.steps.length){ clearInterval(timer); timer = null; document.getElementById("play").textContent = "▶ 재생"; return; }
+    step++; slider.value = step; draw(); }, 900);
+};
+
+resize();
+const h0 = Math.min(Math.max(+location.hash.slice(1) || 0, 0), DATA.length - 1); pick.value = h0; setReport(h0);
+(function loop(){ controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
+</script>
+</body></html>

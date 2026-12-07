@@ -1,0 +1,72 @@
+{
+  "box_id": "B003",
+  "box_inner_mm": [
+    340.0,
+    245.0,
+    100.0
+  ],
+  "time_s": 1.9999999999998905,
+  "items": [
+    {
+      "instance_id": "oreo-1",
+      "initial_outside_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "final_outside_mm": [
+        0.0,
+        0.0,
+        0.038173310708534275
+      ],
+      "center_xy_shift_mm": 0.0,
+      "center_z_shift_mm": -0.038173310708537744
+    },
+    {
+      "instance_id": "pepero-1",
+      "initial_outside_mm": [
+        0.0,
+        0.0,
+        3.469446951953614e-15
+      ],
+      "final_outside_mm": [
+        0.0,
+        0.0,
+        0.07594431242038784
+      ],
+      "center_xy_shift_mm": 0.0,
+      "center_z_shift_mm": -0.07594431242038263
+    },
+    {
+      "instance_id": "songi-1",
+      "initial_outside_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "final_outside_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "center_xy_shift_mm": 0.0,
+      "center_z_shift_mm": -0.15188862484076526
+    },
+    {
+      "instance_id": "chew-1",
+      "initial_outside_mm": [
+        0.0,
+        0.0,
+        3.469446951953614e-15
+      ],
+      "final_outside_mm": [
+        0.0,
+        0.0,
+        0.03817331070854208
+      ],
+      "center_xy_shift_mm": 0.0,
+      "center_z_shift_mm": -0.038173310708537744
+    }
+  ],
+  "initial_penetrations_over_1mm": []
+}

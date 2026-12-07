@@ -1,0 +1,4 @@
+# 인지 (YOLO) 가상환경 ~/.venvs/yolo
+--extra-index-url https://download.pytorch.org/whl/cpu
+ultralytics==8.4.218
+numpy<2

@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cobot2 시스템 아키텍처 · 작업 흐름도</title>
+<style>
+  :root{
+    --bg:#fbfaf7; --fg:#1d232b; --muted:#5b6672; --line:#dcd8cf; --card:#ffffff; --code:#f1efe9;
+    --voice:#a2361f; --voice-bg:#fbebe6;
+    --ui:#8a6d00;    --ui-bg:#fff6d6;
+    --plan:#1f6f5c;  --plan-bg:#e7f3ef;
+    --perc:#2d5aa8;  --perc-bg:#e8eefa;
+    --db:#6b4aa0;    --db-bg:#f1ecf8;
+    --ctrl:#9a4a17;  --ctrl-bg:#fbeee4;
+    --aux:#4b5560;   --aux-bg:#eef0f2;
+    --arrow:#3b444e;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#14181d; --fg:#e4e7eb; --muted:#9aa5b1; --line:#2c333b; --card:#1b2026; --code:#232a31;
+      --voice:#f19a82; --voice-bg:#35201b;
+      --ui:#e6c65a;    --ui-bg:#2f2a14;
+      --plan:#6cc9ae;  --plan-bg:#16302a;
+      --perc:#8fb2f0;  --perc-bg:#1a2438;
+      --db:#c3a6f0;    --db-bg:#271f36;
+      --ctrl:#f0a370;  --ctrl-bg:#33241a;
+      --aux:#aab4bf;   --aux-bg:#22282f;
+      --arrow:#b9c2cc;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+    font:15px/1.65 "Pretendard","Noto Sans KR","Apple SD Gothic Neo",system-ui,sans-serif}
+  main{max-width:1240px;margin:0 auto;padding:32px 20px 80px}
+  h1{font-size:26px;margin:0 0 6px;letter-spacing:-.01em}
+  h2{font-size:20px;margin:48px 0 12px;padding-top:12px;border-top:1px solid var(--line)}
+  h3{font-size:16px;margin:22px 0 8px}
+  p.lead{color:var(--muted);margin:0 0 8px}
+  code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.88em;
+    font-family:"JetBrains Mono","D2Coding",ui-monospace,monospace}
+  .meta{color:var(--muted);font-size:13px}
+  nav.toc{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 0}
+  nav.toc a{color:var(--fg);text-decoration:none;border:1px solid var(--line);
+    background:var(--card);padding:4px 10px;border-radius:999px;font-size:13px}
+  nav.toc a:hover{border-color:var(--plan)}
+
+  /* 아키텍처 그림 */
+  .diagram{background:var(--card);border:1px solid var(--line);border-radius:12px;
+    padding:10px;overflow-x:auto}
+  .diagram svg{display:block;min-width:1100px;width:100%;height:auto}
+  svg text{fill:var(--fg);font-family:inherit}
+  svg .t-title{font-size:15px;font-weight:700}
+  svg .t-sub{font-size:12px;fill:var(--muted)}
+  svg .t-body{font-size:12.5px}
+  svg .t-lbl{font-size:11.5px;font-weight:600}
+  svg .t-lbl-bg{fill:var(--card)}
+  svg .edge{stroke:var(--arrow);stroke-width:1.6;fill:none}
+  svg .edge.dash{stroke-dasharray:5 4}
+  svg .box{stroke-width:1.6}
+  .b-voice{fill:var(--voice-bg);stroke:var(--voice)} .c-voice{fill:var(--voice)!important}
+  .b-ui{fill:var(--ui-bg);stroke:var(--ui)}          .c-ui{fill:var(--ui)!important}
+  .b-plan{fill:var(--plan-bg);stroke:var(--plan)}    .c-plan{fill:var(--plan)!important}
+  .b-perc{fill:var(--perc-bg);stroke:var(--perc)}    .c-perc{fill:var(--perc)!important}
+  .b-db{fill:var(--db-bg);stroke:var(--db)}          .c-db{fill:var(--db)!important}
+  .b-ctrl{fill:var(--ctrl-bg);stroke:var(--ctrl)}    .c-ctrl{fill:var(--ctrl)!important}
+  .b-aux{fill:var(--aux-bg);stroke:var(--aux)}       .c-aux{fill:var(--aux)!important}
+  .b-hw{fill:var(--card);stroke:var(--arrow);stroke-dasharray:4 3}
+
+  .legend{display:flex;flex-wrap:wrap;gap:14px;margin:10px 2px 0;font-size:13px;color:var(--muted)}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .sw{display:inline-block;width:12px;height:12px;border-radius:3px;border:1.5px solid}
+
+  /* 흐름도 */
+  .flow{display:grid;gap:0}
+  .step{display:grid;grid-template-columns:44px 1fr;gap:14px;align-items:start}
+  .num{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:700;
+    color:#fff;font-size:14px;margin-top:6px}
+  .card{background:var(--card);border:1px solid var(--line);border-left:4px solid;border-radius:10px;
+    padding:12px 16px}
+  .card h4{margin:0 0 4px;font-size:15px}
+  .card .who{font-size:12px;color:var(--muted);font-weight:600;margin-left:6px}
+  .card ul{margin:6px 0 0;padding-left:18px}
+  .card li{margin:2px 0}
+  .connector{margin-left:17px;border-left:2px solid var(--line);height:18px}
+  .branch{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+  .branch div{border:1px dashed var(--line);border-radius:8px;padding:8px 10px;font-size:13.5px}
+  .branch b{display:block;font-size:12.5px;color:var(--muted)}
+  .loopbox{border:2px dashed var(--plan);border-radius:14px;padding:14px 14px 4px;margin:4px 0 0;
+    position:relative}
+  .loopbox .tag{position:absolute;top:-12px;left:16px;background:var(--bg);padding:0 8px;
+    font-size:13px;font-weight:700;color:var(--plan)}
+  .k-voice{background:var(--voice)} .l-voice{border-left-color:var(--voice)}
+  .k-ui{background:var(--ui)}       .l-ui{border-left-color:var(--ui)}
+  .k-plan{background:var(--plan)}   .l-plan{border-left-color:var(--plan)}
+  .k-perc{background:var(--perc)}   .l-perc{border-left-color:var(--perc)}
+  .k-db{background:var(--db)}       .l-db{border-left-color:var(--db)}
+  .k-ctrl{background:var(--ctrl)}   .l-ctrl{border-left-color:var(--ctrl)}
+
+  table{border-collapse:collapse;width:100%;background:var(--card);border:1px solid var(--line);
+    border-radius:10px;overflow:hidden;font-size:14px}
+  th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:var(--code);font-weight:700;font-size:13px}
+  tr:last-child td{border-bottom:none}
+  .pill{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px}
+  .p-topic{background:var(--perc-bg);color:var(--perc)}
+  .p-srv{background:var(--plan-bg);color:var(--plan)}
+  .p-act{background:var(--ctrl-bg);color:var(--ctrl)}
+  .ok{color:var(--plan);font-weight:700} .mid{color:var(--ui);font-weight:700} .no{color:var(--voice);font-weight:700}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media (max-width:820px){.grid2,.branch{grid-template-columns:1fr}}
+  .note{background:var(--ui-bg);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+
+<h1>cobot2 시스템 아키텍처 · 작업 흐름도</h1>
+<p class="lead">음성으로 주문을 받아, 작업대 물건을 인식하고, 온톨로지(물성 DB)에 맞춰 가장 작은 상자에 담는 협동로봇 시스템 (Doosan M0609 + OnRobot RG2, ROS 2).</p>
+<p class="meta">기준: <code>develop</code> <code>a5c737d</code> · 2026-11-30 · 근거 문서 <code>docs/설계/결정사항.md</code> · <code>docs/규약/패키지별_기능.md</code> · <code>docs/규약/인터페이스.md</code>. 이 문서와 다르면 그 문서들이 맞다.</p>
+<nav class="toc">
+  <a href="#arch">1. 전체 아키텍처</a>
+  <a href="#flow">2. 주문 한 건 흐름</a>
+  <a href="#comm">3. 통신 목록</a>
+  <a href="#mode">4. 실행 모드 · 대체 노드</a>
+  <a href="#status">5. 진행 상태</a>
+</nav>
+
+<!-- ───────────────────────── 1. 아키텍처 ───────────────────────── -->
+<h2 id="arch">1. 전체 아키텍처 (패키지 = ROS 2 노드)</h2>
+<p class="lead">가운데 <b>계획(packing_planner)</b>이 주문을 받아 인지 · DB · 제어를 차례로 부르는 허브 구조다. 화살표 글자 = 통신 이름.</p>
+
+<div class="diagram">
+<svg viewBox="0 0 1200 780" role="img" aria-label="cobot2 패키지 연결 아키텍처">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--arrow)"/>
+    </marker>
+  </defs>
+
+  <!-- 사용자 -->
+  <rect class="box b-hw" x="40" y="20" width="220" height="60" rx="30"/>
+  <text class="t-title" x="150" y="47" text-anchor="middle">사용자</text>
+  <text class="t-sub" x="150" y="66" text-anchor="middle">음성 · 웹 화면</text>
+
+  <!-- ① voice -->
+  <rect class="box b-voice" x="40" y="130" width="240" height="160" rx="10"/>
+  <text class="t-title c-voice" x="56" y="154">① voice_processing</text>
+  <text class="t-sub" x="56" y="172">voice_order_node</text>
+  <text class="t-body" x="56" y="196">호출어 "헬로 로키" → VAD 녹음</text>
+  <text class="t-body" x="56" y="215">STT (OpenAI whisper-1)</text>
+  <text class="t-body" x="56" y="234">조작 명령은 규칙, 주문은 LLM(gpt-4o)</text>
+  <text class="t-body" x="56" y="253">→ 주문 JSON · 수량 확인</text>
+  <text class="t-body" x="56" y="272">대답 TTS (edge-tts)</text>
+
+  <!-- ⑥ ui -->
+  <rect class="box b-ui" x="40" y="340" width="240" height="170" rx="10"/>
+  <text class="t-title c-ui" x="56" y="364">⑥ ui</text>
+  <text class="t-sub" x="56" y="382">web_ui (FastAPI :8000) · announcer</text>
+  <text class="t-body" x="56" y="406">사용자 모드 / 개발자 모드(PIN)</text>
+  <text class="t-body" x="56" y="425">계획 확인 카드 (네 / 아니오)</text>
+  <text class="t-body" x="56" y="444">3D 보기 (three.js)</text>
+  <text class="t-body" x="56" y="463">진행 · 정지 · 취소 버튼</text>
+  <text class="t-body" x="56" y="482">안내 방송 "k번째, 빼빼로를 담습니다"</text>
+
+  <!-- manual_control -->
+  <rect class="box b-aux" x="40" y="560" width="240" height="78" rx="10"/>
+  <text class="t-title c-aux" x="56" y="584">manual_control</text>
+  <text class="t-body" x="56" y="606">stop · cancel · home · teach</text>
+  <text class="t-sub" x="56" y="625">두산 move_stop + /pack 취소</text>
+
+  <!-- ④ planner -->
+  <rect class="box b-plan" x="430" y="200" width="320" height="320" rx="12"/>
+  <text class="t-title c-plan" x="448" y="226">④ packing_planner</text>
+  <text class="t-sub" x="448" y="244">planner 노드 (허브) · confirm_popup</text>
+  <text class="t-body" x="448" y="272">• 주문 ↔ 인식 물건 매칭</text>
+  <text class="t-body" x="448" y="294">• 상자 자동 선택 (B001 → B003, 가장 작은 것)</text>
+  <text class="t-body" x="448" y="316">• 3D 배치: EMS · 분기 한정 + 방향 탐색</text>
+  <text class="t-body" x="448" y="338">• 파지점 · 무게중심 · 유효성 검사</text>
+  <text class="t-body" x="448" y="360">• /pack 을 물건 하나씩 보냄</text>
+  <text class="t-body" x="448" y="382">• 물건마다 다시 인식 (recheck)</text>
+  <text class="t-body" x="460" y="400">  움직임 · 사라짐 → 남은 물건만 재계획</text>
+  <text class="t-body" x="448" y="422">• 실패 → 부분 재계획 (retry_max 3)</text>
+  <text class="t-body" x="448" y="444">• 숨은 물건 이어 담기 · 다음 상자</text>
+  <text class="t-body" x="448" y="466">• 회차 기록 저장 → ORDER_DONE</text>
+  <text class="t-sub" x="448" y="500">설정 config/planner.yaml</text>
+
+  <!-- system_check -->
+  <rect class="box b-aux" x="430" y="640" width="320" height="64" rx="10"/>
+  <text class="t-title c-aux" x="448" y="664">system_check</text>
+  <text class="t-body" x="448" y="686">로봇 · 카메라 · DB · 음성 · 마이크 점검 + 사람 확인</text>
+
+  <!-- ② perception -->
+  <rect class="box b-perc" x="900" y="20" width="270" height="170" rx="10"/>
+  <text class="t-title c-perc" x="916" y="44">② perception</text>
+  <text class="t-sub" x="916" y="62">perception_node</text>
+  <text class="t-body" x="916" y="86">home → 관찰 자세 이동</text>
+  <text class="t-body" x="916" y="105">손목 RealSense D435i 컬러 · 깊이</text>
+  <text class="t-body" x="916" y="124">YOLO v6 seg, 5장 연속 같은 목록</text>
+  <text class="t-body" x="916" y="143">물건별 중심 · yaw · 윗면 높이</text>
+  <text class="t-sub" x="916" y="166">→ UI 3D 보기 · 음성 수량 확인</text>
+
+  <!-- ③ db -->
+  <rect class="box b-db" x="900" y="240" width="270" height="190" rx="10"/>
+  <text class="t-title c-db" x="916" y="264">③ db_server</text>
+  <text class="t-sub" x="916" y="282">온톨로지 · 상자 · 회차 기록</text>
+  <text class="t-body" x="916" y="306">물성 딕셔너리 (크기 · 온도)</text>
+  <text class="t-body" x="916" y="325">상자 목록 (작은 것부터)</text>
+  <text class="t-body" x="916" y="344">PackingResult · Order · Instance</text>
+  <!-- cylinder -->
+  <path class="box b-db" d="M935,368 v38 a46,9 0 0 0 92,0 v-38"/>
+  <ellipse class="box b-db" cx="981" cy="368" rx="46" ry="9"/>
+  <text class="t-lbl" x="981" y="396" text-anchor="middle">MongoDB</text>
+  <text class="t-sub" x="1040" y="380">Atlas</text>
+  <text class="t-sub" x="1040" y="398">packing.ttl</text>
+
+  <!-- ⑤ control -->
+  <rect class="box b-ctrl" x="900" y="480" width="270" height="170" rx="10"/>
+  <text class="t-title c-ctrl" x="916" y="504">⑤ robot_control</text>
+  <text class="t-sub" x="916" y="522">pack_server (/pack 액션 서버)</text>
+  <text class="t-body" x="916" y="546">안전 검사 (dsr_safe · IK 왕복)</text>
+  <text class="t-body" x="916" y="565">손목 카메라 위치 보정</text>
+  <text class="t-body" x="916" y="584">집기 → 쥐는 폭 확인 → 놓기</text>
+  <text class="t-body" x="916" y="603">실패 시 집은 자리에 내려놓기</text>
+  <text class="t-sub" x="916" y="626">기본 dry_run:=true (안 움직임)</text>
+
+  <!-- 하드웨어 -->
+  <rect class="box b-hw" x="900" y="700" width="270" height="56" rx="10"/>
+  <text class="t-title" x="1035" y="724" text-anchor="middle">Doosan M0609 + OnRobot RG2</text>
+  <text class="t-sub" x="1035" y="743" text-anchor="middle">DSR 서비스 · RG2 Modbus</text>
+
+  <!-- ── 화살표 ── -->
+  <!-- 사용자 → voice -->
+  <line class="edge" x1="150" y1="80" x2="150" y2="128" marker-end="url(#ah)"/>
+  <text class="t-lbl" x="158" y="108">마이크</text>
+
+  <!-- 사용자 ↔ ui (왼쪽 점선) -->
+  <path class="edge dash" d="M40,50 H22 V425 H38" marker-end="url(#ah)"/>
+  <text class="t-sub" x="4" y="240" transform="rotate(-90 12 240)">화면 · 버튼</text>
+
+  <!-- voice → ui /response -->
+  <line class="edge" x1="160" y1="290" x2="160" y2="338" marker-end="url(#ah)"/>
+  <text class="t-lbl" x="168" y="318">/response</text>
+  <!-- ui → voice /voice/order -->
+  <line class="edge" x1="110" y1="340" x2="110" y2="292" marker-end="url(#ah)"/>
+  <text class="t-lbl" x="46" y="318">/voice/order</text>
+
+  <!-- voice → planner /order -->
+  <path class="edge" d="M280,210 H360 V250 H428" marker-end="url(#ah)"/>
+  <rect class="t-lbl-bg" x="292" y="196" width="60" height="16"/>
+  <text class="t-lbl" x="296" y="208">/order</text>
+
+  <!-- planner → ui /plan/preview /alert -->
+  <line class="edge" x1="430" y1="400" x2="282" y2="400" marker-end="url(#ah)"/>
+  <text class="t-lbl" x="296" y="392">/plan/preview · /alert</text>
+  <!-- ui → planner /plan/confirm -->
+  <line class="edge" x1="280" y1="450" x2="428" y2="450" marker-end="url(#ah)"/>
+  <text class="t-lbl" x="296" y="442">/plan/confirm</text>
+
+  <!-- voice → manual (/voice/command) 왼쪽 우회 -->
+  <path class="edge" d="M280,270 H300 V530 H140 V558" marker-end="url(#ah)"/>
+  <rect class="t-lbl-bg" x="148" y="520" width="124" height="16"/>
+  <text class="t-lbl" x="150" y="532">/voice/command</text>
+
+  <!-- manual → control -->
+  <path class="edge" d="M280,600 H820 V600 H898" marker-end="url(#ah)"/>
+  <text class="t-lbl" x="560" y="592">move_stop · /pack 취소</text>
+
+  <!-- system_check → ui -->
+  <path class="edge" d="M430,672 H360 V490 H282" marker-end="url(#ah)"/>
+  <rect class="t-lbl-bg" x="306" y="652" width="104" height="16"/>
+  <text class="t-lbl" x="308" y="664">/system/health</text>
+
+  <!-- planner → perception -->
+  <path class="edge" d="M720,200 V105 H898" marker-end="url(#ah)"/>
+  <text class="t-lbl" x="596" y="124">/perception/objects</text>
+  <text class="t-sub" x="620" y="141">처음 + 물건마다</text>
+
+  <!-- perception → db -->
+  <line class="edge" x1="1035" y1="190" x2="1035" y2="238" marker-end="url(#ah)"/>
+  <text class="t-lbl" x="1043" y="219">/ontology/dict</text>
+
+  <!-- planner ↔ db -->
+  <path class="edge" d="M750,330 H898" marker-end="url(#ah)"/>
+  <text class="t-lbl" x="760" y="318">/ontology/dict · /db/box</text>
+  <text class="t-lbl" x="760" y="348">/db/save_run · _instances</text>
+  <!-- voice → db (/db/order) 위쪽 우회 -->
+  <path class="edge dash" d="M280,160 H860 V280 H898" marker-end="url(#ah)"/>
+  <rect class="t-lbl-bg" x="560" y="150" width="70" height="16"/>
+  <text class="t-lbl" x="564" y="162">/db/order</text>
+
+  <!-- planner ↔ control /pack -->
+  <path class="edge" d="M750,480 H840 V540 H898" marker-end="url(#ah)"/>
+  <path class="edge dash" d="M898,560 H820 V500 H752" marker-end="url(#ah)"/>
+  <rect class="t-lbl-bg" x="756" y="512" width="60" height="44"/>
+  <text class="t-lbl" x="760" y="526">/pack</text>
+  <text class="t-sub" x="760" y="541">Action</text>
+  <text class="t-sub" x="760" y="554">결과 · 진행</text>
+
+  <!-- control → hw -->
+  <line class="edge" x1="1035" y1="650" x2="1035" y2="698" marker-end="url(#ah)"/>
+</svg>
+</div>
+<div class="legend">
+  <span><i class="sw" style="background:var(--voice-bg);border-color:var(--voice)"></i>① 음성·LLM</span>
+  <span><i class="sw" style="background:var(--perc-bg);border-color:var(--perc)"></i>② 인지</span>
+  <span><i class="sw" style="background:var(--db-bg);border-color:var(--db)"></i>③ DB·온톨로지</span>
+  <span><i class="sw" style="background:var(--plan-bg);border-color:var(--plan)"></i>④ 계획</span>
+  <span><i class="sw" style="background:var(--ctrl-bg);border-color:var(--ctrl)"></i>⑤ 제어</span>
+  <span><i class="sw" style="background:var(--ui-bg);border-color:var(--ui)"></i>⑥ UI</span>
+  <span><i class="sw" style="background:var(--aux-bg);border-color:var(--aux)"></i>공통 · 통합</span>
+  <span>점선 화살표 = 기록 · 응답 방향</span>
+</div>
+
+<h3>계층 한 줄 요약</h3>
+<table>
+  <tr><th>계층</th><th>패키지 · 노드</th><th>하는 일</th><th>필요한 것</th></tr>
+  <tr><td>① 음성·LLM</td><td><code>voice_processing</code> · <code>voice_order_node</code></td><td>말 → 주문 JSON (물건 · 수량 · 지정 · 제외), 정지 · 취소 · 홈 · 교시는 규칙으로 바로 처리, 작업 중엔 새 주문을 막음</td><td><code>OPENAI_API_KEY</code>, 마이크</td></tr>
+  <tr><td>② 인지</td><td><code>perception</code> · <code>perception_node</code></td><td>관찰 자세에서 YOLO v6 분할 → 물건별 위치 · yaw · 높이. 크기 계산은 <code>robot_control</code>의 <code>camera_scan</code>을 그대로 불러 씀</td><td>RealSense D435i, <code>~/.venvs/yolo</code>, 모델 <code>best.pt</code></td></tr>
+  <tr><td>③ DB·온톨로지</td><td><code>db_server</code></td><td>상품 키(<code>pepero_almond</code> 등) → 물성 딕셔너리, 상자 B001 · B002 · B003, 회차 기록</td><td>MongoDB Atlas (<code>db/.env</code>), <code>data/ontology/packing.ttl</code></td></tr>
+  <tr><td>④ 계획</td><td><code>packing_planner</code> · <code>planner</code></td><td>상자 선택 · 3D 배치 · 순서 · 파지점 → <code>/pack</code>, 물건마다 다시 인식 · 재계획</td><td><code>config/planner.yaml</code></td></tr>
+  <tr><td>⑤ 제어</td><td><code>robot_control</code> · <code>pack_server</code></td><td>안전 검사 → 카메라 보정 → 집기 · 놓기, 실패 이유 코드 (<code>GRASP_FAILED</code>, <code>IK_FAILED</code>, <code>VISION_MISMATCH</code> …)</td><td>두산 bringup, RG2 Modbus, <code>config/robot.yaml</code></td></tr>
+  <tr><td>⑥ UI</td><td><code>ui</code> · <code>web_ui</code> · <code>announcer</code></td><td>상태 · 계획 확인 · 3D 보기 · 안내 방송</td><td>edge-tts (인터넷)</td></tr>
+  <tr><td>공통</td><td><code>manual_control</code> · <code>system_check</code> · <code>packing_interfaces</code> · <code>cobot2_bringup</code></td><td>조작 명령 · 준비 점검 · 공용 msg/srv/action · 통합 launch</td><td>—</td></tr>
+</table>
+
+<!-- ───────────────────────── 2. 흐름 ───────────────────────── -->
+<h2 id="flow">2. 주문 한 건 흐름 ("헬로 로키" → 완료)</h2>
+<p class="lead">왼쪽 번호 색 = 맡는 계층. 점선 상자 안은 물건 하나마다 반복한다.</p>
+
+<div class="flow">
+  <div class="step"><div class="num k-ui">0</div>
+    <div class="card l-ui"><h4>준비 점검 <span class="who">system_check · ui</span></h4>
+      로봇 · 카메라 · 관절값 · DB · 계획 · 음성 · LLM 키 · 마이크 자동 점검 + 사람 확인 3개(작업 공간 · 비상정지 · 물건). <b>ready가 아니면 주문 시작을 막는다.</b>
+    </div></div>
+  <div class="connector"></div>
+
+  <div class="step"><div class="num k-voice">1</div>
+    <div class="card l-voice"><h4>음성 주문 <span class="who">voice_processing</span></h4>
+      <ul>
+        <li>"헬로 로키" → "네, 말씀하세요." → VAD 녹음 → STT</li>
+        <li>정지 · 취소 · 홈 · 교시 → 규칙으로 <code>/voice/command</code> → <code>manual_control</code></li>
+        <li>그 밖의 말 → LLM(<code>gpt-4o</code>) → 주문 JSON → <code>/perception/inventory</code>로 수량 확인</li>
+        <li>확인되면 <code>/order</code> + <code>/db/order</code>, "시작하겠습니다" (<code>/response</code>)</li>
+      </ul>
+    </div></div>
+  <div class="connector"></div>
+
+  <div class="step"><div class="num k-perc">2</div>
+    <div class="card l-perc"><h4>작업대 인식 <span class="who">planner → perception → db</span></h4>
+      <code>/perception/objects</code>: home → 관찰 자세 → YOLO v6, 5장 연속 같은 목록이면 장면 확정 → 물건별 중심 · yaw · 높이 (frame <code>shelf</code> = BASE). 상품 크기는 <code>/ontology/dict</code>에서 받는다.
+      <div class="note" style="margin-top:8px">크기 규칙: 카메라로 잰 크기는 <b>오검출 확인 · 놓인 방향 판단</b>에만 쓰고, 적재 계산은 <b>DB 크기</b>로 한다.</div>
+    </div></div>
+  <div class="connector"></div>
+
+  <div class="step"><div class="num k-plan">3</div>
+    <div class="card l-plan"><h4>적재 계획 <span class="who">packing_planner</span></h4>
+      <ul>
+        <li>주문 ↔ 인식 물건 매칭 (YOLO 클래스 → <code>product_id</code>, 별칭 <code>peppero_almond</code> → P001)</li>
+        <li>상자: <code>/db/box</code> 작은 것부터 B001(1호) → B002(2호) → B003(2-1호), <b>다 들어가는 가장 작은 상자</b></li>
+        <li>3D 배치: EMS · 분기 한정, 가로 · 세로 · 세움 방향 탐색, 냉장품 같은 구역</li>
+        <li>파지점 · 무게중심 · 손가락 자리 확인 → <code>validator</code></li>
+      </ul>
+    </div></div>
+  <div class="connector"></div>
+
+  <div class="step"><div class="num k-ui">4</div>
+    <div class="card l-ui"><h4>계획 확인 <span class="who">planner ↔ ui</span></h4>
+      <code>/plan/preview</code> → UI 카드(위에서 본 상자 그림 · 놓는 순서 · 방향) + 안내 방송 "○호 상자를 놓아 주세요". 사람이 상자를 놓고 <b>네 / 아니오</b> → <code>/plan/confirm</code>.
+      <div class="branch">
+        <div><b>네</b>작업 시작 "떨어져 주세요"</div>
+        <div><b>아니오</b>주문 취소 → <code>ORDER_CANCELLED</code></div>
+      </div>
+    </div></div>
+  <div class="connector"></div>
+
+  <div class="loopbox"><span class="tag">물건 하나마다 반복 (pack.per_item)</span>
+    <div class="step"><div class="num k-ctrl">5</div>
+      <div class="card l-ctrl"><h4>집기 · 놓기 <span class="who">planner → /pack → robot_control</span></h4>
+        <ul>
+          <li>goal = 물건 1개 (집는 자리 · 놓는 자리 · 상자 ID)</li>
+          <li>안전 검사 (작업 범위 · 위험 자세 · IK 왕복) → 손목 카메라 위치 보정 → 집기 → 쥐는 폭 확인 → 상자 안에 놓기</li>
+          <li>진행은 feedback → UI · 안내 방송 "n개 중 k번째, 빼빼로를 담습니다"</li>
+        </ul>
+        <div class="branch">
+          <div><b>성공</b>→ 6. 다시 인식</div>
+          <div><b>실패</b>집은 자리에 내려놓고 이유 코드 반환 → 계획이 부분 재계획 (최대 3회)</div>
+        </div>
+      </div></div>
+    <div class="connector"></div>
+    <div class="step"><div class="num k-perc">6</div>
+      <div class="card l-perc"><h4>다시 인식 · 비교 <span class="who">planner (recheck) → perception</span></h4>
+        남은 물건을 계획 때 자리와 비교 (상자 안 물건은 제외).
+        <div class="branch">
+          <div><b>같음</b>계획 그대로 다음 물건</div>
+          <div><b>움직임 · 안 보임</b>남은 물건만 재계획 (상자 안 물건은 고정)</div>
+        </div>
+      </div></div>
+    <div style="height:10px"></div>
+  </div>
+  <div class="connector"></div>
+
+  <div class="step"><div class="num k-plan">7</div>
+    <div class="card l-plan"><h4>마지막 물건 뒤 <span class="who">packing_planner</span></h4>
+      한 번 더 인식해서 <b>숨어 있던 주문 물건</b>(예: 오레오 아래 깔린 마이쮸)이 보이면 같은 상자에 이어 담는다. 상자에 안 들어가는 물건은 다음 상자로.
+    </div></div>
+  <div class="connector"></div>
+
+  <div class="step"><div class="num k-db">8</div>
+    <div class="card l-db"><h4>기록 · 완료 <span class="who">planner → db_server → ui</span></h4>
+      <code>/db/save_run</code> (PackingResult + Order 갱신) · <code>/db/save_instances</code> → <code>/alert ORDER_DONE</code> → 안내 방송 완료, 음성 노드는 새 주문을 다시 받는다. 로봇은 home으로.
+    </div></div>
+</div>
+
+<!-- ───────────────────────── 3. 통신 ───────────────────────── -->
+<h2 id="comm">3. 통신 목록 (주요)</h2>
+<p class="lead">정본은 <code>docs/규약/인터페이스.md</code>. 형식은 모두 <code>packing_interfaces</code> 패키지.</p>
+<table>
+  <tr><th>이름</th><th>방식</th><th>보냄 → 받음</th><th>내용</th></tr>
+  <tr><td><code>/order</code></td><td><span class="pill p-topic">Topic</span></td><td>voice → planner</td><td>주문 JSON (order_id · items 이름/수량 · 지정 · 제외)</td></tr>
+  <tr><td><code>/response</code></td><td><span class="pill p-topic">Topic</span></td><td>voice → ui</td><td>음성 대답 문장</td></tr>
+  <tr><td><code>/voice/command</code></td><td><span class="pill p-topic">Topic</span></td><td>voice · ui → manual_control · planner</td><td>stop · cancel · home · teach</td></tr>
+  <tr><td><code>/alert</code></td><td><span class="pill p-topic">Topic</span></td><td>planner · manual → ui · announcer · voice</td><td><code>box_selected</code> · <code>ORDER_DONE</code> · <code>ORDER_CANCELLED</code> …</td></tr>
+  <tr><td><code>/plan/preview</code></td><td><span class="pill p-topic">Topic</span></td><td>planner → ui · popup · announcer</td><td>상자 · 놓는 순서 · 방향 · 크기</td></tr>
+  <tr><td><code>/perception/inventory</code> · <code>/perception/scene</code></td><td><span class="pill p-topic">Topic</span></td><td>perception → voice · ui</td><td>수량 <code>{"빼빼로":1}</code> · 포인트클라우드 · 사진 (latched)</td></tr>
+  <tr><td><code>/system/health</code></td><td><span class="pill p-topic">Topic</span></td><td>system_check → ui</td><td>점검 결과 (1초, latched)</td></tr>
+  <tr><td><code>/voice/order</code></td><td><span class="pill p-srv">Service</span></td><td>ui → voice</td><td>음성 주문 시작 (Trigger)</td></tr>
+  <tr><td><code>/perception/objects</code></td><td><span class="pill p-srv">Service</span></td><td>planner → perception</td><td>SceneObject 목록 (처음 + 물건마다)</td></tr>
+  <tr><td><code>/ontology/dict</code></td><td><span class="pill p-srv">Service</span></td><td>planner · perception → db</td><td>물성 딕셔너리 JSON 문자열</td></tr>
+  <tr><td><code>/db/box</code> · <code>/db/save_run</code> · <code>/db/save_instances</code></td><td><span class="pill p-srv">Service</span></td><td>planner → db</td><td>상자 목록 · 회차 결과 · 물건 기록</td></tr>
+  <tr><td><code>/plan/confirm</code></td><td><span class="pill p-srv">Service</span></td><td>ui · popup → planner</td><td>네 / 아니오</td></tr>
+  <tr><td><code>/pack</code></td><td><span class="pill p-act">Action</span></td><td>planner → robot_control</td><td>goal PackingPlan · feedback 진행 단계 · result 성공 개수 · 실패 물건 · 이유 코드</td></tr>
+</table>
+
+<!-- ───────────────────────── 4. 모드 ───────────────────────── -->
+<h2 id="mode">4. 실행 모드 · 대체 노드</h2>
+<div class="grid2">
+  <div>
+    <h3>통합 launch</h3>
+    <p><code>ros2 launch cobot2_bringup system.launch.py mode:=mock|sim|real</code><br>
+    층마다 스위치(<code>robot</code> · <code>camera</code> · <code>perception</code> · <code>db</code> · <code>control</code> · <code>confirm</code> · <code>voice</code> · <code>announce</code> · <code>ui</code> · <code>check</code>)와 안전 스위치 <code>arm</code>. 무엇을 띄울지는 <code>profiles.py</code>가 정한다. 인지 · DB · 제어 서버는 한 번에 하나만 뜬다.</p>
+    <table>
+      <tr><th>mode</th><th>인지</th><th>DB</th><th>제어</th></tr>
+      <tr><td>mock</td><td>mock_perception</td><td>mock_db</td><td>mock_control</td></tr>
+      <tr><td>sim</td><td>fake_perception</td><td>db_server (MongoDB)</td><td>pack_server + 두산 에뮬레이터 (robot:=virtual)</td></tr>
+      <tr><td>real</td><td>perception_node</td><td>db_server (MongoDB)</td><td>pack_server (arm:=true 일 때만 움직임)</td></tr>
+      <tr><td colspan="4" style="font-size:13px;color:var(--muted)"><code>control:=sim</code> 이면 <code>pack_control_sim</code> · <code>pack_sim_server</code> (기준: <code>cobot2_bringup/profiles.py</code>)</td></tr>
+    </table>
+  </div>
+  <div>
+    <h3>대체 · 시험용</h3>
+    <ul>
+      <li><code>integration_mock</code>: 가짜 인지 · DB · 제어 · 주문 (<code>fail_at</code>으로 실패 시험)</li>
+      <li><code>pack_control_sim</code>: 계획이 만든 TCP 동작을 그대로 실행하는 <code>/pack</code> 서버 (<code>backend:=rviz|dsr</code>)</li>
+      <li><code>packing_planner</code>의 <code>fake_perception</code> · <code>fake_pack</code></li>
+      <li><code>test/e2e/test_full_flow.py</code>: 음성 노드부터 UI 버튼까지 한 프로세스 전체 흐름</li>
+      <li><code>plan-agents/</code>: 계획 연구용 LLM 에이전트 시험 환경 (ROS 패키지 아님)</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ───────────────────────── 5. 상태 ───────────────────────── -->
+<h2 id="status">5. 진행 상태 (2026-11-30 기준)</h2>
+<table>
+  <tr><th>Phase</th><th>범위</th><th>상태</th></tr>
+  <tr><td>1</td><td>크기 · 온도, 상자형 물건, 그냥 적재 · 같은 물체끼리, 상자 자동 선택, TTS + UI, MongoDB 기록</td><td><span class="ok">구현됨</span> · 실물에서 3개 → B002 성공 기록 (11-29)</td></tr>
+  <tr><td>1+</td><td>물건마다 다시 인식 · 숨은 물건 이어 담기 · 손가락 밀기</td><td><span class="mid">코드 있음 · 실물 미확인</span></td></tr>
+  <tr><td>2</td><td>+ 무게 · 고정 형태, 무거운 것 아래, 특정 물품 지정, 계획 미리 보기</td><td><span class="mid">진행 중</span> (미리 보기 카드 · 3D 보기 있음, 수학 계획 <code>docs/설계/Phase2_수학계획.html</code>)</td></tr>
+  <tr><td>3 · 4</td><td>귀중품 · 파손 · 비정형, 물건 찾기, 아이스팩, 중간 이미지 확인, 귀중품 포장</td><td><span class="no">시작 전</span></td></tr>
+</table>
+
+<h3>알려진 막힘</h3>
+<ul>
+  <li>제어: <code>tipped</code>(세우기) · <code>push_down</code> → <code>UNSUPPORTED</code>. <code>tool_push</code>는 <code>finger_push:=line|force</code>일 때만 동작 (실물 미확인). 빼빼로 쥐기 실물 실패 (조사 중).</li>
+  <li>인지: YOLO v6가 아직 <code>peppero_almond</code>로 출력 (별칭으로 받음). 모델 <code>~/yolo_models/v6/best.pt</code>가 이 PC에 없음 → launch <code>model_path:=</code>로 넘김.</li>
+  <li>계획 ↔ 제어 설정값 차이: 쥐는 깊이 · 벌림 여유 · 손가락 폭 · 상품 크기가 <code>planner.yaml</code>과 <code>robot.yaml</code>에서 다름 (<code>docs/규약/패키지별_기능.md</code> 5장).</li>
+  <li>음성: 현재 API 키는 <code>gpt-4o-mini-transcribe</code> · <code>gpt-4o-mini-tts</code> 권한 없음(403) → STT는 <code>whisper-1</code>, TTS는 edge-tts.</li>
+</ul>
+
+</main>
+</body>
+</html>

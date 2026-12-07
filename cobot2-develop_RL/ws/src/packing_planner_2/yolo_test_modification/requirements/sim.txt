@@ -1,0 +1,4 @@
+# MuJoCo 가상 로봇
+mujoco==3.9.0
+numpy<2
+pyyaml

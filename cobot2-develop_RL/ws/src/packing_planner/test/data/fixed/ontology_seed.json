@@ -1,0 +1,41 @@
+{
+  "_note": "시험 전용 고정 데이터. 실행용은 config/ontology_seed.json",
+  "products": [
+    {
+      "product_id": "P001",
+      "product_name": "pepero_almond",
+      "weight_g": 45,
+      "is_valuable": false,
+      "fragility": 0.4,
+      "temperature": "cold",
+      "shape": "box"
+    },
+    {
+      "product_id": "P002",
+      "product_name": "OREO_original",
+      "weight_g": 110,
+      "is_valuable": false,
+      "fragility": 0.3,
+      "temperature": "room",
+      "shape": "box"
+    },
+    {
+      "product_id": "P003",
+      "product_name": "jelly_red",
+      "weight_g": 44,
+      "is_valuable": false,
+      "fragility": 0.2,
+      "temperature": "room",
+      "shape": "box"
+    },
+    {
+      "product_id": "P004",
+      "product_name": "pie",
+      "weight_g": 200,
+      "is_valuable": false,
+      "fragility": 0.3,
+      "temperature": "cold",
+      "shape": "box"
+    }
+  ]
+}

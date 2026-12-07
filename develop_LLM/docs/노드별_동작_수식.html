@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>packing_looping 노드별 동작과 수식</title>
+  <style>
+    :root { --ink:#172033; --muted:#596579; --line:#d8e0eb; --paper:#f4f7fb; --blue:#185abd; --teal:#087e75; --amber:#946200; --red:#a53338; }
+    * { box-sizing:border-box }
+    body { margin:0; color:var(--ink); background:var(--paper); font:16px/1.68 system-ui,-apple-system,"Segoe UI",sans-serif }
+    main { max-width:1120px; margin:auto; padding:36px 24px 72px }
+    header { padding:30px; color:white; border-radius:18px; background:linear-gradient(125deg,#142b4d,#185abd 65%,#087e75) }
+    h1 { margin:0 0 8px; line-height:1.25 } header p { margin:0; opacity:.9 }
+    h2 { margin:38px 0 12px; font-size:1.55rem } h3 { margin:0 0 8px; font-size:1.13rem }
+    .lead,.note,.card,.equation { background:white; border:1px solid var(--line); border-radius:12px; padding:18px 20px; margin:14px 0 }
+    .note { border-left:5px solid var(--amber); background:#fffaf0 }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(290px,1fr)); gap:14px }
+    .card { margin:0 } .card p:last-child { margin-bottom:0 }
+    .tag { display:inline-block; padding:2px 9px; margin:0 4px 4px 0; border-radius:20px; background:#e8f0ff; color:#174b9b; font-size:.82rem }
+    .eq { overflow-x:auto; padding:10px 14px; margin:10px 0; border-radius:8px; background:#f2f6fc; font:500 1.02rem/1.6 "Cambria Math",Cambria,serif; white-space:normal }
+    code { padding:1px 5px; border-radius:4px; background:#eef1f6; overflow-wrap:anywhere }
+    table { width:100%; border-collapse:collapse; background:white; border-radius:10px; overflow:hidden; margin:14px 0 }
+    th,td { text-align:left; vertical-align:top; padding:11px 13px; border-bottom:1px solid var(--line) }
+    th { background:#eaf0f8 } tr:last-child td { border-bottom:0 }
+    .flow { display:flex; align-items:stretch; gap:8px; overflow-x:auto; padding:12px 0 }
+    .flow span { min-width:130px; padding:11px; text-align:center; border:1px solid #b9c9df; background:white; border-radius:9px }
+    .flow b { align-self:center; color:var(--blue) }
+    .small { color:var(--muted); font-size:.92rem }
+    footer { margin-top:36px; border-top:1px solid var(--line); padding-top:16px; color:var(--muted); font-size:.9rem }
+    @media(max-width:600px){ main{padding:18px 12px 48px} header{padding:22px} th,td{padding:8px;font-size:.9rem} }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1><code>packing_looping</code> 노드별 동작과 수식</h1>
+    <p>현재 패키지의 ROS 실행 구조, 내부 모듈, 주기 피드백 루프를 소스 코드 기준으로 풀어 쓴 문서</p>
+  </header>
+
+  <section class="lead">
+    <h2 style="margin-top:0">읽는 방법: ROS 노드와 내부 모듈</h2>
+    <p>이 패키지에서 적재 지휘 기능은 여러 독립 ROS 노드로 나뉘어 있지 않습니다. <code>ros/node.py</code>의 <code>LoopingNode</code> 한 개가 실행되고, 그 안에서 지휘기·감시기·판정기·게이트·인지/계획/동작 작업자를 Python 모듈로 조립합니다. UI는 별도 실행 명령(<code>ros2 run packing_looping ui</code>)으로 켜는 ROS 노드입니다.</p>
+    <p>따라서 아래의 “노드”는 두 층으로 표기합니다: <b>바깥 ROS 노드</b>(실제 토픽을 주고받는 프로세스)와 <b>내부 구성요소</b>(한 ROS 프로세스 안에서 계산하는 논리 노드). 각 계산식은 코드에 구현된 식만 싣고, 단계 설명용 단순화는 따로 표시합니다.</p>
+  </section>
+
+  <h2>전체 데이터·제어 흐름</h2>
+  <div class="flow" aria-label="패키지 데이터 흐름">
+    <span>UI 주문<br><code>/looping/order</code></span><b>→</b>
+    <span>RosBus 수신함<br>JSON → 이벤트</span><b>→</b>
+    <span>지휘기<br>상태 전이·이벤트</span><b>→</b>
+    <span>인지·계획 작업자<br>Scene → Plan</span><b>→</b>
+    <span>동작 게이트·스킬<br>목표 위치로 이동</span><b>→</b>
+    <span>검증·재관측<br>성공 또는 재계획</span>
+  </div>
+  <div class="note"><b>구조상 주의:</b> ROS 콜백은 대부분 입력을 <code>RosBus.post()</code>로 넣고, 타이머가 <code>pump()</code>한 뒤 지휘 루프를 진행합니다. 일반 취소는 정지와 주문 취소 이벤트를 보냅니다. 안전 정지 입력은 별도 콜백에서 속도 명령을 0으로 보내는 즉시 경로도 사용합니다. UI의 소프트웨어 안전 버튼은 실제 비상정지 장치를 대체하지 않습니다.</div>
+
+  <h2>바깥 ROS 노드</h2>
+  <div class="grid">
+    <article class="card">
+      <span class="tag">ROS 노드</span><span class="tag">주문·조립</span>
+      <h3>1. <code>LoopingNode</code> — 적재 시스템 실행 노드</h3>
+      <p><code>node.py</code>가 시뮬(<code>world:=sim</code>) 또는 실물(<code>world:=real</code>)의 로봇·센서 구현을 고르고, 상품/상자 시드, RosBus, System, 포트 어댑터를 연결합니다. 주문을 받으면 상품별 수량을 개별 item ID로 펼쳐 지휘기에 전달합니다. 결과·계획 미리 보기·진행 상태를 JSON 토픽으로 내보냅니다.</p>
+      <div class="eq">주문 인스턴스: 𝓘 = { (p, i) | p ∈ 주문 상품, i = 1,…, 수량(p) }</div>
+      <p class="small">동일한 품목 수량 3개는 계획 내부에서 서로 구별되는 세 항목(예: <code>product#1</code>…<code>#3</code>)이 됩니다. ROS 입력은 기본 <code>/looping/order</code>, 출력은 <code>/looping/event</code>, <code>/looping/preview</code>, <code>/looping/mode</code>, <code>/alert</code>입니다.</p>
+    </article>
+    <article class="card">
+      <span class="tag">ROS 노드</span><span class="tag">화면·브리지</span>
+      <h3>2. <code>UiBridge</code> + FastAPI UI</h3>
+      <p><code>ui/server.py</code>가 화면 API와 ROS 토픽 사이를 연결합니다. 화면은 주문, 계획 승인/거절, 일반 취소, 안전 정지 입력, 안전 해제, 재개 승인을 보냅니다. <code>LoopView</code>는 이벤트와 모드 상태를 화면용 스냅샷으로 바꿉니다.</p>
+      <div class="eq">화면 갱신: snapshot(t) = 현재 상태 + 새 event log + 최신 mode</div>
+      <p class="small">수학적 최적화는 하지 않습니다. 이벤트가 바뀌거나 0.5초가 지나면 SSE를 전송해 모드 신호가 끊긴 상태도 화면에 나타냅니다.</p>
+    </article>
+  </div>
+
+  <h2>내부 구성요소별 동작</h2>
+  <div class="grid">
+    <article class="card">
+      <span class="tag">이벤트 처리</span><span class="tag">RosBus</span>
+      <h3>3. 버스 — <code>InProcBus</code> / <code>RosBus</code></h3>
+      <p>이벤트 종류별 구독자에게 FIFO 순서로 전달합니다. ROS 콜백과 지휘 처리 스레드가 직접 공유 상태를 동시에 바꾸지 않도록 수신함에 입력을 넣고, 타이머에서 처리합니다. 오래된 주문이나 계획에서 늦게 온 결과를 식별할 수 있도록 이벤트에는 <code>order_id</code>, <code>plan_version</code>이 들어갑니다.</p>
+      <div class="eq">e = (kind, t, order_id, plan_version, data, seq)</div>
+      <div class="eq">유효성: order_id(e) = order_id(current) ∧ plan_version(e) = version(current)</div>
+      <p class="small">상태형 <code>ModeCmd</code>는 반복 전송되고, 사건형 <code>Event</code>는 상태 전이·요청·결과가 발생할 때 한 번 발행됩니다.</p>
+    </article>
+    <article class="card">
+      <span class="tag">상태기계</span><span class="tag">Conductor</span>
+      <h3>4. 지휘기 — 주문 생애주기</h3>
+      <p><code>conductor.py</code>는 계산을 직접 하지 않고 사건에 따라 상태를 전이시키며 작업자에게 요청합니다. 정상 경로는 관측 → 계획 → 사용자 확인 → 실행 → 놓임 확인을 거칩니다. 예외는 멈춤 → 재관측 → 기존 계획 검증 또는 새 계획 요청으로 이어집니다.</p>
+      <div class="eq">READY → PERCEIVE → PLAN → WAIT_CONFIRM → EXECUTE ⇄ VERIFY → DONE</div>
+      <div class="eq">예외: EXECUTE/VERIFY → PAUSED → REOBSERVE → (VALID) EXECUTE 또는 (INVALID) REPLAN</div>
+      <div class="eq">남은 목록 R = { i ∈ 𝓘 | i ∉ placed },  plan_version ← plan_version + 1</div>
+      <p class="small">코드 기본값은 재계획 최대 3회, 재관측 반복 최대 3회, 재계획 뒤 UI 재확인은 끔입니다. history에서 이 한계는 현장 실측 전 미정이라고 명시합니다.</p>
+    </article>
+    <article class="card">
+      <span class="tag">주기 피드백</span><span class="tag">Monitor</span>
+      <h3>5. 감시기 — 상태 명령과 변화 이벤트</h3>
+      <p><code>monitor.py</code>는 주기마다 최신 Scene을 읽고 판정기를 호출합니다. 동작에 필요한 모드는 매번 TTL과 함께 재발행하는 데드맨 상태입니다. 판정 모드가 바뀌었을 때는 지휘기용 VERDICT 사건을 보냅니다. 실행·검증·인지 단계 외에는 단계 하한 규칙이 이동을 막습니다.</p>
+      <div class="eq">cmdₖ = (modeₖ, speedₖ, order_id, version, tₖ, TTL, target, seqₖ)</div>
+      <div class="eq">허용 모드 = severity(verdict) ≥ severity(stage_floor) ? verdict : stage_floor</div>
+      <p class="small">코드 기본 감시 주기 0.1초(10 Hz), TTL 0.3초입니다. 이는 시작 기본값이며, history의 실물 기준은 미정입니다.</p>
+    </article>
+    <article class="card">
+      <span class="tag">규칙 판정</span><span class="tag">Judge</span>
+      <h3>6. 상황 판정기 — 장면과 작업 맥락</h3>
+      <p><code>judge.py</code>는 관측 공백, 목표 물체 위치 변화, 신뢰도, 새 물체, 이미 놓인 물체 이동을 우선순위 순으로 확인합니다. 모드 심각도가 높아질 때 즉시 올리고, 낮아질 때는 설정된 유지 시간 동안 계속 낮은 판정이 나온 뒤에만 내리는 히스테리시스를 씁니다.</p>
+      <div class="eq">Δtarget = ‖x̂ − x_pick‖₂</div>
+      <div class="eq">Δtarget ≤ 10 mm → CONTINUE; 10 &lt; Δtarget ≤ 40 mm → SLOW; Δtarget &gt; 40 mm → PAUSE_AND_OBSERVE</div>
+      <div class="eq">Δplaced = ‖x̂ − x_target‖₂;  Δplaced &gt; 15 mm → REPLAN</div>
+      <div class="eq">신뢰도 conf &lt; 0.6 또는 관측 나이 &gt; 0.5 s → PAUSE_AND_OBSERVE</div>
+      <p class="small">수치들은 현재 <code>JudgeConfig</code>의 기본값입니다. “사람 근접” 판정은 일시 정지 참고 신호일 뿐이며, 안전 정지는 독립 입력으로만 래치됩니다.</p>
+    </article>
+    <article class="card">
+      <span class="tag">데드맨</span><span class="tag">MotionGate</span>
+      <h3>7. 동작 게이트 — 속도 상한</h3>
+      <p><code>gate.py</code>는 명령이 유효한지 검사하고 스킬 실행기에 허용 속도를 제공합니다. 안전 래치, 모드 명령 만료, 이전 주문/계획의 명령은 모두 속도 0으로 처리합니다.</p>
+      <div class="eq">v<sub>allow</sub> = 0, if safety_latched ∨ cmd 없음 ∨ now − t<sub>cmd</sub> &gt; TTL ∨ ID 불일치</div>
+      <div class="eq">v<sub>allow</sub> = 1, if mode = CONTINUE;  clamp(max_speed, 0, 1), if mode = SLOW; otherwise 0</div>
+      <p class="small">게이트 출력은 로봇 속도 자체가 아니라 동작 실행기의 배율/상한입니다. 실물 경로에서는 별도로 <code>SpeedlGuard</code>가 로봇 작업공간과 arm 설정을 확인합니다.</p>
+    </article>
+    <article class="card">
+      <span class="tag">인지·추적</span><span class="tag">TrackerPerception</span>
+      <h3>8. 인지 작업자 — Detection에서 Scene으로</h3>
+      <p>검출을 BASE 좌표로 받은 뒤 수령 구역만 남기고 Tracker에 전달합니다. Tracker는 위치·방향 추정치와 공분산을 갱신하고, 신뢰 가능한 트랙을 Scene으로 제공합니다. 손에 든 물체 주변의 검출은 일정 반경 안에서 제외합니다.</p>
+      <div class="eq">R(v<sub>cam</sub>) = R₀ + diag(k) · ‖v<sub>cam</sub>‖²</div>
+      <div class="eq">ν = z − Hs,  S = P + R,  d² = νᵀS⁻¹ν</div>
+      <div class="eq">K = PS⁻¹,  s ← s + Kν,  P ← (I − K)P</div>
+      <div class="eq">p(exists) = σ(ℓ) = 1/(1 + e<sup>−ℓ</sup>); hit: ℓ ← ℓ + ℓ<sub>hit</sub>, visible miss: ℓ ← ℓ + ℓ<sub>miss</sub></div>
+      <p class="small">가림·시야 밖은 존재 점수를 깎지 않습니다. 현재 <code>observe()</code>는 최신 추적값을 반환하며, 실물에서 카메라를 움직여 새로 훑는 재관측 동작은 TODO로 기록돼 있습니다.</p>
+    </article>
+    <article class="card">
+      <span class="tag">배치 계획</span><span class="tag">PackingPlanner</span>
+      <h3>9. 계획 작업자 — 주문 물체 매칭과 EMS 배치</h3>
+      <p><code>adapters.py</code>의 계획 어댑터는 주문의 각 항목을 동일 상품의 미사용 트랙에 연결하고, DB/시드의 상품 치수와 상자 후보로 3D 배치를 계산합니다. 놓임이 확인된 물건은 재계획 때 고정 배치(fixed)로 넘겨 다른 물체만 다시 풉니다.</p>
+      <div class="eq">Uᵢ(p) = w<sub>z</sub>(mᵢ/m<sub>max</sub>)ẑ + k<sub>T</sub>(x̂ − x*(Tᵢ))² + k<sub>y</sub>(ŷ − y*ᵢ)² + ε(x̂ + ŷ + ẑ)</div>
+      <div class="eq">x̂ = (x + sizeₓ/2)/W,  ŷ = (y + sizeᵧ/2)/D,  ẑ = z/H</div>
+      <div class="eq">배치 선택: p* = arg min<sub>p ∈ EMS 후보, orientation</sub> Uᵢ(p), subject to 충돌 없음·상자 안·지지/파지 제약</div>
+      <p class="small">코드 기본 gravity 가중치는 <code>w_z=4</code>, <code>k_T=2</code>, <code>k_y=0</code>, <code>ε=0.05</code>입니다. 목적함수는 배치 후보 점수이며 물리 중력 시뮬레이션은 아닙니다. 현재 UI 미리보기는 상자, 배치 위치·크기, 고정 여부를 전달합니다.</p>
+    </article>
+    <article class="card">
+      <span class="tag">로봇 동작</span><span class="tag">SkillMotion</span>
+      <h3>10. 동작 작업자 — pick → place → push</h3>
+      <p><code>SkillMotion</code>은 계획의 각 물체 스킬을 <code>SkillExecutor</code>에 넣고, 매 주기 게이트 속도 상한을 적용해 진행합니다. 집기에 성공한 트랙은 HELD로 표시해 손에 든 물체가 시야에서 사라졌다는 이유로 추적에서 탈락하지 않게 합니다. 스킬 실패는 STEP_DONE 실패 결과가 됩니다.</p>
+      <div class="eq">Δtₖ = min(실행 주기, 남은 구간 시간),  scaleₖ = gate.speed</div>
+      <div class="eq">목표 트랙이 없음 → target = None → 해당 스킬 실패/재관측 흐름</div>
+      <p class="small">속도 제한·경로·접근 방향 세부 계산은 이식된 <code>motion/</code> 및 실물용 <code>hw/</code> 코드에서 수행합니다. 본 문서는 상위 연결 동작을 설명하며 로봇 안전 정격을 정의하지 않습니다.</p>
+    </article>
+    <article class="card">
+      <span class="tag">놓임 확인</span><span class="tag">TrackVerifier</span>
+      <h3>11. 검증 작업자 — 목표 위치 허용 오차</h3>
+      <p>동작이 끝나면 인지 장면에서 같은 트랙을 찾아 계획 목표점 근처에 있는지 확인합니다. 성공이면 다음 물체로 진행하고, 실패이면 재관측 후 실제 위치를 확인해 재계획합니다.</p>
+      <div class="eq">verified = track exists ∧ ‖(x̂,ŷ) − (x*,y*)‖₂ ≤ τ</div>
+      <p class="small">현재 <code>TrackVerifier</code>의 τ는 15 mm입니다. 코드 주석대로 이는 임시 확인 방식이며, 상자 내부 깊이 잔차와 완료 확인 모듈 연결은 아직 남아 있습니다.</p>
+    </article>
+    <article class="card">
+      <span class="tag">예외 정책</span><span class="tag">PolicyWorker</span>
+      <h3>12. 정책 작업자 — 규칙 우선, LLM 선택</h3>
+      <p>정책 모드를 켜면 집기 실패나 놓임 오차 같은 예외에서만 하네스를 호출합니다. 코드 규칙을 먼저 적용하고 필요 시 LLM에 허용된 행동 하나를 고르게 한 뒤, 허용되지 않거나 불확실한 답은 사람 확인 등 안전 기본값으로 처리합니다.</p>
+      <div class="eq">action ∈ A<sub>allowed</sub>;  LLM 입력 = 예외 종류 + 대상 + 시도 횟수 + 상태 정보</div>
+      <p class="small">정책 작업자는 일반 동작 제어 주기에 들어가지 않습니다. 좌표 생성과 안전 정지 해제 권한은 없습니다. <code>policy=False</code>가 기본입니다.</p>
+    </article>
+  </div>
+
+  <h2>핵심 수치와 상태 의미</h2>
+  <table>
+    <thead><tr><th>항목</th><th>현재 소스 기본값</th><th>해석·주의</th></tr></thead>
+    <tbody>
+      <tr><td>지휘/감시 타이머</td><td><code>dt=0.02 s</code>, 감시 <code>period=0.1 s</code></td><td>루프 기본 설정이며 실물 최종 주기 아님</td></tr>
+      <tr><td>모드 명령 TTL</td><td><code>0.3 s</code></td><td>신호가 끊기거나 오래되면 게이트에서 정지</td></tr>
+      <tr><td>판정 임계값</td><td>10 mm / 40 mm / 15 mm</td><td>목표 이동 감속/관측 정지, 놓인 트랙 이동 재계획</td></tr>
+      <tr><td>신뢰도·관측 나이</td><td>0.6 / 0.5 s</td><td>불확실하거나 오래된 장면이면 관측 대기</td></tr>
+      <tr><td>히스테리시스·SLOW</td><td>0.5 s / 속도 비율 0.3</td><td>완화 판정 유지시간 / 모션 스케일 기본값</td></tr>
+      <tr><td>정책 기능·실물 구동</td><td><code>policy=False</code>, <code>armed=False</code></td><td>기본 실행 설정. 실물 운전 승인을 뜻하지 않음</td></tr>
+    </tbody>
+  </table>
+
+  <h2>정상·예외 흐름 요약</h2>
+  <table>
+    <thead><tr><th>상황</th><th>수식/조건</th><th>지휘 결과</th></tr></thead>
+    <tbody>
+      <tr><td>장면이 정상이고 물체가 안정적</td><td>fresh ∧ conf ≥ 0.6 ∧ Δtarget ≤ 10 mm</td><td>CONTINUE, 작업 이어감</td></tr>
+      <tr><td>집을 물체가 조금 이동</td><td>10 mm &lt; Δtarget ≤ 40 mm</td><td>SLOW, 목표 갱신/저속 진행</td></tr>
+      <tr><td>물체가 크게 이동·사라짐·불확실</td><td>Δtarget &gt; 40 mm ∨ track 없음 ∨ conf &lt; 0.6</td><td>정지하고 재관측, 기존 계획 유효성 확인 또는 재계획</td></tr>
+      <tr><td>이미 놓인 물체가 이동</td><td>Δplaced &gt; 15 mm</td><td>정지, 실제 위치로 고정 배치를 갱신하고 남은 물체 재계획</td></tr>
+      <tr><td>명령 만료/계획 버전 불일치/안전 래치</td><td>¬alive ∨ ID/version mismatch ∨ latch</td><td>속도 0</td></tr>
+      <tr><td>안전 정지 해제</td><td>release와 별도의 사람 resume 승인</td><td>바로 움직이지 않고 재관측 뒤 재개 판단</td></tr>
+    </tbody>
+  </table>
+
+  <h2>소스 경로</h2>
+  <table>
+    <thead><tr><th>설명 대상</th><th>기준 코드</th></tr></thead>
+    <tbody>
+      <tr><td>ROS 실행 노드, 토픽, 입력·출력</td><td><code>packing_looping/ros/node.py</code></td></tr>
+      <tr><td>이벤트와 상태 자료형</td><td><code>packing_looping/contracts.py</code></td></tr>
+      <tr><td>지휘 상태기계·예외 처리</td><td><code>packing_looping/conductor.py</code></td></tr>
+      <tr><td>주기 감시와 속도 모드 발행</td><td><code>packing_looping/monitor.py</code>, <code>judge.py</code>, <code>gate.py</code></td></tr>
+      <tr><td>인지·계획·동작 어댑터</td><td><code>packing_looping/adapters.py</code>, <code>ports.py</code>, <code>workers.py</code></td></tr>
+      <tr><td>트랙 추정·연관</td><td><code>packing_looping/world/track.py</code></td></tr>
+      <tr><td>속성 기반 배치 에너지</td><td><code>packing_looping/planning/gravity.py</code></td></tr>
+      <tr><td>UI ROS 브리지 및 화면 데이터</td><td><code>packing_looping/ui/server.py</code>, <code>ui/view.py</code>, <code>ui/payload.py</code></td></tr>
+    </tbody>
+  </table>
+  <footer>기준: 현재 <code>ws/src/packing_looping/</code> 소스와 패키지 내부 기록. 수식은 구현된 계산 또는 그 동작을 간결하게 쓴 것이며, 기본 파라미터를 팀 확정 사양으로 해석하면 안 됩니다. 미실행 기능과 미정 실물 수치는 해당 소스의 TODO 및 기록 상태를 따릅니다.</footer>
+</main>
+</body>
+</html>

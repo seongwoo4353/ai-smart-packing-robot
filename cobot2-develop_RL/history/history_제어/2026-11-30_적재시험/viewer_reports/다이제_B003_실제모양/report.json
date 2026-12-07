@@ -1,0 +1,357 @@
+{
+ "box_id": "B003",
+ "box_name": "B003 (2-1호)",
+ "box_inner_mm": [
+  340.0,
+  245.0,
+  100.0
+ ],
+ "finished": true,
+ "tried": {
+  "B003": true
+ },
+ "steps": [
+  {
+   "step": 1,
+   "instance_id": "digestive#1",
+   "product_id": "digestive",
+   "pos_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    106.0,
+    70.0,
+    70.0
+   ],
+   "actual_pos_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    106.0,
+    70.0,
+    70.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "x"
+   }
+  },
+  {
+   "step": 2,
+   "instance_id": "digestive#2",
+   "product_id": "digestive",
+   "pos_mm": [
+    106.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    106.0,
+    70.0,
+    70.0
+   ],
+   "actual_pos_mm": [
+    106.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    106.0,
+    70.0,
+    70.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "x"
+   }
+  },
+  {
+   "step": 3,
+   "instance_id": "digestive#3",
+   "product_id": "digestive",
+   "pos_mm": [
+    212.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    106.0,
+    70.0,
+    70.0
+   ],
+   "actual_pos_mm": [
+    212.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    106.0,
+    70.0,
+    70.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "x"
+   }
+  },
+  {
+   "step": 4,
+   "instance_id": "digestive#4",
+   "product_id": "digestive",
+   "pos_mm": [
+    0.0,
+    70.0,
+    0.0
+   ],
+   "size_mm": [
+    106.0,
+    70.0,
+    70.0
+   ],
+   "actual_pos_mm": [
+    0.0,
+    70.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    106.0,
+    70.0,
+    70.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "x"
+   }
+  },
+  {
+   "step": 5,
+   "instance_id": "digestive#5",
+   "product_id": "digestive",
+   "pos_mm": [
+    106.0,
+    70.0,
+    0.0
+   ],
+   "size_mm": [
+    106.0,
+    70.0,
+    70.0
+   ],
+   "actual_pos_mm": [
+    106.0,
+    70.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    106.0,
+    70.0,
+    70.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "x"
+   }
+  },
+  {
+   "step": 6,
+   "instance_id": "digestive#6",
+   "product_id": "digestive",
+   "pos_mm": [
+    212.0,
+    70.0,
+    0.0
+   ],
+   "size_mm": [
+    106.0,
+    70.0,
+    70.0
+   ],
+   "actual_pos_mm": [
+    212.0,
+    70.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    106.0,
+    70.0,
+    70.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "x"
+   }
+  },
+  {
+   "step": 7,
+   "instance_id": "digestive#7",
+   "product_id": "digestive",
+   "pos_mm": [
+    0.0,
+    140.0,
+    0.0
+   ],
+   "size_mm": [
+    106.0,
+    70.0,
+    70.0
+   ],
+   "actual_pos_mm": [
+    0.0,
+    140.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    106.0,
+    70.0,
+    70.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "x"
+   }
+  },
+  {
+   "step": 8,
+   "instance_id": "digestive#8",
+   "product_id": "digestive",
+   "pos_mm": [
+    106.0,
+    140.0,
+    0.0
+   ],
+   "size_mm": [
+    106.0,
+    70.0,
+    70.0
+   ],
+   "actual_pos_mm": [
+    106.0,
+    140.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    106.0,
+    70.0,
+    70.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "x"
+   }
+  },
+  {
+   "step": 9,
+   "instance_id": "digestive#9",
+   "product_id": "digestive",
+   "pos_mm": [
+    212.0,
+    140.0,
+    0.0
+   ],
+   "size_mm": [
+    106.0,
+    70.0,
+    70.0
+   ],
+   "actual_pos_mm": [
+    212.0,
+    140.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    106.0,
+    70.0,
+    70.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "x"
+   }
+  }
+ ],
+ "items_info": {
+  "digestive#1": {
+   "shape": "cylinder",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "digestive#2": {
+   "shape": "cylinder",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "digestive#3": {
+   "shape": "cylinder",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "digestive#4": {
+   "shape": "cylinder",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "digestive#5": {
+   "shape": "cylinder",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "digestive#6": {
+   "shape": "cylinder",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "digestive#7": {
+   "shape": "cylinder",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "digestive#8": {
+   "shape": "cylinder",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "digestive#9": {
+   "shape": "cylinder",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  }
+ },
+ "mode": "실제모양",
+ "events": [],
+ "result": {
+  "final_json": {
+   "packing_method": "눕힘 · 축 가로 · 바둑판 · 9개"
+  }
+ }
+}

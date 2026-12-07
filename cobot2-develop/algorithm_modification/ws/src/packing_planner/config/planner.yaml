@@ -1,0 +1,119 @@
+# 계획 파트 파라미터. [확인 필요] = 실측·보정 후 교체, [제안] = 다른 파트와 합의 필요
+planner:
+  ros__parameters:
+    phase: 1                      # 1: 크기·온도 / 2: +무게·형태 / 3: +귀중품·파손·아이스팩 / 4: +귀중품 포장
+    confirm_timeout_s: 60.0       # Phase 2~ /plan/confirm 대기
+    pack_timeout_s: 300.0
+    retry_max: 3                  # [미정] 재시도 횟수 N
+    plan_frame: shelf             # [제안] 선반 기준 좌표계 frame_id (결정사항: Y− 방향 사용)
+    service_timeout_s: 3.0
+    db:                           # 상품 · 상자 목록 (2026-11-27 DB 연결)
+      source: mongo               # mongo: MongoDB 직접 읽기(실패하면 시드) / service: db_server 서비스 / seed: 시드만
+      env_file: ~/cobot2/db/.env  # MONGO_URI 환경 변수가 없을 때 읽는 파일 (커밋 금지)
+      name: AI_Smart_Packing_Robot
+      fill_missing_from_seed: false # 2026-11-29: DB 기준 — DB 에 없는 상품은 쓰지 않음 (true 면 시드 값으로 채움)
+    ontology:
+      seed_fallback: true         # /ontology/query(db_server) 가 없으면 config 시드로 계산. db_server 생기면 false
+    pack:                         # 2026-11-30: 물건마다 CV 로 담겼는지 판단 (load_verify.py)
+      verify: "auto"              # auto = 실제 인지 · 실제 제어일 때만 (가짜 인지 · mongo · dry_run 이면 끔) / "on" / "off" (따옴표 필요)
+      verify_retry_max: 3         # 같은 상품을 다시 적재하는 최대 횟수. 넘으면 멈추고 사람에게 [제안]
+      verify_view_tries: 2        # 판단할 수 없을 때 다시 보는 횟수 [제안]
+      verify_box_view: false      # 상자 위에서 한 번 더 보기 (/perception/check). 인지에 상자 관찰 자세를 넣은 뒤 true [확인 필요: 실물]
+    min_confidence: 0.6
+    dim_tolerance_mm: 10.0
+    max_items: 5                  # 한 주문 물건 수 상한 (아이스팩 제외)
+
+    boxes:                        # MongoDB Box 조회 실패 시 사용. 결정사항 실측 내부 치수 (소 1호 · 중 2호 · 대 2-1호)
+      ids: ["B001", "B002", "B003"]           # MongoDB Box.box_id (DB 기준, 2026-11-27)
+      inner_mm: [211.0, 180.0, 90.0, 260.0, 170.0, 150.0, 340.0, 245.0, 100.0]   # 길이·너비·높이 (mm)
+
+    planner:
+      mode: "exact"               # exact: EMS 첫 답 + 분기 한정(기본, Phase 1) / ems / rule / search
+      exact_max_items: 5
+      exact_time_budget_s: 2.0
+      overflow: "layer"           # layer: 넘치면 2층(규칙 4 그대로) / row_then_layer: 옆줄 먼저(사진 방식)
+      fallback_search: true       # ems·rule 배치가 실패하면 3D 탐색으로 재계획
+
+    box_alias:                    # MongoDB Box 를 못 읽을 때만 쓰는 기본 표 (읽으면 Box.post_no · size 로 다시 만듦)
+      keys:   [small, medium, large, 소, 중, 대, "1", "2", "2-1", 1호, 2호, 2-1호, B001, B002, B003]
+      values: [B001, B002, B003, B001, B002, B003, B001, B002, B003, B001, B002, B003, B001, B002, B003]
+
+    table:                        # 2026-11-28 제약: 시작 시 물건을 판 안 · 서로 안 겹치게 · 상자 놓는 자리 밖에 둔다
+      check: error                # error = 어기면 계획 안 하고 /alert, warn = 경고만, off
+      keepout_margin_mm: 10.0     # 상자 놓는 자리 둘레 여유
+
+    box_pose:                     # 상자 안쪽 바닥 최소 꼭짓점, 로봇 베이스 m (2026-11-28 작업대 실측: 상자는 Y+ 쪽) [확인 필요: 실측]
+      x: 0.28
+      y: 0.06
+      z: 0.0348                   # 작업면 = 그리퍼 끝이 바닥에 닿는 TCP 높이 (이전 0.0 은 상자 바닥 아래였음)
+      yaw_deg: 0.0
+
+    gripper:                      # OnRobot RG2
+      max_open_mm: 110.0
+      min_grip_mm: 5.0
+      open_margin_mm: 15.0        # 팀 결정(17:28): 그리퍼 여유 가로폭 20mm. 집을 수 있는지(쥐는 폭 + 20 ≤ 110) · 상자 안에서 놓을 때 벌림
+      approach_open_max: false    # 2026-11-28: 벌림 = DB 크기로 정한 쥐는 폭 + 20 (true 면 항상 110)
+      finger_clearance_mm: 15.0   # 배치 제약 손가락 여유 (쥐는 방향 양옆, 한쪽). 2026-11-29 사용자: 0 → 15 (docs/결정사항.md 와 같게). 미는 동작(tool_push)은 제어가 아직 UNSUPPORTED
+      finger_need_mm: 10.0        # 손가락이 내려갈 실제 폭. 양옆이 이보다 좁으면 도구로 밀기 [확인 필요: RG2 손가락 두께]
+      tool_gap_mm: 5.0            # 도구(판 · 자)가 물건 뒤에 들어갈 폭 [확인 필요]
+      finger_width_mm: 30.0       # [확인 필요]
+      grasp_depth_mm: 20.0
+
+    packing:
+      tolerance_mm: 0.0           # 물건 · 벽 간격. 2026-11-27 계획: 0 (DB 상자 안쪽 실측값 사용, 이전 6mm)
+      height_margin_mm: 0.0       # 높이 여유. 2026-11-27 계획: 0 (이전 6mm)
+      min_support_ratio: 0.7
+      fragile_threshold: 0.7      # [제안] 취급주의: 이 값 이상이면 위 적재 금지
+      branch_limit: 6
+      # [5단계] 분기 한정 목적 (2026-11-27): 가장 낮은 칸(바닥)을 빈칸 없이 많이 덮기 → 같으면 동작 시간 짧게
+      #   비용 = w_floor × 바닥 보이는 비율 + w_motion_s × 예상 동작 시간(초)
+      w_floor: 1.0
+      w_motion_s: 0.001           # 동작 1초 = 바닥 0.1%
+      motion_speed_mm_s: 60.0     # 집는 자리 ↔ 놓는 자리 수평 이동 속도 (두산 movel vel) [확인 필요]
+      handling_s: 6.0             # 물건 1개 고정 동작 시간 [확인 필요]
+      push_down_s: 8.0            # 밀어 놓기 추가 [확인 필요]
+      tool_push_s: 15.0           # 도구로 밀어 넣기 추가 [확인 필요]
+      tip_s: 20.0                 # 밀어서 세우기 · 눕히기 추가 [확인 필요]
+
+    motion:                       # 계획 안 대략 검사 · 미리 보기용. 실제 TCP 자세 · 높이 · 경로는 제어가 계산 (2026-11-27)
+      table_z_m: 0.0348           # 작업대 홈 18개 평균 34.8mm (2026-11-28 실측 34.0 ~ 36.1, workbench.py)
+      transit_clearance_mm: 80.0
+      release_gap_mm: 2.0
+      finger_axis: "x"            # RG2 손가락이 닫히는 도구 축. 2026-11-28 실물 실험: "y" 면 긴 변 쪽으로 닫힘 → "x"
+      robot_base_in_shelf_m: [0.0, 0.0, 0.0]   # [확인 필요] 선반 좌표계에서 로봇 베이스 위치 (통합: 좌표계 통일)
+      reach_max_mm: 715.0         # 베이스 축에서 수평 거리. 2026-11-30 724 → 715: 715 ~ 724 에서 제어가 키 큰 물건(오레오)을 OUT_OF_REACH 로 거부 (로봇 없이 plan_goal 확인) [확인 필요: 실물]
+      reach_min_mm: 200.0
+      enforce_negative_y: false   # 2026-11-28 작업대 실측: 물건은 Y−, 상자는 Y+ 쪽
+
+    perception:                   # 인지 파트 YOLO (train_peppero_v1: YOLOv8n-seg, 클래스 peppero_almond 1개)
+      class_keys:   [peppero_almond, pepero_almond, OREO_original, oreo, jelly_red, mychew, mychew_grape]
+      class_values: [P001, P001, P002, P002, P003, P003, P003]   # MongoDB Product.product_id (2026-11-29 DB 기준, pie → P004 삭제)
+      retry: "auto"               # 2026-11-30: 물건이 인식 안 되면 알리고 다시 인식 (recog_retry.py). auto = 가짜 인지 · mongo 면 끔 / "on" / "off"
+      retry_max: 3                # 다시 인식하는 최대 횟수. 넘으면 멈추고 알림 [제안]
+      retry_wait_s: 10.0          # 물건을 고쳐 놓을 시간 (초) [제안]
+      timeout_s: 60.0             # /perception/objects 응답 기다림 (실제 인지 노드: 관찰 자세 이동 + 촬영, 2026-11-29 통합)
+      fp_reject_mm: 40.0          # 측정 크기가 DB와 40mm 넘게 다르면 오검출로 제외 (배경 오검출 24건 대응) [제안]
+
+    ui_box:                       # UI 화면 상자 선택 (ros2 run ui web_ui --port 8080)
+      topic: /ui/box_select       # std_msgs/String, latched [확인 필요: 메시지 타입]
+      priority: order             # order: 주문 JSON box_id 우선 (음성 노드가 '말로 지정 > UI' 로 정함, 2026-11-27 통합)
+    box:
+      auto_select: true           # 결정 2026-11-27 오후: 항상 들어가는 가장 작은 상자 자동 (UI · 음성 지정 없음). false 면 고른 상자 고정 규칙. TODO: 상자 가져오기
+      use_db_corners: true        # 2026-11-28: 상자별 놓는 자리 = DB Box.corners (꼭짓점 4개). 없으면 box_pose
+
+    tipping:                      # 밀어서 세우기 · 눕히기 (비파지 조작). 기본 on (2026-11-27 계획): 보통 자세로 실패하면 방향을 바꿔 다시
+      enabled: true               # 보통 자세로 고른 상자에 안 들어갈 때 물건 방향(가로 · 세로 · 높이)을 바꿔 다시 계획
+      all_faces: false            # 2026-11-28: 눕혀서 계획 → 세우면 더 작은 상자에 들어갈 때만 세움 (true = 처음부터 6방향 같은 기준)
+                                  # 2026-11-29 사용자: '여러 방향으로 계산해 잘 들어가는지'가 중요 → 방향 탐색은 켜 둠. [나중에 변경] 탐색 범위 · 제어 실행 방법
+      station: [0.40, -0.05, 0.0] # [확인 필요] 멈춤턱 중심 x, y (m), 미는 방향 yaw (deg). 도달 724mm 안 가정값
+      stopper_height_mm: 8.0      # [확인 필요] 멈춤턱 높이
+      push_height_ratio: 0.8      # 미는 높이 = 물건 높이 × 0.8
+      push_margin_mm: 15.0        # 무게중심이 축을 넘은 뒤 더 미는 거리
+
+    icepack:                      # 결정사항 2순위 기능
+      enabled: true
+      product_id: "icepack"
+      dims_mm: [150.0, 100.0, 20.0]   # [확인 필요]
+      weight_g: 300.0                 # [확인 필요]
+      count: 1
+      pick_pose: [0.20, -0.60, 0.0, 0.0]  # [확인 필요] 아이스팩 공급 위치 x,y,z(m),yaw(rad)

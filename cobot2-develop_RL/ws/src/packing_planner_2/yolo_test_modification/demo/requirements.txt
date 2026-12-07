@@ -1,0 +1,16 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0+cpu
+numpy>=1.26,<2
+shapely>=2,<3
+PyYAML>=6
+pymongo>=4
+rdflib>=7
+python-dotenv>=1
+openai>=1
+sounddevice>=0.4
+scipy>=1.11
+fastapi>=0.110
+uvicorn>=0.29
+edge-tts>=6
+pytest>=8,<9
+langchain-openai>=0.3

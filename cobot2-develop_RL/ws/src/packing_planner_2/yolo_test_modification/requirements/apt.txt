@@ -1,0 +1,4 @@
+python3-venv python3-pip python3-colcon-common-extensions python3-pytest python3-numpy python3-scipy python3-yaml
+python3-opencv python3-matplotlib python3-tk python3-pymongo python3-rdflib python3-psutil python3-dotenv
+libportaudio2 python3-pyaudio ffmpeg curl xdg-utils usbutils
+ros-jazzy-cv-bridge ros-jazzy-tf2-geometry-msgs ros-jazzy-rviz2 ros-jazzy-realsense2-camera ros-jazzy-realsense2-description

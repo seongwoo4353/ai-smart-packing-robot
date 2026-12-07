@@ -1,0 +1,8 @@
+# 학습할 때마다 생기는 것 (용량 큼 · 개인 실험) — 최종 모델 models/ppo_lift.zip 만 올림
+logs*/
+models/checkpoints/
+models/ppo_lift_interrupted.zip
+models_*/
+results.md
+MUJOCO_LOG.TXT
+__pycache__/

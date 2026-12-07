@@ -1,0 +1,91 @@
+--- a/robot_control/robot_control/camera_scan.py	2026-12-03 12:37:47.652203256 +0900
++++ b/robot_control/robot_control/camera_scan.py	2026-12-03 12:37:47.663152762 +0900
+@@ -88,10 +88,61 @@
+     rejected: list[str] = field(default_factory=list)
+     notes: list[str] = field(default_factory=list)       # 물건별 측정값 (로그 · 사진용)
+     objects: list[ScanObject] = field(default_factory=list)
++    lying: list[str] = field(default_factory=list)       # 누워 있어 제외한 물건의 product_id (2026-12-03, 계획이 건너뜀)
+     table_z_measured: float | None = None    # 물건 밖 깊이 점으로 잰 작업대 높이 (Hand-Eye 확인용)
+     scene_points: np.ndarray | None = None   # 주변 장면 점 (RViz 회색, 듬성듬성)
+ 
+ 
++def is_lying(outline_mm, measured_h: float, size_mm, size_tol: float, height_tol: float) -> bool:
++    """세운 자세(윤곽 = 길이×폭, 높이 = 높이)로는 안 맞고, 세 변을 정렬해 비교하면 맞는 물건 = 누워 있음."""
++    length, width, height = size_mm
++    upright_ok = max(abs(outline_mm[0] - length), abs(outline_mm[1] - width)) <= size_tol \
++        and abs(measured_h - height) <= height_tol
++    if upright_ok or abs(measured_h - height) <= height_tol:
++        return False
++    meas = sorted((float(outline_mm[0]), float(outline_mm[1]), float(measured_h)))
++    ref = sorted((float(length), float(width), float(height)))
++    return max(abs(a - b) for a, b in zip(meas, ref)) <= size_tol
++
++
++def lying_pose(outline_mm, measured_h: float, size_mm, yaw_deg: float):
++    """누운 물건: 잰 (윤곽 긴 변, 짧은 변, 높이) 에 robot.yaml 로컬 축 (x=길이, y=폭, z=높이) 을 가장 가깝게 맞춰
++    3D 자세 쿼터니언 (x, y, z, w) 과 지금 자세 크기 (긴 변, 짧은 변, 높이 = DB 값) 를 돌려준다.
++    긴 변 방향 = yaw_deg (윤곽 긴 변), 위 = BASE +z."""
++    from itertools import permutations
++    meas = (float(outline_mm[0]), float(outline_mm[1]), float(measured_h))
++    a_long, a_short, a_up = min(permutations(range(3)),
++                                key=lambda a: sum(abs(float(size_mm[i]) - v) for i, v in zip(a, meas)))
++    r = math.radians(yaw_deg)
++    rot = np.zeros((3, 3))
++    rot[:, a_long] = (math.cos(r), math.sin(r), 0.0)
++    rot[:, a_short] = (-math.sin(r), math.cos(r), 0.0)
++    rot[:, a_up] = (0.0, 0.0, 1.0)
++    if np.linalg.det(rot) < 0:
++        rot[:, a_up] = (0.0, 0.0, -1.0)          # 오른손 좌표계 유지 (위를 향한 축의 + 쪽이 아래)
++    now = (float(size_mm[a_long]), float(size_mm[a_short]), float(size_mm[a_up]))
++    return matrix_to_quat(rot), now
++
++
++def matrix_to_quat(rot) -> tuple[float, float, float, float]:
++    """회전행렬 → 쿼터니언 (x, y, z, w)."""
++    m = np.asarray(rot, dtype=float)
++    t = m[0, 0] + m[1, 1] + m[2, 2]
++    if t > 0:
++        s = math.sqrt(t + 1.0) * 2
++        q = ((m[2, 1] - m[1, 2]) / s, (m[0, 2] - m[2, 0]) / s, (m[1, 0] - m[0, 1]) / s, 0.25 * s)
++    elif m[0, 0] > m[1, 1] and m[0, 0] > m[2, 2]:
++        s = math.sqrt(1.0 + m[0, 0] - m[1, 1] - m[2, 2]) * 2
++        q = (0.25 * s, (m[0, 1] + m[1, 0]) / s, (m[0, 2] + m[2, 0]) / s, (m[2, 1] - m[1, 2]) / s)
++    elif m[1, 1] > m[2, 2]:
++        s = math.sqrt(1.0 + m[1, 1] - m[0, 0] - m[2, 2]) * 2
++        q = ((m[0, 1] + m[1, 0]) / s, 0.25 * s, (m[1, 2] + m[2, 1]) / s, (m[0, 2] - m[2, 0]) / s)
++    else:
++        s = math.sqrt(1.0 + m[2, 2] - m[0, 0] - m[1, 1]) * 2
++        q = ((m[0, 2] + m[2, 0]) / s, (m[1, 2] + m[2, 1]) / s, 0.25 * s, (m[1, 0] - m[0, 1]) / s)
++    return tuple(float(v) for v in q)
++
++
+ # ---------------------------------------------------------------- YOLO 결과 → Detection
+ def detections_from_yolo(result, image_shape, conf_min: float) -> list[Detection]:
+     """ultralytics 결과 1장 → Detection 목록. 마스크는 원본 크기 다각형(masks.xy)을 채워 만든다."""
+@@ -216,6 +267,26 @@
+                 f'윤곽 {m.size_mm[0]:.0f}×{m.size_mm[1]:.0f} ({src} {length:.0f}×{width:.0f}) · '
+                 f'높이 {measured_h:.0f} ({height:.0f}) · 점 {m.points}')
+         result.notes.append(note)
++        if is_lying(m.size_mm, measured_h, (length, width, height), scfg.size_tol_mm, scfg.height_tol_mm):
++            # 2026-12-03: 누운 물건 (예: 초코픽 윤곽 119×59 · 높이 60 = 세운 121 × 지름 65) → 누운 자세(3D 쿼터니언)로 통과.
++            #   계획은 지금 자세 그대로(위를 향한 축 유지) 상자에 놓고, 제어는 위를 향하지 않은 짧은 수평 변을 위에서 쥔다
++            quat, now_size = lying_pose(m.size_mm, measured_h, (length, width, height), m.yaw_deg)
++            gmax, margin = float(cfg['gripper']['max_open_mm']), float(cfg['gripper']['open_margin_mm'])
++            if now_size[1] + margin > gmax:
++                result.rejected.append(f'{note} → 누워 있음, 짧은 수평 변 {now_size[1]:.0f} mm + 여유 > 최대 벌림 '
++                                       f'{gmax:.0f} (못 집음)')
++                result.lying.append(product_id or kind)
++                result.objects.append(ScanObject(label, det.bbox, m, False, '누움 (못 집음)', height))
++                continue
++            result.notes.append(f'{label}: 누워 있음 → 누운 자세로 집음 (지금 자세 {now_size[0]:.0f}×{now_size[1]:.0f}'
++                                f'×{now_size[2]:.0f})')
++            result.objects.append(ScanObject(label, det.bbox, m, True, '누움', now_size[2]))
++            counts[kind] = counts.get(kind, 0) + 1
++            result.items.append(ItemSpec(
++                name=f'{kind}_{counts[kind]}', product_id=product_id, size_mm=now_size,
++                center_mm=m.center_mm, yaw_deg=m.yaw_deg,
++                grip_force_n=float(raw.get('grip_force_n', 0.0)), kind=kind, pose_quat=quat))
++            continue
+         if size_diff > scfg.size_tol_mm:
+             result.rejected.append(f'{note} → 크기 {size_diff:.0f} mm 차이 '
+                                    f'(> {scfg.size_tol_mm:.0f}), 겹쳐 잡혔거나 오검출')

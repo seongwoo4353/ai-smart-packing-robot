@@ -1,0 +1,7 @@
+# [제안] /db/box  ④ 계획 → ③ DB. MongoDB Box 컬렉션 (상자 1 · 2 · 2-1호 내부 크기)
+# 상자는 UI 에서 고른다 (결정사항). 계획은 주문 box 값(size)으로 그 상자 하나만 조회하면 된다
+string size               # small | medium | large. "" 이면 전체 목록 (추가: 통합 2026-11-27)
+---
+bool success
+string message
+BoxSpec[] boxes

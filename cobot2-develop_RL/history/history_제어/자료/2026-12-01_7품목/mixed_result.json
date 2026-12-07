@@ -1,0 +1,97 @@
+{
+  "box_id": "B002",
+  "time_s": 1.9999999999998905,
+  "items": [
+    {
+      "instance_id": "pepero-1",
+      "initial_outside_mm": [
+        0.0,
+        0.0,
+        -0.0
+      ],
+      "final_outside_mm": [
+        0.0,
+        0.0,
+        0.07594431242054396
+      ],
+      "center_xy_shift_mm": 0.0,
+      "center_z_shift_mm": -0.07594431242054223
+    },
+    {
+      "instance_id": "songi-1",
+      "initial_outside_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "final_outside_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "center_xy_shift_mm": 0.0,
+      "center_z_shift_mm": -0.15188862484108445
+    },
+    {
+      "instance_id": "chew-1",
+      "initial_outside_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "final_outside_mm": [
+        0.0,
+        0.0,
+        0.038173310708534275
+      ],
+      "center_xy_shift_mm": 0.0,
+      "center_z_shift_mm": -0.038173310708537744
+    },
+    {
+      "instance_id": "chew-2",
+      "initial_outside_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "final_outside_mm": [
+        0.0,
+        0.0,
+        0.038173310708541214
+      ],
+      "center_xy_shift_mm": 0.0,
+      "center_z_shift_mm": -0.03817331070854468
+    },
+    {
+      "instance_id": "diget-1",
+      "initial_outside_mm": [
+        0.0,
+        0.0,
+        1.3877787807814457e-14
+      ],
+      "final_outside_mm": [
+        0.0,
+        0.0,
+        0.032258074654206714
+      ],
+      "center_xy_shift_mm": 0.0009634160753940712,
+      "center_z_shift_mm": -0.03162075057111524
+    },
+    {
+      "instance_id": "pick-1",
+      "initial_outside_mm": [
+        0.0,
+        0.0,
+        4.414622140069824e-07
+      ],
+      "final_outside_mm": [
+        0.0,
+        0.0,
+        0.03817331070861407
+      ],
+      "center_xy_shift_mm": 0.0,
+      "center_z_shift_mm": -0.038172869246400065
+    }
+  ],
+  "initial_penetrations_over_1mm": []
+}

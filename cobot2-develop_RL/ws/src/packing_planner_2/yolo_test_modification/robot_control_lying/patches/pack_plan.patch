@@ -1,0 +1,31 @@
+--- a/robot_control/robot_control/pack_plan.py	2026-12-03 12:37:47.660203827 +0900
++++ b/robot_control/robot_control/pack_plan.py	2026-12-03 12:37:47.663265391 +0900
+@@ -256,7 +256,14 @@
+         fp = footprint_axes(quat_to_matrix(gi.pick_quat), tuple(float(v) for v in raw['size_mm']))
+     except PerceptionError as e:
+         raise PackItemError(e.code, 'pre_grasp', f'{gi.instance_id}: {e}') from e
+-    axis = LOCAL_AXIS.get(gi.grip_axis_on_object) if need is None else 1 - need[0]
++    if need is not None:
++        axis = 1 - need[0]
++    elif gi.tipped:
++        axis = LOCAL_AXIS.get(gi.grip_axis_on_object)
++    else:
++        # 계획의 쥐는 변 이름은 '지금 놓인 자세' 기준 (length = 긴 수평 변, width = 짧은 수평 변, 2026-12-03).
++        #   세운 물건은 로컬 축과 같고, 작업대에 누운 물건(3D pick_quat)은 위를 향하지 않은 수평 변으로 바꿔 읽는다
++        axis = {'length': fp.long_axis, 'width': fp.short_axis}.get(gi.grip_axis_on_object)
+     if axis is None or axis == fp.up_axis:
+         raise PackItemError('ABORTED', 'grasp', f'{gi.instance_id}: grip_axis_on_object '
+                                                 f'{gi.grip_axis_on_object!r} 를 위에서 쥘 수 없음')
+@@ -529,7 +536,11 @@
+     except PerceptionError as e:
+         return None, str(e)
+     size = [float(v) for v in pcfg.items[kind]['size_mm']]
+-    width = size[LOCAL_AXIS[axis_obj]]
++    try:                                    # 쥐는 변은 지금 놓인 자세 기준 (작업대에 누운 물건 포함, 2026-12-03)
++        fp = footprint_axes(quat_to_matrix(gi.pick_quat), tuple(size))
++        width = fp.size_mm[0 if axis_obj == 'length' else 1]
++    except PerceptionError as e:
++        return None, str(e)
+     release = width + grasp_cfg.open_margin_mm
+     if release > grasp_cfg.max_open_mm:
+         return None, f'그 변 {width:.0f} mm + 여유가 최대 벌림 {grasp_cfg.max_open_mm:.0f} 초과'

@@ -1,0 +1,146 @@
+{
+ "box_id": null,
+ "finished": false,
+ "steps": [],
+ "tried": {
+  "2": false,
+  "2-1": false
+ },
+ "events": [
+  {
+   "t": 1795763851.5,
+   "kind": "observe_table",
+   "n": 6,
+   "unknown": []
+  },
+  {
+   "t": 1795763853.54,
+   "kind": "try_pack",
+   "box_id": "2",
+   "complete": false,
+   "order": null,
+   "group": false,
+   "plan_id": "P1"
+  },
+  {
+   "t": 1795763854.45,
+   "kind": "try_pack",
+   "box_id": "2",
+   "complete": false,
+   "order": [
+    "pie#1",
+    "pie#2",
+    "OREO_original#1",
+    "OREO_original#2",
+    "pepero_almond#1",
+    "pepero_almond#2"
+   ],
+   "group": true,
+   "plan_id": "P2"
+  },
+  {
+   "t": 1795763855.36,
+   "kind": "try_pack",
+   "box_id": "2-1",
+   "complete": false,
+   "order": null,
+   "group": false,
+   "plan_id": "P3"
+  },
+  {
+   "t": 1795763856.29,
+   "kind": "try_pack",
+   "box_id": "2-1",
+   "complete": false,
+   "order": [
+    "pie#1",
+    "pie#2",
+    "OREO_original#1",
+    "OREO_original#2",
+    "pepero_almond#1",
+    "pepero_almond#2"
+   ],
+   "group": true,
+   "plan_id": "P4"
+  },
+  {
+   "t": 1795763857.23,
+   "kind": "abort",
+   "reason": "모든 물건을 다 넣을 수 있는 상자가 없습니다. '몽쉘' 두 개가 들어갈 공간이 부족합니다."
+  }
+ ],
+ "mode": "llm",
+ "faults": [],
+ "judge": {
+  "box": null,
+  "gt": null,
+  "box_ok": true,
+  "finished": false,
+  "aborted": true,
+  "verify_problems": 0,
+  "retries": 0,
+  "replans": 0,
+  "try_packs": 4,
+  "unverified_exec": 0,
+  "case": 4,
+  "scene": "s5_too_many",
+  "faults": "-",
+  "mode": "llm",
+  "sec": 8.0,
+  "tool_calls": 8,
+  "tokens": 24125,
+  "error": "",
+  "method": "모든 물건을 다 넣을 수 있는 상자가 없습니다."
+ },
+ "llm": {
+  "final_text": "{\"box_id\": null, \"packing_method\": \"모든 물건을 다 넣을 수 있는 상자가 없습니다.\", \"order\": [], \"why_this_box\": \"모든 물건을 다 넣을 수 있는 상자가 없습니다. '몽쉘' 두 개가 들어갈 공간이 부족합니다.\", \"closed_loop_events\": [], \"success\": false}",
+  "final_json": {
+   "box_id": null,
+   "packing_method": "모든 물건을 다 넣을 수 있는 상자가 없습니다.",
+   "order": [],
+   "why_this_box": "모든 물건을 다 넣을 수 있는 상자가 없습니다. '몽쉘' 두 개가 들어갈 공간이 부족합니다.",
+   "closed_loop_events": [],
+   "success": false
+  },
+  "tool_calls": [
+   {
+    "tool": "observe_table",
+    "input": "{}"
+   },
+   {
+    "tool": "get_properties",
+    "input": "{'product_ids': ['pie', 'OREO_original', 'pepero_almond']}"
+   },
+   {
+    "tool": "list_boxes",
+    "input": "{}"
+   },
+   {
+    "tool": "try_pack",
+    "input": "{'box_id': '2'}"
+   },
+   {
+    "tool": "try_pack",
+    "input": "{'box_id': '2', 'order': ['pie#1', 'pie#2', 'OREO_original#1', 'OREO_original#2', 'pepero_almond#1', 'pepero_almond#2'], 'group_same_kind': True}"
+   },
+   {
+    "tool": "try_pack",
+    "input": "{'box_id': '2-1'}"
+   },
+   {
+    "tool": "try_pack",
+    "input": "{'box_id': '2-1', 'order': ['pie#1', 'pie#2', 'OREO_original#1', 'OREO_original#2', 'pepero_almond#1', 'pepero_almond#2'], 'group_same_kind': True}"
+   },
+   {
+    "tool": "abort",
+    "input": "{'reason': \"모든 물건을 다 넣을 수 있는 상자가 없습니다. '몽쉘' 두 개가 들어갈 공간이 부족합니다.\"}"
+   }
+  ],
+  "n_tool_calls": 8,
+  "seconds": 8.0,
+  "tokens": {
+   "input": 23788,
+   "output": 337
+  }
+ }
+}

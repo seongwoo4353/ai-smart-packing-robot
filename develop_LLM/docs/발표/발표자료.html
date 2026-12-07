@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>음성 기반 협동로봇 포장 시스템 · 주제와 개발 계획</title>
+<style>
+:root {
+  --bg: #e9e9e4; --slide: #fbfbf9; --text: #1f2328; --muted: #62666b; --line: #deded8; --soft: #f1f1ec;
+  --accent: #2e86ab; --accent-soft: #e3f0f6; --green: #3c9d5d; --green-soft: #e6f4ea;
+  --red: #d1495b; --red-soft: #fbe9eb; --amber: #b7791f; --amber-soft: #fbf1df; --gray: #8a8f96;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0f1114; --slide: #1b1e23; --text: #e8e8e6; --muted: #a0a4ab; --line: #31353b; --soft: #24282e;
+    --accent: #5fb0d6; --accent-soft: #1d3340; --green: #6cc58a; --green-soft: #1d3326;
+    --red: #ef6f7f; --red-soft: #3a2226; --amber: #e0a849; --amber-soft: #382c18; --gray: #7d828a; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden;
+  font-family: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif; }
+.stage { position: fixed; inset: 0; display: grid; place-items: center; }
+.deck { width: 1280px; height: 720px; position: relative; transform-origin: center center; }
+.slide { position: absolute; inset: 0; background: var(--slide); border-radius: 14px;
+  box-shadow: 0 10px 40px rgba(0,0,0,.12); padding: 56px 72px 64px; display: none; flex-direction: column; overflow: hidden; }
+.slide.on { display: flex; }
+.kicker { font-size: 15px; font-weight: 700; letter-spacing: .08em; color: var(--accent); margin: 0 0 10px; }
+h1 { font-size: 54px; line-height: 1.2; margin: 0; letter-spacing: -.02em; }
+h2 { font-size: 36px; line-height: 1.25; margin: 0 0 28px; letter-spacing: -.01em; }
+p, li { font-size: 21px; line-height: 1.6; }
+.muted { color: var(--muted); }
+.small { font-size: 16px; }
+code { font-family: ui-monospace, "JetBrains Mono", Consolas, monospace; font-size: .86em;
+  background: var(--soft); padding: 2px 7px; border-radius: 6px; }
+.foot { position: absolute; left: 72px; right: 72px; bottom: 22px; display: flex; justify-content: space-between;
+  font-size: 13px; color: var(--muted); }
+.grid { display: grid; gap: 20px; }
+.g2 { grid-template-columns: 1fr 1fr; } .g3 { grid-template-columns: repeat(3, 1fr); } .g4 { grid-template-columns: repeat(4, 1fr); }
+.card { background: var(--soft); border-radius: 12px; padding: 20px 22px; }
+.card h3 { margin: 0 0 8px; font-size: 21px; }
+.card p, .card li { font-size: 17px; line-height: 1.55; margin: 0; }
+.card ul { margin: 0; padding-left: 18px; }
+.tag { display: inline-block; font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 999px; margin-right: 6px; vertical-align: middle; }
+.t-done { background: var(--green-soft); color: var(--green); }
+.t-todo { background: var(--soft); color: var(--muted); border: 1px solid var(--line); }
+.t-wip { background: var(--amber-soft); color: var(--amber); }
+.t-tbd { background: var(--red-soft); color: var(--red); }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--line); font-size: 17px; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 15px; }
+td b { font-weight: 700; }
+
+/* 표지 */
+.cover { justify-content: center; }
+.cover h1 { font-size: 64px; }
+.cover .sub { font-size: 26px; color: var(--muted); margin: 18px 0 0; }
+.cover .meta { margin-top: 56px; display: flex; gap: 28px; font-size: 17px; color: var(--muted); }
+.cover .meta b { color: var(--text); font-weight: 600; }
+.cover .band { position: absolute; right: -40px; top: 0; bottom: 0; width: 360px;
+  background: linear-gradient(160deg, var(--accent-soft), var(--green-soft)); clip-path: polygon(30% 0, 100% 0, 100% 100%, 0 100%); }
+.cover .band span { position: absolute; right: 70px; bottom: 60px; font-size: 120px; font-weight: 800; color: var(--accent); opacity: .25; }
+
+/* 목표 */
+.big-quote { font-size: 32px; line-height: 1.5; font-weight: 600; margin: 0 0 36px; max-width: 1000px; }
+.big-quote em { font-style: normal; color: var(--accent); }
+
+/* 대화 */
+.chat { display: flex; flex-direction: column; gap: 12px; max-width: 640px; }
+.bubble { padding: 12px 18px; border-radius: 16px; font-size: 19px; max-width: 80%; }
+.bubble.u { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+.bubble.r { align-self: flex-start; background: var(--soft); border-bottom-left-radius: 4px; }
+.bubble small { display: block; font-size: 13px; opacity: .75; margin-bottom: 2px; }
+.sys { align-self: center; font-size: 14px; color: var(--muted); }
+
+/* 아키텍처 svg */
+svg.arch { width: 100%; height: auto; }
+svg.arch .node { fill: var(--soft); stroke: var(--line); stroke-width: 1.5; }
+svg.arch .node.done { stroke: var(--green); stroke-width: 2.5; }
+svg.arch .node.ui { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
+svg.arch .t1 { font-size: 20px; font-weight: 700; fill: var(--text); }
+svg.arch .t2 { font-size: 14px; fill: var(--muted); font-family: ui-monospace, Consolas, monospace; }
+svg.arch .t3 { font-size: 13px; fill: var(--muted); }
+svg.arch .ok { font-size: 13px; font-weight: 700; fill: var(--green); }
+svg.arch .lb { font-size: 13px; fill: var(--accent); font-family: ui-monospace, Consolas, monospace; }
+svg.arch .ln { stroke: var(--accent); stroke-width: 2; fill: none; }
+svg.arch .ln.act { stroke-width: 3.5; }
+svg.arch .ln.dash { stroke-dasharray: 6 5; }
+svg.arch marker path { fill: var(--accent); }
+svg.arch .cam { fill: none; stroke: var(--gray); stroke-dasharray: 4 4; }
+
+/* 로드맵 */
+.phase { background: var(--soft); border-radius: 12px; padding: 18px 18px 16px; border-top: 5px solid var(--gray); display: flex; flex-direction: column; }
+.phase.now { border-top-color: var(--accent); background: var(--accent-soft); }
+.phase .num { font-size: 14px; font-weight: 800; color: var(--muted); letter-spacing: .06em; }
+.phase.now .num { color: var(--accent); }
+.phase h3 { font-size: 22px; margin: 4px 0 12px; }
+.phase dl { margin: 0; }
+.phase dt { font-size: 13px; font-weight: 700; color: var(--muted); margin-top: 10px; }
+.phase dd { margin: 2px 0 0; font-size: 16px; line-height: 1.5; }
+.track { margin-top: 18px; border-radius: 12px; padding: 14px 20px; background: repeating-linear-gradient(-45deg, var(--green-soft) 0 14px, transparent 14px 28px), var(--soft);
+  display: flex; align-items: center; gap: 18px; font-size: 17px; }
+.track b { color: var(--green); white-space: nowrap; }
+
+/* 코드 */
+pre { margin: 0; background: var(--soft); border-radius: 12px; padding: 18px 22px;
+  font: 16px/1.6 ui-monospace, Consolas, monospace; overflow: hidden; }
+pre .k { color: var(--accent); } pre .s { color: var(--green); } pre .c { color: var(--muted); }
+
+/* 진행 막대 */
+.bar { display: flex; align-items: center; gap: 12px; margin: 8px 0; font-size: 17px; }
+.bar .name { width: 150px; font-weight: 600; }
+.bar .track2 { flex: 1; height: 12px; background: var(--soft); border-radius: 99px; overflow: hidden; border: 1px solid var(--line); }
+.bar .fill { height: 100%; background: var(--accent); border-radius: 99px; }
+.bar .st { width: 210px; font-size: 15px; color: var(--muted); }
+
+/* 조작 */
+.nav { position: fixed; bottom: 14px; right: 18px; display: flex; gap: 8px; align-items: center; z-index: 5;
+  font-size: 13px; color: var(--muted); }
+.nav button { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--slide);
+  color: var(--text); font-size: 16px; cursor: pointer; }
+.nav button:hover { border-color: var(--accent); }
+.progress { position: fixed; left: 0; top: 0; height: 4px; background: var(--accent); transition: width .2s; z-index: 5; }
+
+@media print {
+  html, body { overflow: visible; height: auto; background: #fff; }
+  .stage { position: static; display: block; }
+  .deck { transform: none !important; height: auto; }
+  .slide { display: flex !important; position: relative; break-after: page; box-shadow: none; border-radius: 0; width: 1280px; height: 720px; }
+  .nav, .progress { display: none; }
+  @page { size: 1280px 720px; margin: 0; }
+}
+</style>
+</head>
+<body>
+<div class="progress" id="progress"></div>
+<div class="stage">
+<div class="deck" id="deck">
+
+<!-- 1. 표지 -->
+<section class="slide cover">
+  <div class="band"><span>M0609</span></div>
+  <p class="kicker">COBOT2 팀 프로젝트</p>
+  <h1>음성 기반<br>협동로봇 포장 시스템</h1>
+  <p class="sub">주제와 개발 계획 (Phase 1 ~ 4)</p>
+  <div class="meta">
+    <div><b>로봇</b> Doosan M0609 + OnRobot RG2</div>
+    <div><b>미들웨어</b> ROS 2</div>
+    <div><b>기준일</b> 2026-11-26</div>
+  </div>
+</section>
+
+<!-- 2. 주제 -->
+<section class="slide">
+  <p class="kicker">01 · 주제</p>
+  <h2>무엇을 만드나</h2>
+  <p class="big-quote">사용자의 <em>음성 요청</em>을 이해하고, 물건을 <em>속성(온톨로지)</em>에 맞춰 상자에 <em>안전하게 적재</em>하는 협동로봇</p>
+  <div class="grid g3">
+    <div class="card"><h3>듣고 이해한다</h3><p>호출어 → STT → LLM이 물건 · 수량 · 적재 방식을 주문 JSON으로 바꾼다</p></div>
+    <div class="card"><h3>보고 판단한다</h3><p>카메라로 물건의 종류 · 위치 · 크기 · 자세와 잡을 수 있는 공간을 찾는다</p></div>
+    <div class="card"><h3>계획하고 담는다</h3><p>크기 · 온도 · 무게 · 파손 규칙으로 적재 순서를 정하고 로봇이 상자에 담는다</p></div>
+  </div>
+</section>
+
+<!-- 3. 사용 장면 -->
+<section class="slide">
+  <p class="kicker">02 · 사용 장면</p>
+  <h2>이렇게 대화한다 (Phase 1)</h2>
+  <div class="grid g2" style="grid-template-columns: 1.1fr 1fr; align-items: start;">
+    <div class="chat">
+      <div class="sys">UI에서 상자 선택: <b>중 (2호)</b></div>
+      <div class="bubble u"><small>사용자</small>헬로 로키</div>
+      <div class="bubble r"><small>로봇 · TTS + UI</small>네, 말씀하세요.</div>
+      <div class="bubble u"><small>사용자</small>우유 두 개랑 두부 하나, 같은 것끼리 넣어 줘</div>
+      <div class="bubble r"><small>로봇 · TTS + UI</small>시작하겠습니다.</div>
+      <div class="sys">주문 JSON → 계획 → 적재 Action</div>
+    </div>
+    <div>
+      <div class="card" style="margin-bottom:16px"><h3>예외도 대화로 처리</h3>
+        <ul>
+          <li>모르는 물건이나 모호한 말 → <b>되묻기</b> (최대 2회)</li>
+          <li>요청 수량 &gt; 선반 위 수량 → "○○은 N개만 있어요"</li>
+          <li>"멈춰" · "취소해" → 정지 · 취소 명령</li>
+          <li>잡음이나 Whisper가 지어낸 문장 → 다시 듣기</li>
+        </ul>
+      </div>
+      <p class="small muted">물건 이름(우유 · 두부 · 계란)은 예시이며, 실제 적재 물건은 <b>미정</b>입니다.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 4. 전체 구조 -->
+<section class="slide">
+  <p class="kicker">03 · 시스템 구조</p>
+  <h2 style="margin-bottom:12px">ROS 2 노드 6개</h2>
+  <svg class="arch" viewBox="0 0 1180 560" role="img" aria-label="ROS 2 노드 구성도">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker>
+    </defs>
+    <!-- UI -->
+    <rect class="node ui done" x="20" y="6" width="1140" height="66" rx="12"/>
+    <text class="t1" x="44" y="46">⑥ UI</text><text class="t2" x="112" y="46">ui</text>
+    <text class="t3" x="170" y="46">상자 선택 · 응답 · 진행 · 예외 알림 · (P2) 적재 계획 미리 보기</text>
+    <text class="ok" x="1050" y="46">✓ 간이 UI</text>
+
+    <!-- 가운데 줄 -->
+    <rect class="node done" x="20" y="150" width="250" height="112" rx="12"/>
+    <text class="t1" x="40" y="186">① 음성 · LLM</text><text class="t2" x="40" y="210">voice_processing</text>
+    <text class="t3" x="40" y="234">STT · 주문 해석 · 응답</text><text class="ok" x="40" y="254">✓ 기초 구현</text>
+
+    <rect class="node" x="465" y="150" width="250" height="112" rx="12"/>
+    <text class="t1" x="485" y="186">④ 동작 계획</text><text class="t2" x="485" y="210">planner</text>
+    <text class="t3" x="485" y="234">매칭 · 적재 순서 · 3D Bin Packing</text><text class="t3" x="485" y="254">미착수</text>
+
+    <rect class="node" x="910" y="150" width="250" height="112" rx="12"/>
+    <text class="t1" x="930" y="186">⑤ 동작 제어</text><text class="t2" x="930" y="210">robot_control</text>
+    <text class="t3" x="930" y="234">상자 접기 · 파지 · 적재</text><text class="t3" x="930" y="254">기존 코드 이전 필요</text>
+
+    <!-- 아래 줄 -->
+    <rect class="node" x="20" y="362" width="250" height="112" rx="12"/>
+    <text class="t1" x="40" y="398">③ DB · 온톨로지</text><text class="t2" x="40" y="422">db_server · MongoDB</text>
+    <text class="t3" x="40" y="446">온톨로지 · 상자 · 주문 · 회차 기록</text><text class="t3" x="40" y="466">미착수</text>
+
+    <rect class="node" x="465" y="362" width="250" height="112" rx="12"/>
+    <text class="t1" x="485" y="398">② 상황 인지</text><text class="t2" x="485" y="422">perception</text>
+    <text class="t3" x="485" y="446">YOLO-seg · 위치 · 크기 · 자세</text><text class="t3" x="485" y="466">미착수</text>
+
+    <rect class="cam" x="800" y="385" width="160" height="66" rx="10"/>
+    <text class="t3" x="828" y="415">RGB-D 카메라</text><text class="t3" x="828" y="436">(기종 미정)</text>
+
+    <!-- 화살표 -->
+    <line class="ln" x1="120" y1="72" x2="120" y2="146" marker-end="url(#ar)"/>
+    <line class="ln" x1="170" y1="150" x2="170" y2="76" marker-end="url(#ar)"/>
+    <text class="lb" x="182" y="104">/response ↑</text><text class="lb" x="182" y="124">/ui/box_select ↓</text>
+
+    <line class="ln" x1="590" y1="72" x2="590" y2="146" marker-end="url(#ar)"/>
+    <text class="lb" x="602" y="114">/ui/box_select</text>
+
+    <line class="ln" x1="1035" y1="150" x2="1035" y2="76" marker-end="url(#ar)"/>
+    <text class="lb" x="868" y="114">feedback · /alert</text>
+
+    <line class="ln" x1="270" y1="206" x2="461" y2="206" marker-end="url(#ar)"/>
+    <text class="lb" x="300" y="196">/order · Topic</text>
+
+    <line class="ln act" x1="715" y1="206" x2="904" y2="206" marker-end="url(#ar)"/>
+    <text class="lb" x="745" y="196">/pack · Action</text>
+
+    <line class="ln" x1="145" y1="262" x2="145" y2="358" marker-end="url(#ar)"/>
+    <text class="lb" x="157" y="316">/db/order</text>
+
+    <line class="ln" x1="270" y1="390" x2="478" y2="266" marker-end="url(#ar)"/>
+    <text class="lb" x="300" y="340" transform="rotate(-30 300 340)">/ontology/query · /db/box</text>
+
+    <line class="ln" x1="590" y1="362" x2="590" y2="266" marker-end="url(#ar)"/>
+    <text class="lb" x="602" y="320">/perception/objects</text>
+
+    <line class="ln dash" x1="800" y1="418" x2="719" y2="418" marker-end="url(#ar)"/>
+
+    <polyline class="ln" points="1035,262 1035,530 145,530 145,478" marker-end="url(#ar)"/>
+    <text class="lb" x="470" y="522">/db/save_run · 회차 기록 (이미지 · 좌표 · 로그)</text>
+  </svg>
+  <div class="foot"><span>Topic = 계속 흐르는 데이터 · Service = 요청 → 응답 · Action = 적재처럼 오래 걸리는 작업</span><span>이름은 제안 단계 (docs/규약/인터페이스.md)</span></div>
+</section>
+
+<!-- 5. 온톨로지 -->
+<section class="slide">
+  <p class="kicker">04 · 핵심 아이디어</p>
+  <h2>온톨로지: 물건을 알아야 잘 담는다</h2>
+  <div class="grid g2" style="gap:28px">
+    <div>
+      <p class="small muted" style="margin:0 0 6px">물품 속성 (MongoDB)</p>
+      <table>
+        <tr><th>속성</th><th>쓰는 곳</th><th>Phase</th></tr>
+        <tr><td><b>크기</b></td><td>Bin Packing</td><td>1</td></tr>
+        <tr><td><b>온도</b></td><td>냉장품 구역 · 아이스팩</td><td>1</td></tr>
+        <tr><td><b>무게</b></td><td>무거운 것 아래 · 하중</td><td>2</td></tr>
+        <tr><td><b>형태</b></td><td>형태별 파지 방식</td><td>2</td></tr>
+        <tr><td><b>파손 · 가격</b></td><td>그립 힘 · 귀중품 판단</td><td>3</td></tr>
+      </table>
+    </div>
+    <div>
+      <p class="small muted" style="margin:0 0 6px">포장 규칙</p>
+      <table>
+        <tr><th>규칙</th><th>Phase</th></tr>
+        <tr><td>같은 물체끼리 모으기, 냉장품은 같은 구역</td><td>1</td></tr>
+        <tr><td>무거운 것을 아래로</td><td>2</td></tr>
+        <tr><td>치우기 규칙 (치워도 되는 물건) · 아이스팩은 냉장품 옆</td><td>3</td></tr>
+        <tr><td>귀중품 포장 (완충재 · 위치)</td><td>4</td></tr>
+      </table>
+      <p class="small muted" style="margin-top:14px">인지 · 계획 · 제어가 모두 <code>/ontology/query</code> 한 곳에서 조회</p>
+    </div>
+  </div>
+</section>
+
+<!-- 6. 상자 -->
+<section class="slide">
+  <p class="kicker">05 · 환경</p>
+  <h2>상자: UI에서 소 · 중 · 대 선택</h2>
+  <div class="grid g3" style="align-items:end; margin-bottom:28px">
+    <div style="text-align:center"><div style="margin:0 auto; width:220px; height:90px; border:3px solid var(--accent); border-radius:6px; background:var(--accent-soft)"></div><p style="margin:12px 0 0"><b>소 · 1호</b></p></div>
+    <div style="text-align:center"><div style="margin:0 auto; width:270px; height:150px; border:3px solid var(--accent); border-radius:6px; background:var(--accent-soft)"></div><p style="margin:12px 0 0"><b>중 · 2호</b></p></div>
+    <div style="text-align:center"><div style="margin:0 auto; width:350px; height:100px; border:3px solid var(--accent); border-radius:6px; background:var(--accent-soft)"></div><p style="margin:12px 0 0"><b>대 · 2-1호</b></p></div>
+  </div>
+  <table>
+    <tr><th>선택</th><th>우체국 박스</th><th>외경 (mm)</th><th>내부 실측 (mm, 두께 3)</th><th>비고</th></tr>
+    <tr><td>소</td><td>1호</td><td>220 × 190 × 90</td><td>211 × 180 × 90</td><td>높이 9cm, 1층 적재 위주</td></tr>
+    <tr><td>중</td><td>2호</td><td>270 × 180 × 150</td><td>260 × 170 × 150</td><td>층별 적재(무거운 것 아래) 확인용</td></tr>
+    <tr><td>대</td><td>2-1호</td><td>350 × 250 × 100</td><td>340 × 245 × 100</td><td>바닥이 가장 넓음, 외경은 규격값</td></tr>
+  </table>
+  <p class="small muted" style="margin-top:12px">내부 크기는 <code>data/box/실측_data</code>의 실측값입니다. 그림은 정면에서 본 가로 × 높이 비율입니다.</p>
+</section>
+
+<!-- 7. 로드맵 -->
+<section class="slide">
+  <p class="kicker">06 · 개발 계획</p>
+  <h2 style="margin-bottom:20px">Phase 1 → 4: 기능을 쌓아 올린다</h2>
+  <div class="grid g4" style="gap:16px">
+    <div class="phase now">
+      <span class="num">PHASE 1 · 진행 중</span><h3>기본 적재</h3>
+      <dl><dt>물체 · 속성</dt><dd>네모난 상자형 · 크기 · 온도</dd>
+      <dt>적재</dt><dd>그냥 적재, 같은 물체끼리, 상자 접기</dd>
+      <dt>함께</dt><dd>상자 선택 UI, 잡을 수 있는 공간, 응답(TTS + UI), 예외 처리 기초, 회차 기록</dd></dl>
+    </div>
+    <div class="phase">
+      <span class="num">PHASE 2</span><h3>형태 · 무게</h3>
+      <dl><dt>물체 · 속성</dt><dd>+ 원통 · 육각기둥 · 단지 · 무게</dd>
+      <dt>적재</dt><dd>무거운 것 아래, "~만 넣어 줘"</dd>
+      <dt>함께</dt><dd>적재 계획 미리 보기 (흐름도 + 3D), 진행 화면</dd></dl>
+    </div>
+    <div class="phase">
+      <span class="num">PHASE 3</span><h3>판단 · 확인</h3>
+      <dl><dt>물체 · 속성</dt><dd>+ 비정형 · 파손 위험 · 귀중품</dd>
+      <dt>적재</dt><dd>"~는 빼 줘", 물건 찾기 (치우고 다시 인식)</dd>
+      <dt>함께</dt><dd>아이스팩 배치, 파지 위치 확인, 작업 중간 이미지 확인</dd></dl>
+    </div>
+    <div class="phase">
+      <span class="num">PHASE 4</span><h3>귀중품 포장</h3>
+      <dl><dt>적재</dt><dd>귀중품은 완충재와 함께 별도 위치에 포장</dd>
+      <dt>함께</dt><dd>시연 시나리오, 최종 평가</dd></dl>
+    </div>
+  </div>
+  <div class="track"><b>학습 트랙 · Phase 1부터 병행</b><span>YOLO-seg: 뒤 Phase 형태와 아이스팩 데이터도 지금 수집 · LLM: 주문 문장 데이터셋 → 파인튜닝 · 멀티에이전트</span></div>
+</section>
+
+</div>
+</div>
+
+<div class="nav"><span id="count"></span><button id="prev" aria-label="이전">←</button><button id="next" aria-label="다음">→</button></div>
+
+<script>
+const slides = [...document.querySelectorAll('.slide')];
+const deck = document.getElementById('deck');
+let i = Math.min(Math.max(parseInt(location.hash.slice(1)) - 1 || 0, 0), slides.length - 1);
+function show(n) {
+  i = Math.min(Math.max(n, 0), slides.length - 1);
+  slides.forEach((s, k) => s.classList.toggle('on', k === i));
+  document.getElementById('count').textContent = (i + 1) + ' / ' + slides.length;
+  document.getElementById('progress').style.width = ((i + 1) / slides.length * 100) + '%';
+  history.replaceState(null, '', '#' + (i + 1));
+}
+function fit() {
+  const s = Math.min(innerWidth / 1320, innerHeight / 760);
+  deck.style.transform = 'scale(' + s + ')';
+}
+addEventListener('resize', fit);
+addEventListener('keydown', e => {
+  if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); show(i + 1); }
+  if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); show(i - 1); }
+  if (e.key === 'Home') show(0);
+  if (e.key === 'End') show(slides.length - 1);
+  if (e.key === 'f') document.documentElement.requestFullscreen?.();
+});
+document.getElementById('prev').onclick = () => show(i - 1);
+document.getElementById('next').onclick = () => show(i + 1);
+fit(); show(i);
+</script>
+</body>
+</html>

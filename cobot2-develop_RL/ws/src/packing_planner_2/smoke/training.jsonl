@@ -1,0 +1,2 @@
+{"data_source": "synthetic", "grid_mm": 10, "update": 1, "success": 1.0, "reward": -12734.164407508779, "loss": 49393224.0, "value_loss": 98786456.0, "invalid_actions": 0, "early_stop": false}
+{"data_source": "synthetic", "grid_mm": 5, "update": 1, "success": 1.0, "reward": -10118.224119379875, "loss": 24215928.0, "value_loss": 48431856.0, "invalid_actions": 0, "early_stop": false}

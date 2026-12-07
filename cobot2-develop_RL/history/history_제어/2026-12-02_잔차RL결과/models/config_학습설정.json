@@ -1,0 +1,144 @@
+{
+  "env": {
+    "step_s": 0.1,
+    "control_dt": 0.02,
+    "max_steps": 80,
+    "refresh_every": 3,
+    "settle_s": 0.3,
+    "settle_max_s": 2.0,
+    "still_speed_m_s": 0.002,
+    "still_turn_rad_s": 0.02,
+    "lift_m": 0.05,
+    "hold_s": 2.0,
+    "held_rise_ratio": 0.6,
+    "transport_m": 0.1,
+    "transport_yaw_rad": 0.5235987755982988,
+    "transport_s": 1.0,
+    "unstable_tilt_deg": 5.0,
+    "unstable_slip_m": 0.003,
+    "shake_amplitude_m": 0.015,
+    "shake_raise_m": 0.03,
+    "shake_hz": 1.5,
+    "shake_cycles": 3,
+    "knock_move_m": 0.02,
+    "knock_turn_deg": 15.0,
+    "reach_margin_m": 0.03,
+    "approach_clearance_m": 0.03,
+    "products": [
+      "P002",
+      "P004",
+      "P007"
+    ],
+    "start": {
+      "above_grasp_levels_m": [
+        0.01,
+        0.04,
+        0.1
+      ],
+      "grasp_depth_max_m": 0.02,
+      "grasp_depth_ratio": 0.6,
+      "yaw_noise_deg": 0.0
+    },
+    "grip": {
+      "tip_compensation": "none",
+      "open_margin_mm": 20.0,
+      "max_open_mm": 110.0,
+      "height_source": "db",
+      "lying_round_center": true,
+      "lying_hex_tilt": false,
+      "close_squeeze_mm": 2.0
+    },
+    "limits": {
+      "move_m": 0.015,
+      "along_m": 0.0,
+      "yaw_rad": 0.0,
+      "tilt_rad": 0.05235987755982989,
+      "max_tilt_rad": 0.6108652381980153
+    },
+    "fence": {
+      "side_m": 0.03,
+      "along_m": 0.02,
+      "above_start_m": 0.0,
+      "yaw_rad": 0.2617993877991494
+    },
+    "safety": {
+      "wrist_force_n": 30.0,
+      "ik_position_m": 0.002,
+      "ik_rotation_rad": 0.017453292519943295,
+      "unreachable_limit": 5,
+      "tip_above_table_m": 0.003,
+      "region_margin_m": 0.05,
+      "max_tcp_z_m": 0.32
+    },
+    "rewards": {
+      "progress_per_m": 5.0,
+      "gripped": 1.0,
+      "lift_hold": 3.0,
+      "success": 10.0,
+      "knocked": -5.0,
+      "wrist_force": -5.0,
+      "unreachable_end": -5.0,
+      "dropped": -3.0,
+      "missed": -5.0,
+      "unreachable_step": -0.1,
+      "per_step": -0.01,
+      "per_newton": -0.1,
+      "time_limit": 0.0
+    },
+    "randomization": {
+      "size_ratio": 0.03,
+      "mass_ratio": 0.2,
+      "rg2_force_ratio": 0.15,
+      "camera_shift_mm": 5.0,
+      "camera_turn_deg": 1.0,
+      "wrist_force_offset_n": 2.0,
+      "wrist_force_noise_n": 1.0,
+      "rolling_friction_m": [
+        0.002,
+        0.005
+      ],
+      "tip_length_m": [
+        0.206,
+        0.234
+      ],
+      "region_inset_m": 0.03,
+      "place_attempts": 30
+    },
+    "camera_noise": {
+      "depth_sigma_mm_at_400": 2.0,
+      "mask_jitter_px": 2,
+      "min_depth_mm": 170.0
+    }
+  },
+  "ranges": {
+    "deeper_m": 0.01,
+    "shallower_m": 0.005,
+    "side_m": 0.005,
+    "tilt_rad": 0.17453292519943295,
+    "force_ratio_span": 0.3
+  },
+  "ppo": {
+    "n_steps": 64,
+    "batch_size": 64,
+    "n_epochs": 10,
+    "learning_rate": 0.0003,
+    "gamma": 0.99,
+    "gae_lambda": 0.95,
+    "ent_coef": 0.0,
+    "policy_kwargs": {
+      "net_arch": [
+        128,
+        128
+      ]
+    }
+  },
+  "args": {
+    "timesteps": 20000,
+    "envs": 6,
+    "seed": 0,
+    "eval_every": 2000,
+    "eval_episodes": 100,
+    "resume": null,
+    "note": "\uc794\ucc28 RL 1\ucc28: 3\uc885, \uacf5\ud1b5 \uae30\uc900\uc120 61%"
+  }
+}

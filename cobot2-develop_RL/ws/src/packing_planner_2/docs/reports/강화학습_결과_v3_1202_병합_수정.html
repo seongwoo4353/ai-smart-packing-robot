@@ -1,0 +1,171 @@
+<title>강화학습 결과 v3 (12-02)</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* 레이아웃: 한 줄 결론 → 실행 4개 비교표 → 상품별 집기 → 새 기능 사용 → 정책 갱신 → 다음 할 일. 좁은 화면은 한 열 */
+:root{
+  --bg:#f6f7f8; --panel:#ffffff; --fg:#1d2329; --muted:#5d6874; --line:#dde2e7;
+  --accent:#1f6f8b; --good:#2e7d4f; --warn:#b26a00; --bad:#b3261e; --bar:#cfe3ea;
+  --sans:"IBM Plex Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#12161a; --panel:#1a2026; --fg:#e4e9ee; --muted:#9aa6b2; --line:#2c353e;
+  --accent:#6fb8d2; --good:#6cc58f; --warn:#e3a54a; --bad:#f08a80; --bar:#24485a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12161a; --panel:#1a2026; --fg:#e4e9ee; --muted:#9aa6b2; --line:#2c353e;
+  --accent:#6fb8d2; --good:#6cc58f; --warn:#e3a54a; --bad:#f08a80; --bar:#24485a; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.6}
+.wrap{max-width:1040px;margin:0 auto;padding-block:28px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:28px}
+h1{font-size:1.65rem;margin:0;text-wrap:balance}
+h2{font-size:1.15rem;margin:0 0 10px;text-wrap:balance}
+p{margin:0;max-width:68ch}
+.sub{color:var(--muted);font-size:.9rem}
+.lead{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:6px;padding:16px 18px;display:grid;gap:8px}
+.lead ul{margin:0;padding-left:1.2em;display:grid;gap:4px}
+section{display:grid;gap:10px}
+.tbl{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;width:100%;font-size:.88rem;min-width:640px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:500;font-size:.8rem;letter-spacing:.02em;background:var(--panel)}
+tr:last-child td{border-bottom:0}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:.75rem;border:1px solid currentColor;white-space:nowrap}
+.good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.cell{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+.meter{width:70px;height:8px;background:var(--line);border-radius:4px;overflow:hidden;flex:none}
+.meter i{display:block;height:100%;background:var(--accent)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px 16px;display:grid;gap:6px;min-width:0}
+.card h3{margin:0;font-size:.98rem}
+.card .big{font-family:var(--mono);font-size:1.4rem}
+ol.todo{margin:0;padding-left:1.3em;display:grid;gap:8px;max-width:72ch}
+code{font-family:var(--mono);font-size:.85em;background:var(--line);padding:0 4px;border-radius:3px;word-break:break-all}
+.note{font-size:.82rem;color:var(--muted)}
+</style>
+
+<div class="wrap">
+<header style="display:grid;gap:6px">
+  <h1>강화학습 결과 v3 · MuJoCo 시뮬 (2026-12-02)</h1>
+  <p class="sub">DB 백업 RLEpisode 493 · RLUpdate 33 + 다른 PC 고장 off 실행 기록(<code>sim_faults_off.jsonl</code>, 22 에포크) 기준. 새 코드(id 22921cb3dec1) 학습 38 에포크 + 이전 실행 비교. 평가(eval) 는 이번 실행에서 끔.</p>
+</header>
+
+<div class="lead">
+  <strong>한 줄 결론: 정책 문제가 아니라 집기(놓침 · 떨어뜨림)와 초코비 인식이 막고 있습니다.</strong>
+  <ul>
+    <li>이번 실행은 <b>시뮬 정답 17 에포크(고장 off)</b> 뒤 <b>YOLO v11 21 에포크(고장 real)</b>로 돌았습니다. 앞서 "시뮬 정답으로만 돌았다"고 한 것은 틀렸습니다. 후반은 YOLO v11 입니다.</li>
+    <li>YOLO 구간에서 <b>초코비가 든 조합은 6번 모두 장면 준비 실패</b>(SCENE_NOT_READY 5, DETECT_FAILED 1)로 학습에서 빠졌습니다. v11도 시뮬의 초코비를 못 찾습니다.</li>
+    <li>실패 원인은 전부 <b>외부(집기)</b>이고 정책 탓 실패는 0입니다. 그래서 정책은 실패에서 거의 배우지 못합니다.</li>
+    <li><b>고장 주입을 끈 실행(다른 PC, 22 에포크)에서도 다이제 · 초코픽 · 초코비는 0 / 13</b>입니다. 시뮬 고장 주입이 아니라 마찰로 쥐는 물리(놓침 · 떨어뜨림) 문제입니다. 22번 중 14번은 첫 물건에서 실패해 아무것도 못 담고 끝났습니다.</li>
+    <li>새로 넣은 기능 사용: 다시 집기(C) 0회, 건너뛰기(D) 1회, 눕히기(B·E) 0회. 놓친 물건 건너뛰기 수정은 이 실행 뒤에 넣어 아직 적용 전입니다.</li>
+  </ul>
+</div>
+
+<section>
+  <h2>실행 4개 비교</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>실행</th><th>에포크</th><th>인식 · 고장</th><th>조합</th><th>다 담음</th><th>담은 비율</th><th>평균 점수</th><th>작업대 넘어뜨림</th><th>CV = 정답</th><th>에포크당 초</th></tr></thead>
+    <tbody>
+      <tr><td>1차 (12-01 밤, 코드 3706fb)</td><td class="num">196</td><td>정답 · 없음</td><td>3종(빼빼로 · 오레오 · 마이쮸)</td><td class="num">196 (100%)</td><td><div class="cell"><span class="num">100%</span><span class="meter"><i style="width:100%"></i></span></div></td><td class="num">+44.4 <span class="note">(v2 점수)</span></td><td class="num">0</td><td class="num">196</td><td class="num">73</td></tr>
+      <tr><td>2차 (12-02 낮, 코드 144992)</td><td class="num">194</td><td>정답 · real</td><td>7종 2~5개</td><td class="num">20 (10%)</td><td><div class="cell"><span class="num">23.6%</span><span class="meter"><i style="width:23.6%"></i></span></div></td><td class="num">+3.9</td><td class="num">0</td><td class="num">184</td><td class="num">47</td></tr>
+      <tr><td>다른 PC (코드 e1834f, 이전 버전)</td><td class="num">22</td><td>기록 없음 · <b>off</b></td><td>7종 2~4개</td><td class="num">7 (32%)</td><td><div class="cell"><span class="num">33.3%</span><span class="meter"><i style="width:33.3%"></i></span></div></td><td class="num">+15.0</td><td class="num">0</td><td class="num">22</td><td class="num">86</td></tr>
+      <tr><td>3차 앞 (새 코드)</td><td class="num">17</td><td>정답 · off</td><td>7종 3~4개</td><td class="num">3 (18%)</td><td><div class="cell"><span class="num">30.9%</span><span class="meter"><i style="width:30.9%"></i></span></div></td><td class="num">+16.4</td><td class="num">5</td><td class="num">15</td><td class="num">58</td></tr>
+      <tr><td>3차 뒤 (새 코드)</td><td class="num">21</td><td><b>YOLO v11</b> · real</td><td>7종 2~3개 (초코비 조합 빠짐)</td><td class="num">8 (38%)</td><td><div class="cell"><span class="num">60.7%</span><span class="meter"><i style="width:60.7%"></i></span></div></td><td class="num">+32.4</td><td class="num">4</td><td class="num">20</td><td class="num">100</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">다른 PC 실행은 이전 코드라 인식 방식 · 집기 도움 설정이 기록되지 않았습니다(파일 이름으로 고장 off 확인). DB 에는 올라가지 않은 로컬 기록이라 RLEpisode 수에는 포함되지 않습니다. 3차 뒤 구간의 담은 비율이 높은 것은 조합이 작고(2~3개) 가장 어려운 초코비 조합이 인식 실패로 빠졌기 때문입니다. 정책이 좋아졌다는 뜻이 아닙니다. 1차는 3종 · 고장 없음 · v2 점수라 다른 실행과 직접 비교하지 않습니다.</p>
+</section>
+
+<section>
+  <h2>상품별 집기 결과 (성공 / 시도)</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>상품</th><th>2차 (194)</th><th>다른 PC · 고장 off</th><th>3차 앞 · 정답</th><th>3차 뒤 · YOLO</th><th>주된 실패</th></tr></thead>
+    <tbody>
+      <tr><td>초코비 (육각 기둥)</td><td class="num bad">0 / 56</td><td class="num bad">0 / 5</td><td class="num warn">2 / 9</td><td class="num warn">1 / 3</td><td>떨어뜨림 · 놓침, YOLO 인식 실패</td></tr>
+      <tr><td>다이제 (원통 70×106)</td><td class="num bad">0 / 38</td><td class="num bad">0 / 6</td><td class="num warn">1 / 2</td><td class="num warn">4 / 7</td><td>놓침 · 떨어뜨림 (쥐고 들 때 빠짐)</td></tr>
+      <tr><td>초코픽 (사다리꼴)</td><td class="num bad">0 / 44</td><td class="num bad">0 / 2</td><td class="num warn">1 / 4</td><td class="num warn">4 / 8</td><td>떨어뜨림</td></tr>
+      <tr><td>초코송이</td><td class="num good">19 / 21</td><td class="num good">4 / 4</td><td class="num good">3 / 3</td><td class="num good">6 / 7</td><td>-</td></tr>
+      <tr><td>오레오</td><td class="num good">36 / 42</td><td class="num good">5 / 6</td><td class="num good">2 / 2</td><td class="num good">5 / 5</td><td>-</td></tr>
+      <tr><td>빼빼로</td><td class="num good">23 / 26</td><td class="num good">4 / 4</td><td class="num good">4 / 5</td><td class="num good">5 / 6</td><td>-</td></tr>
+      <tr><td>마이쮸</td><td class="num good">23 / 26</td><td class="num good">3 / 3</td><td class="num good">4 / 4</td><td class="num good">6 / 6</td><td>-</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">시도한 물건만 셉니다(앞 물건 실패로 멈춰 시도 못 한 물건은 빠짐). 2차에서 0%였던 세 상품이 새 코드에서 일부 담기기 시작했습니다(쥐는 힘 · 마찰 수정, 집기 도움 개선).</p>
+</section>
+
+<section>
+  <h2>새 기능이 실제로 쓰였는지 (3차 뒤 서버 로그)</h2>
+  <div class="grid2">
+    <div class="card"><h3>C 다른 변으로 다시 집기</h3><div class="big">0회</div><p>대체 집기를 만들 수 없음 33번: 다른 변이 110 mm를 넘음 26번(123 · 160 · 220 · 125 · 93 mm), 상자 벽과 손가락이 겹침 7번. 놓침이 많은 다이제 · 초코픽에는 거의 해당이 없습니다.</p></div>
+    <div class="card"><h3>D 못 잡으면 건너뛰기</h3><div class="big">1회</div><p>초코송이를 집지 못해(ABORTED) 건너뛰고 다음 물건을 담았습니다. 잡았다고 판단했는데 안 담긴 경우(적재 확인 실패 6번)는 그대로 주문이 끝났습니다. 이 경우도 건너뛰게 고쳤고, 빌드 뒤 적용됩니다.</p></div>
+    <div class="card"><h3>A · B · E 눕힌 배치 · 밀어 눕히기</h3><div class="big">0회</div><p>눕힌 배치가 뽑힌 기록이 없습니다. 상자 안 · 멈춤턱 밀어 눕히기 동작도 나오지 않았습니다. 다음 실행에서 서버 로그의 "밀어 눕히기" 문구로 확인합니다.</p></div>
+    <div class="card"><h3>작업대 물건 넘어뜨림</h3><div class="big">9 에포크</div><p>집으러 내려가다 옆 물건을 넘어뜨림. 이 9번 중 다 담은 에포크는 0입니다. 외부 원인(가중치 0.3)으로 처리됩니다.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>정책 갱신 (새 코드 3번, 10 에포크마다)</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>시각</th><th>엔트로피 (무작위)</th><th>가치망 오차</th><th>정책 실패율</th><th>외부 실패율</th><th>놓기 점수</th></tr></thead>
+    <tbody>
+      <tr><td>18:26 (가치망 다시 시작)</td><td class="num">2.05 → 2.16 (4.51)</td><td class="num warn">34.6</td><td class="num">0.00</td><td class="num">0.41</td><td class="num">9.76</td></tr>
+      <tr><td>18:39</td><td class="num">2.51 → 2.44 (4.07)</td><td class="num warn">37.5</td><td class="num">0.00</td><td class="num">0.39</td><td class="num">5.75</td></tr>
+      <tr><td>18:56</td><td class="num">1.86 → 1.75 (4.02)</td><td class="num">18.5</td><td class="num">0.00</td><td class="num good">0.16</td><td class="num">9.13</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">엔트로피는 무작위의 절반 정도로 아직 넓게 탐색 중입니다. 가치망 오차는 줄고 있지만 큽니다. 정책 실패율 0은 실패가 모두 집기 탓이라는 뜻이므로, 정책은 주로 놓기 점수(바닥 · 순서 · 평평)로 배웁니다. 갱신 3번으로는 개선 여부를 판단할 수 없습니다.</p>
+</section>
+
+<section>
+  <h2>다른 PC 고장 off 실행: 정책 학습과 보상 점수</h2>
+  <div class="grid2">
+    <div class="card"><h3>정책 갱신</h3><div class="big">1번</div><p>20 에포크를 모아 갱신, 모델 <code>1ab3633f89c0</code> → <code>eca1c5a858dd</code>. 갱신 뒤 기록은 2 에포크(−10, +76.7)뿐이라 효과를 판단할 수 없습니다. 갱신 전 20 에포크도 앞 10개 +12.4, 뒤 10개 +13.9로 거의 같습니다.</p></div>
+    <div class="card"><h3>같은 실수 반복</h3><div class="big">13 / 15</div><p>어려운 물건(다이제 · 초코비 · 초코픽)이 든 조합 15번 중 13번에서 그 물건을 첫 번째로 골랐고, 13번 모두 실패해 0개로 끝났습니다. 실패가 외부 원인으로 줄어들어(떨어뜨림 0.3 · 놓침 0.5) 벌점이 약하고, 무겁고 키 큰 물건 먼저는 순서 점수 +5 를 받기 때문입니다.</p></div>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th>보상 항목</th><th>값</th><th>설명</th></tr></thead>
+    <tbody>
+      <tr><td>에포크 평균</td><td class="num">+15.0</td><td>22 에포크. 다 담음 7개 평균 +69.4, 하나도 못 담음 14개 평균 −12.9, 최고 +105.1 (빼빼로 + 오레오 + 초코송이)</td></tr>
+      <tr><td>담은 물건 1개</td><td class="num">+32.5</td><td>담기 10 + 순서 +5(15개, 1개는 −5) + 평평 +5(15/16) + 바닥 평균 +12.3(0.1 ~ 26.0) + 끝 분배 평균 +1.2. 계획 바닥과 CV 바닥 겹침 0.90</td></tr>
+      <tr><td>실패한 물건 1개</td><td class="num">−10 / −15</td><td>떨어뜨림 10번(−10), 놓침 4번(−15)</td></tr>
+      <tr><td>못 담은 물건</td><td class="num">−5 × 6</td><td>상자에 안 들어가 계획하지 못한 물건</td></tr>
+    </tbody>
+  </table></div>
+  <div class="tbl"><table>
+    <thead><tr><th>첫 물건</th><th>오레오</th><th>빼빼로</th><th>초코송이</th><th>다이제</th><th>초코비</th><th>초코픽</th></tr></thead>
+    <tbody><tr><td>성공 / 횟수</td><td class="num good">5 / 6</td><td class="num good">2 / 2</td><td class="num good">1 / 1</td><td class="num bad">0 / 6</td><td class="num bad">0 / 5</td><td class="num bad">0 / 2</td></tr></tbody>
+  </table></div>
+  <p>점수는 첫 물건이 어려운 상품인지에 거의 전부 달려 있습니다. 자리 선택(바닥 · 평평 · CV 일치)은 이미 잘 합니다.</p>
+</section>
+
+<section>
+  <h2>보상 수정 (12-02 밤, 다음 실행부터)</h2>
+  <div class="card">
+    <p><b>주입한 고장이 없는데 못 잡음 · 놓침이면 순서 정책이 가중치 1.0 으로 온전히 배웁니다</b> (이전 놓침 0.5 · 떨어뜨림 0.3). 자리 선택은 실행되지 않았으므로 지금처럼 순서만 배웁니다. 집기 물리 탓이라도 그 물건을 먼저 고른 순서가 주문을 끝냈으므로, 어려운 물건을 뒤로 미루는 것을 배우게 하려는 것입니다.</p>
+    <p>시뮬은 주입 고장이 없음을 <code>faults: []</code> 로 알려 주고, 실제 로봇은 고장 정보가 없어 이전 가중치를 그대로 씁니다. 주입 고장(미끄러짐 · 멈춤 · IK 등)이 있으면 지금처럼 외부 원인입니다. 점수 값 자체는 바뀌지 않습니다.</p>
+    <p class="note">코드: <code>phase2_reward.PHYSICS_WEIGHT</code> · <code>learn_weight</code>, <code>yolo_final_loop.py</code>. 놓친 물건 건너뛰기와 함께 빌드 뒤 적용됩니다.</p>
+  </div>
+</section>
+
+<section>
+  <h2>다음 할 일</h2>
+  <ol class="todo">
+    <li><b>빌드 후 다시 실행</b>: 놓친 물건 건너뛰기 수정과 보상 수정(주입 고장 없는 집기 실패를 순서 정책이 온전히 배움)이 들어가야 한 물건 실패로 주문이 끝나지 않습니다. <code>bash yolo_phase2_muzoko.sh build</code></li>
+    <li><b>초코비 인식</b>: YOLO v11이 시뮬 초코비를 못 찾아 그 조합이 학습에서 빠집니다. 800 에포크는 초코비 문제가 해결될 때까지 <code>CV_AUTO=truth</code>로 돌리거나, 시뮬 사진으로 초코비를 추가 학습한 모델로 바꾸는 것을 권합니다.</li>
+    <li><b>집기 실패 줄이기</b>: 다이제 · 초코픽 · 초코비가 실패의 대부분이고, 고장 주입을 꺼도 그대로입니다. 쥐는 깊이 · 조임(squeeze) · 손가락 마찰을 상품별로 맞추는 것이 정책보다 효과가 큽니다. 정책이 무거운 · 키 큰 물건을 먼저 고르므로, 이 세 상품이 첫 물건이 되면 주문 전체가 0개로 끝납니다(다른 PC 22번 중 14번).</li>
+    <li><b>비교는 평가로</b>: 학습 구간끼리는 조합 · 인식이 달라 비교가 안 됩니다. 800 에포크 실행에서 200 에포크마다 평가(같은 15 조합 · 같은 장면)를 켜 두고 짝 비교로 봅니다.</li>
+    <li><b>눕히기 확인</b>: 처음 몇 에포크는 <code>VIEW_AUTO=true</code>로 보고, 눕힌 배치가 전혀 안 나오면 PPO 후보에 실제로 들어가는지 점검합니다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>저장 위치</h2>
+  <div class="card">
+    <p><b>원본 DB</b>: MongoDB Atlas <code>ai-smart-packing</code> · DB <code>AI_Smart_Packing_Robot</code> · 컬렉션 <code>RLEpisode</code>(493) · <code>RLUpdate</code>(33)</p>
+    <p><b>로컬 백업</b>: <code>~/yolo_phase2_muzoko/demo/runs/backup_1202_v3/</code> (JSONL · CSV · 모델 · 에피소드 · 로그, 19MB)</p>
+    <p><b>다른 PC 고장 off 기록</b>: <code>~/yolo_phase2_muzoko/demo/runs/backup_1202_v3/db/sim_faults_off.jsonl</code> (22 에포크, 브랜치 결과 폴더에도 복사)</p>
+    <p><b>브랜치 결과</b>: <code>~/cobot2_rl/ws/src/packing_planner_2/results/mujoco_rl_1202_v3/</code> (CSV · 로그 · 이 보고서)</p>
+  </div>
+</section>
+</div>

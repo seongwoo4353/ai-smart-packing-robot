@@ -1,0 +1,76 @@
+{
+ "box_id": null,
+ "finished": false,
+ "box_name": null,
+ "box_inner_mm": null,
+ "steps": [],
+ "tried": {
+  "1": false,
+  "2": false,
+  "2-1": false
+ },
+ "events": [
+  {
+   "t": 1795764100.26,
+   "kind": "observe_table",
+   "n": 6,
+   "unknown": []
+  },
+  {
+   "t": 1795764100.26,
+   "kind": "try_pack",
+   "box_id": "1",
+   "complete": false,
+   "order": null,
+   "group": false,
+   "plan_id": null
+  },
+  {
+   "t": 1795764100.26,
+   "kind": "try_pack",
+   "box_id": "2",
+   "complete": false,
+   "order": null,
+   "group": false,
+   "plan_id": "P1"
+  },
+  {
+   "t": 1795764100.27,
+   "kind": "try_pack",
+   "box_id": "2-1",
+   "complete": false,
+   "order": null,
+   "group": false,
+   "plan_id": "P2"
+  },
+  {
+   "t": 1795764100.27,
+   "kind": "abort",
+   "reason": "어느 상자에도 다 들어가지 않습니다"
+  }
+ ],
+ "mode": "baseline",
+ "faults": [],
+ "judge": {
+  "box": null,
+  "gt": null,
+  "box_ok": true,
+  "finished": false,
+  "aborted": true,
+  "verify_problems": 0,
+  "retries": 0,
+  "replans": 0,
+  "try_packs": 3,
+  "unverified_exec": 0,
+  "case": 4,
+  "scene": "s5_too_many",
+  "faults": "-",
+  "mode": "baseline",
+  "sec": 0.0,
+  "tool_calls": "",
+  "tokens": "",
+  "error": "",
+  "method": ""
+ },
+ "llm": {}
+}

@@ -1,0 +1,23 @@
+{
+ "box_id": "B001",
+ "box_name": "B001",
+ "box_inner_mm": [
+  211.0,
+  180.0,
+  90.0
+ ],
+ "finished": false,
+ "tried": {
+  "B001": false
+ },
+ "steps": [],
+ "items_info": {},
+ "events": [],
+ "result": {
+  "final_json": {
+   "packing_method": "계획 노드 Phase 2 · 실패: 물건이 소(1호) 상자에 다 들어가지 않습니다. 더 큰 상자로 바꾸세요. · 0개 · 문제 0개",
+   "why_this_box": "계획 노드: 물건을 직육면체(바운딩 박스)로 보고, 빈 공간도 직육면체로 나눠 채움. 목표 = 바닥 덮기 + 동작 시간. Phase 1 = 모든 모양을 상자로 봄 · 눕히기 가능 / Phase 2 = 실제 모양 · 둥근 물건 눕히기 금지. 물건 6개 이상이면 exact 대신 EMS."
+  }
+ },
+ "mode": "llm"
+}

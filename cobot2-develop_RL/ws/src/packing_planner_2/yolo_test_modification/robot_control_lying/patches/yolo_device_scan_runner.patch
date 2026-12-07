@@ -1,0 +1,55 @@
+--- a/robot_control/robot_control/scan_runner.py
++++ b/robot_control/robot_control/scan_runner.py
+@@ -8,12 +8,40 @@
+ import datetime as dt
+ import os
+ 
+-from .camera_scan import (ScanConfig, ScanResult, detections_from_yolo, draw_scan, frame_ready,
++from .camera_scan import (ScanConfig, ScanResult, detections_from_yolo, draw_scan, frame_ready, ignore_zones,
+                           frame_signature, scan_items)
+ from .run_log import run_log_dir
+ from .vision_refine import VisionConfig, VisionError, depth_to_mm
+ 
+ 
++_YOLO_KW = None
++
++
++def yolo_kwargs() -> dict:
++    """YOLO 추론 장치 (2026-12-03 GPU 판). YOLO_DEVICE=0 · cuda:0 · cpu 로 고정, 비우면 GPU 가 있으면 0 · 없으면 cpu.
++    GPU 에서는 16비트(half)로 추론 (YOLO_HALF=0 이면 끔)."""
++    global _YOLO_KW
++    if _YOLO_KW is None:
++        dev = os.environ.get('YOLO_DEVICE', '').strip()
++        if not dev:
++            try:
++                import torch
++                dev = '0' if torch.cuda.is_available() else 'cpu'
++            except ImportError:
++                dev = 'cpu'
++        _YOLO_KW = {'device': dev, 'agnostic_nms': True}
++        if dev != 'cpu' and os.environ.get('YOLO_HALF', '1') != '0':
++            _YOLO_KW['half'] = True        # GPU 16비트 (CPU 에는 넘기지 않음: ultralytics 8.4 는 half 를 넘기면 경고)   # yolo_real 1203: 같은 물건에 다른 상품 상자 2개(jelly_red 0.68 · chocopick 0.65)가 겹치면 하나만 (크기로 다시 판정이 맞춤)
++        thr = os.environ.get('YOLO_THREADS', '').strip()   # CPU 추론 스레드 (AMD Ryzen 5 5625U: 물리 코어 6 이 SMT 12 보다 빠름 36 ↔ 71 ms)
++        if dev == 'cpu' and thr.isdigit() and int(thr) > 0:
++            try:
++                import torch
++                torch.set_num_threads(int(thr))
++            except ImportError:
++                pass
++    return _YOLO_KW
++
++
+ def load_yolo(cfg: dict):
+     try:
+         from ultralytics import YOLO
+@@ -77,8 +105,8 @@
+         settle = float(cfg['vision']['settle_s']) if k == 0 else 0.0
+         color, depth, intr = camera.capture_rgbd(float(cfg['vision']['capture_timeout_s']), settle)
+         tcp = robot.current_posx()
+-        result = model(color, conf=scfg.conf_min, verbose=False)[0]
+-        dets = detections_from_yolo(result, color.shape, scfg.conf_min)
++        result = model(color, conf=scfg.conf_min, verbose=False, **yolo_kwargs())[0]
++        dets = detections_from_yolo(result, color.shape, scfg.conf_min, ignore_zones(cfg))
+         ready = frame_ready(dets, color.shape, scfg.edge_margin_px)
+         sig = frame_signature(dets)
+         stable = stable + 1 if (ready and sig == last) else (1 if ready else 0)

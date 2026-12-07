@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>robot_control</name>
+  <version>0.0.0</version>
+  <description>⑤ 동작 제어: Doosan M0609 + RG2 집기 · 놓기 (/pack 액션 서버)</description>
+  <maintainer email="ysm0066@gmail.com">rokey</maintainer>
+  <license>TODO: License declaration</license>
+
+  <depend>rclpy</depend>
+  <depend>action_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>std_srvs</depend>
+  <!-- 두산 API: DSR_ROBOT2 · DR_init (dsr_common2), 정지 등 서비스 직접 호출 (dsr_msgs2) -->
+  <depend>dsr_msgs2</depend>
+  <depend>dsr_common2</depend>
+  <!-- 인지 /perception/objects (SceneObject) · 계획 /pack 액션: 공용 인터페이스 패키지 -->
+  <depend>packing_interfaces</depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <!-- 비전 보정(수준 2): 손목 카메라 깊이 영상 구독 · OpenCV 변환 -->
+  <depend>sensor_msgs</depend>
+  <depend>cv_bridge</depend>
+  <exec_depend>python3-opencv</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <!-- config/*.yaml 읽기 -->
+  <exec_depend>python3-yaml</exec_depend>
+
+  <test_depend>ament_copyright</test_depend>
+  <test_depend>ament_flake8</test_depend>
+  <test_depend>ament_pep257</test_depend>
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

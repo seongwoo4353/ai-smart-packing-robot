@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>packing_looping bringup 흐름·수식 코드 리뷰</title>
+<style>
+:root{--ink:#17232b;--muted:#53636d;--line:#d8e1e5;--bg:#f3f7f8;--card:#fff;--teal:#087e78;--blue:#2563a6;--amber:#a45508;--red:#ad3434;--green:#18744d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Noto Sans KR",sans-serif}header{padding:48px max(24px,calc((100% - 1120px)/2));background:#102b35;color:#f4fbfd}header h1{font-size:clamp(28px,4vw,44px);line-height:1.2;margin:.25em 0}header p{color:#d5e6e9;max-width:900px}.wrap{max-width:1120px;margin:24px auto;padding:0 20px}section,.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px;margin:18px 0;box-shadow:0 5px 18px #1d39420a}h2{font-size:25px;margin:0 0 14px}h3{font-size:19px;margin:0 0 9px}a{color:#075fa5}code,pre,.formula{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}code{background:#edf2f4;padding:2px 5px;border-radius:4px;font-size:.92em}.meta{display:flex;gap:8px;flex-wrap:wrap}.pill{font-size:13px;background:#e1f2ef;color:#075e58;border-radius:99px;padding:4px 10px}.callout{border-left:5px solid var(--amber);background:#fff7e9;padding:14px 17px;border-radius:8px}.danger{border-color:var(--red);background:#fff2f1}.good{border-color:var(--green);background:#eff9f3}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px}.card{padding:26px}.card p{margin:.65em 0}.card ul{padding-left:1.2em;margin:.6em 0}.card li{margin:.35em 0}.formula{background:#102b35;color:#effafd;padding:18px 20px;border-radius:9px;overflow:auto;line-height:1.9;font-size:15px}.explain{background:#f2f7f8;border-radius:8px;padding:12px 14px;margin-top:12px}.explain b{color:#075e58}.step-list li{margin:.55em 0}.small{font-size:14px;color:var(--muted)}table{width:100%;border-collapse:collapse;margin:12px 0}th,td{border-bottom:1px solid var(--line);text-align:left;padding:10px;vertical-align:top}th{background:#f4f8f9}.flow{width:100%;height:auto;min-width:680px}.flowbox{fill:#eef7f6;stroke:#5a9c98;stroke-width:1.5}.edge{stroke:#607781;stroke-width:2;fill:none;marker-end:url(#arr)}.edgeText{font-size:12px;fill:#40545e}.nodeText{font-size:14px;fill:#15313b;font-weight:600}.num{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#d8eeeb;color:#075e58;font-weight:700;margin-right:7px}details{border:1px solid var(--line);padding:12px 15px;border-radius:9px;margin:9px 0}summary{font-weight:650;cursor:pointer}footer{color:var(--muted);font-size:13px;padding:18px 0 45px}.badge{font-size:12px;border-radius:4px;padding:2px 6px;font-weight:700}.p1{background:#fee5e3;color:#8f2020}.p2{background:#fff0d5;color:#854800}.p3{background:#e6efff;color:#244f8a}.casegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}.review-list{display:grid;gap:16px}.review-item{background:#fff;border:1px solid var(--line);border-left:5px solid #d39a41;border-radius:10px;padding:20px 22px}.review-item h3{display:inline;margin:0 0 0 8px}.review-item p{margin:.5em 0}.review-head{display:flex;align-items:center;flex-wrap:wrap;gap:4px}.source-label{font-size:13px;font-weight:700;color:#53636d;margin:12px 0 4px}.source-code{background:#102b35;color:#eef8fa;padding:18px 20px;border-radius:10px;overflow:auto;white-space:pre;font-size:14px;line-height:1.65;margin:8px 0 14px}.source-code code{background:transparent;padding:0;color:inherit;font-size:inherit}.chart{border:1px solid var(--line);background:#f8fbfc;border-radius:10px;padding:16px;text-align:center}.node{display:inline-block;max-width:100%;padding:9px 13px;border:1.5px solid #689a9a;border-radius:9px;background:#edf7f5;font-size:14px;font-weight:600;line-height:1.45}.decision{background:#fff8e8;border-color:#d39a41;border-radius:4px;transform:skew(-3deg)}.arrow{color:#607781;font-size:20px;line-height:1.15}.branch{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px;margin-top:12px}.branch>div{background:#fff;border:1px dashed #c7d5d9;border-radius:8px;padding:9px;font-size:13px}.branch .node{margin-top:7px}.goodnode{background:#eff9f3;border-color:#62a17e}.warnnode{background:#fff5e9;border-color:#d39a41}.dangerNode{background:#fff0ef;border-color:#ca7772}.param-table td:nth-child(1){white-space:nowrap}
+
+:root{scroll-behavior:smooth;scroll-padding-top:88px}
+.section-nav{position:sticky;top:0;z-index:20;display:flex;gap:6px;overflow-x:auto;white-space:nowrap;padding:10px max(18px,calc((100% - 1120px)/2));background:#fff;border-bottom:1px solid var(--line);box-shadow:0 4px 12px #102b3510;scrollbar-width:thin}
+.section-nav a{display:inline-flex;align-items:center;min-height:44px;padding:8px 12px;border-radius:999px;text-decoration:none;color:var(--muted);font-size:14px;font-weight:650}
+.section-nav a:hover,.section-nav a.is-current{background:#e6f4f2;color:#075e58}.section-nav a:focus-visible{background:#e6f4f2;color:#075e58;outline:3px solid #e4a53a;outline-offset:2px}
+.reading-progress{height:3px;position:sticky;top:64px;z-index:21;background:#dce8e8}.reading-progress span{display:block;height:100%;width:0;background:var(--teal);transition:width .12s linear}
+.scenario-tools{position:sticky;top:64px;z-index:10;background:#fff;padding:14px 0 10px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.scenario-search,.param-search{display:flex;align-items:center;gap:12px;font-weight:700;margin:8px 0 12px}
+.scenario-search input,.param-search input{flex:1;min-width:180px;max-width:560px;border:1px solid #9aadb4;border-radius:9px;padding:11px 13px;font:inherit;background:#fff;color:var(--ink)}
+.scenario-search input:focus,.param-search input:focus{outline:3px solid #8fd2cb;outline-offset:2px;border-color:var(--teal)}
+.filter-row{display:flex;gap:8px;overflow-x:auto;padding:2px 0 6px}
+.filter-button{min-height:44px;padding:8px 14px;border:1px solid #b8c8ce;border-radius:999px;background:#fff;color:var(--ink);font:inherit;font-size:14px;font-weight:650;white-space:nowrap;cursor:pointer}
+.filter-button:hover{border-color:var(--teal);background:#f3faf9}.filter-button.is-active{background:#087e78;color:#fff;border-color:#087e78}.filter-button:focus-visible,.code-copy:focus-visible{outline:3px solid #e4a53a;outline-offset:2px}
+.casegrid>.case-card{margin:0}.case-card[hidden],.param-table tr[hidden]{display:none!important}.case-card{scroll-margin-top:130px;transition:box-shadow .18s,border-color .18s}.case-card:hover{border-color:#85b9b5;box-shadow:0 8px 24px #1d39421a}
+.param-search{margin-top:26px}.param-table tr:hover td{background:#f6fbfa}.param-table code{white-space:nowrap}
+.source-code{position:relative;padding-top:52px}.code-copy{position:absolute;top:9px;right:10px;min-height:44px;padding:8px 12px;border:1px solid #91abb1;border-radius:7px;background:#fff;color:#12333c;font:600 13px system-ui,sans-serif;cursor:pointer}.code-copy:hover{background:#e7f5f2;border-color:var(--teal)}
+@media(max-width:700px){header{padding:32px 20px}.wrap{padding:0 12px}section{padding:18px}.section-nav{padding-inline:10px}.scenario-tools{top:64px}.casegrid{grid-template-columns:1fr}.branch{grid-template-columns:1fr}.scenario-search,.param-search{align-items:stretch;flex-direction:column;gap:6px}.scenario-search input,.param-search input{max-width:none;width:100%}.source-code{font-size:12px;padding-inline:13px}.flow{min-width:620px}}
+@media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}*,*::before,*::after{transition:none!important;animation:none!important}}
+.simulator-section{border-top:5px solid var(--teal)}.sim-head,.sim-toolbar,.sim-results-head{display:flex;align-items:center;justify-content:space-between;gap:14px}.sim-head h2{margin:5px 0 0}.sim-reset{min-height:44px;border:1px solid #087e78;border-radius:8px;background:#087e78;color:#fff;padding:9px 16px;font:700 14px system-ui;cursor:pointer}.sim-reset:hover{background:#075e58}.sim-reset:focus-visible,.sim-config input:focus-visible,.sim-side input:focus-visible,.sim-side select:focus-visible{outline:3px solid #e4a53a;outline-offset:2px}.sim-notice{margin:16px 0}.sim-notice p{margin:5px 0}.sim-toolbar{background:#f3f8f9;border:1px solid var(--line);border-radius:10px;padding:12px 15px;margin:14px 0}.sim-toolbar>div:first-child{display:grid}.sim-key{display:flex;align-items:center;gap:7px;font-size:13px;white-space:nowrap}.sim-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#8c9aa0}.sim-dot.baseline{background:#087e78}.sim-dot.changed{background:#db861e}.sim-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr);gap:16px}.sim-config details{margin:0 0 11px;padding:0;overflow:hidden}.sim-config summary{padding:14px 15px;background:#f7fafb;min-height:52px}.sim-config summary .small{font-weight:400;margin-left:5px}.param-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:9px;padding:12px}.sim-param{border:1px solid #e0e8ea;border-radius:9px;padding:10px 11px;background:#fff;min-width:0}.sim-param.is-changed{border-color:#dda24f;background:#fffaf1}.sim-param label,.sim-side label{display:block;font-weight:700;font-size:14px}.sim-param .sim-meta{font-size:12px;color:var(--muted);margin:3px 0 7px;line-height:1.4}.sim-input-row{display:flex;align-items:center;gap:6px}.sim-param input[type=number],.sim-side input[type=number],.sim-side select{width:100%;min-width:0;border:1px solid #aebdc2;border-radius:7px;padding:8px 9px;font:inherit;background:white;color:var(--ink)}.sim-param input[type=checkbox]{width:20px;height:20px;accent-color:var(--teal)}.sim-base{font-size:11px;color:#586b72;background:#edf2f4;border-radius:5px;padding:3px 6px;white-space:nowrap}.sim-override{color:#8c4b00;font-weight:700}.sim-errors{border:2px solid var(--red);background:#fff1f0;color:#7d1717;padding:12px 15px;border-radius:9px;margin:10px 0}.sim-side{background:#f7fafb;border:1px solid var(--line);border-radius:12px;padding:15px}.sim-side h3{margin-bottom:4px}.sim-side .param-grid{padding:6px 0}.sim-speed{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}.sim-speed label{margin:9px 0}.sim-speed .formula{font-size:13px;line-height:1.6;white-space:normal;overflow-wrap:anywhere}.sim-results-head{margin:22px 0 10px}.sim-results-head h3{margin:0}.sim-results{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}.sim-result{border:1px solid var(--line);border-left:5px solid #82939a;border-radius:9px;padding:12px 14px;background:#fff}.sim-result.good{border-left-color:var(--green)}.sim-result.warn{border-left-color:#d4881f}.sim-result.stop{border-left-color:var(--red)}.sim-result h4{margin:0 0 5px;font-size:15px}.sim-result p{margin:4px 0;font-size:13px}.sim-result .sim-branch{display:inline-block;border-radius:99px;padding:2px 8px;background:#e9eff0;font-size:12px;font-weight:750}.sim-result.good .sim-branch{background:#e3f5e9;color:#12603b}.sim-result.warn .sim-branch{background:#fff0d4;color:#7a4700}.sim-result.stop .sim-branch{background:#fee4e2;color:#8d2424}.sim-static-note{margin:12px 0}.simulator-section[aria-busy=true] .sim-results{opacity:.45}@media(max-width:800px){.sim-layout{grid-template-columns:1fr}.sim-toolbar,.sim-results-head{align-items:flex-start;flex-direction:column}.sim-key{white-space:normal}.sim-reset{width:100%}.sim-head{align-items:stretch;flex-direction:column}.sim-config summary .small{display:block;margin:3px 0 0}}
+</style>
+</head>
+<body>
+<header><div class="meta"><span class="pill">코드 기반 정적 리뷰</span><span class="pill">2026-12-02</span><span class="pill">대상: armed:=true</span></div><h1>packing_looping 실행 흐름 · 수식 · 코드 리뷰</h1><p><code>ros2 launch packing_looping bringup.launch.py armed:=true</code>로 시작했을 때 launch 인자부터 센서·관측·계획·확인·실제 속도 명령·예외 처리까지 코드가 어떻게 연결되는지 추적했습니다. 수식은 단위와 적용 위치를 함께 적고, 개선 제안은 현재 코드에서 확인되는 근거와 구분했습니다.</p></header>
+<div class="reading-progress" aria-hidden="true"><span id="readingProgress"></span></div>
+<nav class="section-nav" aria-label="문서 목차">
+  <a href="#overview">요약</a><a href="#launch-flow">실행 흐름</a><a href="#formulas">수식</a>
+  <a href="#simulator">시뮬레이터</a><a href="#scenarios">케이스 플로우</a><a href="#code-map">핵심 코드</a><a href="#exceptions">예외</a>
+  <a href="#review-findings">코드 리뷰</a><a href="#improvements">개선 제안</a>
+</nav>
+<main class="wrap" id="main">
+<section id="overview"><h2>검토 범위와 핵심 요약</h2><p>읽은 코드는 <a href="../launch/bringup.launch.py"><code>launch/bringup.launch.py</code></a>, <code>conductor.py</code>, <code>monitor.py</code>, <code>judge.py</code>, <code>gate.py</code>, <code>adapters.py</code>, <code>motion/skills.py</code>, <code>motion/vector.py</code>, <code>ros/node.py</code>, <code>ros/robot_io.py</code>, <code>hw/robot.py</code>와 <code>config/robot.yaml</code>입니다. 아래 코드는 링크에서 파일을 열어 확인할 수 있습니다.</p>
+<div class="grid summary-grid"><div class="card"><h3>실행 구조</h3><ol><li>launch가 장치와 노드를 시작</li><li>노드가 관측을 받아 계획을 생성</li><li>상태기계가 확인 후 스킬을 실행</li><li>게이트와 Guard가 속도 명령을 검사</li></ol></div><div class="card"><h3>핵심 수식</h3><ul><li>목표까지 남은 거리</li><li>거리에 따른 속도와 감속</li><li>대칭 방향의 최소 회전 오차</li><li>집기 전 위치 변화량</li><li>감시 임계값과 속도 제한</li></ul></div><div class="card"><h3>예외 처리</h3><ul><li>관측이 없거나 오래되면 정지</li><li>물체가 움직이거나 사라지면 재확인</li><li>집기·놓기 실패는 재계획 또는 사람 확인</li><li>시간 초과·안전 정지는 동작을 멈춤</li></ul></div></div>
+<p class="small">git 브랜치 : hoteasik_llm_6</p></section>
+<section id="launch-flow"><h2>1. 요청한 launch 명령에서 시작하는 흐름</h2>
+<div style="overflow:auto"><svg class="flow" viewBox="0 0 1000 520" role="img" aria-label="bringup 실행 흐름도"><defs><marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#607781"/></marker></defs>
+<rect class="flowbox" x="350" y="15" width="300" height="48" rx="12"/><text class="nodeText" x="500" y="45" text-anchor="middle">bringup.launch.py · armed=true</text>
+<path class="edge" d="M500 63v28"/><rect class="flowbox" x="300" y="92" width="400" height="58" rx="12"/><text class="nodeText" x="500" y="117" text-anchor="middle">인자 검증 · robot=real · camera=on</text><text class="edgeText" x="500" y="137" text-anchor="middle">기본 gripper=modbus, node_delay=5초</text>
+<path class="edge" d="M500 150v28"/><rect class="flowbox" x="275" y="179" width="450" height="58" rx="12"/><text class="nodeText" x="500" y="204" text-anchor="middle">두산 bringup + RealSense + packing_looping 노드 + UI</text><text class="edgeText" x="500" y="224" text-anchor="middle">실제 명령 활성 · 센서/서비스 연결은 런타임에서 확인</text>
+<path class="edge" d="M500 237v28"/><rect class="flowbox" x="300" y="266" width="400" height="58" rx="12"/><text class="nodeText" x="500" y="291" text-anchor="middle">관측 → 트랙 → 주문·상품·상자 매칭</text><text class="edgeText" x="500" y="311" text-anchor="middle">새 프레임, 자세 보간, 검출 품질·신뢰도 확인</text>
+<path class="edge" d="M500 324v28"/><rect class="flowbox" x="300" y="353" width="400" height="58" rx="12"/><text class="nodeText" x="500" y="378" text-anchor="middle">계획 미리보기/확인 → CHECK_NEXT</text><text class="edgeText" x="500" y="398" text-anchor="middle">실물 모드 기본 집기 직전 위치 확인</text>
+<path class="edge" d="M500 411v28"/><rect class="flowbox" x="300" y="440" width="400" height="58" rx="12"/><text class="nodeText" x="500" y="465" text-anchor="middle">스킬 실행 → Guard → 두산 speedl · 그리퍼</text><text class="edgeText" x="500" y="485" text-anchor="middle">정상 진행 / 정지·재관측·재계획 / 안전 래치</text></svg></div>
+<table><thead><tr><th>단계</th><th>무슨 일이 일어나는가</th><th>근거 코드</th></tr></thead><tbody>
+<tr><td><span class="num">1</span>launch 인자</td><td><code>robot=real</code>, <code>camera=on</code>, <code>armed=true</code>. 비운 gripper는 real일 때 <code>modbus</code>. 노드는 기본 5초 뒤 시작합니다. boolean 오타는 false로 낮추지만, 알 수 없는 robot/camera/gripper는 ValueError입니다.</td><td><a href="../launch/bringup.launch.py#L34">bringup.launch.py:34–83</a></td></tr>
+<tr><td><span class="num">2</span>장치와 노드</td><td>두산 <code>m0609</code>, RealSense depth 정렬, packing_looping ROS 노드와 UI를 띄웁니다. 누락 패키지는 안내 로그만 남기며 계속 진행하므로, 장치가 실제 준비됐는지는 별도로 확인되어야 합니다. 모델 경로가 비어 있으면 모델 파일 검사는 건너뛰지만 노드 초기화 단계에서 실패할 수 있습니다.</td><td><a href="../launch/bringup.launch.py#L86">bringup.launch.py:86–119</a>, <code>ros/node.py</code></td></tr>
+<tr><td><span class="num">3</span>관측·계획</td><td>RealObserver는 최신 프레임 하나만 보유해 밀린 프레임을 덮습니다. 프레임 시각의 로봇 자세를 보간해 카메라 좌표를 BASE로 변환하고, 품질이 나쁘면 해당 검출을 계획 입력에서 제외합니다. 주문 접수 뒤 인식·계획이 비동기 작업으로 수행됩니다.</td><td><code>ros/real.py</code>, <code>ros/observe.py</code>, <code>workers.py</code>, <code>adapters.py</code></td></tr>
+<tr><td><span class="num">4</span>집기 전 확인</td><td>실물 모드에서 계획의 다음 항목마다 확인 단계가 켜집니다. 최근 정지 프레임 수, 검출 신뢰도, 영역, 현재 트랙 위치를 검사합니다. 불확실하면 해당 물체를 보러 이동해 다시 확인하고, 한도 초과 시 위치 확인 불가로 넘깁니다.</td><td><code>conductor.py</code>, <a href="../packing_looping/adapters.py#L146">adapters.py:146–179</a>, <code>system.py</code></td></tr>
+<tr><td><span class="num">5</span>동작·안전 게이트</td><td>스킬은 매 주기 이동 속도를 계산하고, 감시기는 10 Hz(기본 설정)로 모드 명령을 발행합니다. 게이트는 명령 TTL·주문 ID·계획 버전·안전 래치를 확인합니다. Guard는 작업 영역·도달 범위·천장을 검사하고 armed일 때만 실제 전송합니다.</td><td><code>motion/skills.py</code>, <code>monitor.py</code>, <code>gate.py</code>, <code>ros/robot_io.py</code>, <code>hw/dsr_safe.py</code></td></tr>
+</tbody></table></section>
+<section id="formulas"><h2>2. 흐름별 핵심 수식</h2>
+<p>수식은 로봇이 <b>목표까지 얼마나 남았는지</b>, <b>얼마나 빠르게 움직일지</b>, <b>계속 진행해도 되는지</b>를 정합니다. 아래에서 현재 실행 경로에 쓰이는 수식과 코드에만 있고 실행 연결을 찾지 못한 수식을 구분합니다.</p>
+<div class="grid">
+<div class="card"><h3>① 목표까지의 거리</h3><div class="formula">e = p_goal − p_now<br>d = √(eₓ² + eᵧ² + e_z²)</div><div class="explain"><b>쉽게 말해:</b> 현재 손끝 위치에서 목표 위치까지의 방향과 직선거리를 구합니다.<br><b>기호:</b> <code>p_goal</code>은 목표, <code>p_now</code>는 현재 위치, <code>e</code>는 위치 차이, <code>d</code>는 남은 거리입니다.</div><p><code>skills.py:_goto</code>에서 실제 사용합니다.</p></div>
+<div class="card"><h3>② 남은 거리에 따른 이동 속도</h3><div class="formula">속도 크기 = min(<br>　구간 속도,<br>　√(2 × 가속도 한도 × 남은 거리),<br>　거리 비례 속도,<br>　한 주기 이동 한도)</div><div class="explain"><b>쉽게 말해:</b> 네 기준 중 가장 낮은 속도를 선택합니다. 목표에 가까울수록 속도를 줄이고, 한 번의 제어 주기에 너무 멀리 이동하지 않게 합니다.</div><p>선택한 속도에 목표 방향을 곱해 명령 벡터를 만듭니다. 이후 VelocityShaper와 SpeedlGuard가 속도를 다시 제한합니다.</p></div>
+<div class="card"><h3>③ 좌우·높이 오차 분리 <span class="badge p3">런타임 연결 미확인</span></h3><div class="formula">접근 방향 거리 = a · e<br>옆 방향 오차 = e − (a · e)a<br>커밋 거리 = z_min − l_cam + 여유</div><div class="explain"><b>쉽게 말해:</b> 목표까지의 차이를 접근 방향 성분과 옆 방향 성분으로 나눕니다. 옆 오차가 허용 범위보다 크면 접근을 멈추고 옆으로 먼저 보정하는 설계입니다.</div><p>이 식은 <code>motion/approach.py</code>에 있습니다. 패키지의 실행 코드에서 해당 제어기를 부르는 경로는 확인하지 못했고, 테스트에서만 참조합니다. 따라서 실제 속도 생성에 쓰이는 수식과 구분했습니다.</p></div>
+<div class="card"><h3>④ 대칭 방향에서 가장 가까운 회전</h3><div class="formula">yaw 오차 = (목표 각도 − 현재 각도)<br>　　　　　대칭 주기로 접어 가장 작은 각 선택<br>회전 속도 = yaw 오차 × 이득<br>　　　　　단, 설정한 최대 회전 속도 이내</div><div class="explain"><b>쉽게 말해:</b> 물건을 180° 또는 90° 돌려도 같은 방향이라면, 그중 가장 적게 돌아도 되는 각도를 고릅니다.</div><p><code>P</code>는 방향이 반복되는 대칭 주기입니다. 물체의 좌우 위치는 설정 거리보다 크게 바뀐 경우에만 새 목표로 고정합니다.</p></div>
+<div class="card"><h3>⑤ 집기 직전 위치 확인</h3><div class="formula">위치 변화량 = √((새 x − 계획 x)²<br>　　　　　　　 + (새 y − 계획 y)²)<br>집기 허용 = 새 관측 ∧ 정지 ∧ 보임<br>　　　　　 ∧ 신뢰도 통과 ∧ 영역 안<br>　　　　　 ∧ 위치 변화 ≤ <span id="formulaPickTol">25</span> mm</div><div class="explain"><b>쉽게 말해:</b> 계획 후 물체가 너무 움직이지 않았는지 확인합니다. 새롭고 정지한 관측에서 물체가 보이며, 신뢰도와 작업 영역 조건도 통과해야 집습니다.</div><p>다시 보러 간 경우에는 새로 확인한 위치를 기준으로 사용합니다.</p></div>
+<div class="card"><h3>⑥ 감시 임계값과 히스테리시스</h3><div class="formula">이동량 &gt; <span id="formulaPause">40</span> mm → 정지하고 재관측<br>이동량 &gt; <span id="formulaSlow">10</span> mm → 저속으로 진행<br>그 외 → 정상 속도<br><br>더 위험한 상태: 즉시 반영<br>덜 위험한 상태: <span id="formulaHold">0.5</span>초 유지 후 반영</div><div class="explain"><b>쉽게 말해:</b> 물체가 조금 움직이면 속도를 낮추고, 많이 움직이면 멈춰 다시 확인합니다. 판정이 경계에서 빠르게 오가는 현상을 줄이기 위해 정상화는 잠시 기다립니다.</div><p>위 값들은 코드 기본 설정입니다. 기록에는 실측 후 조정할 항목으로 남아 있습니다.</p></div>
+<div class="card"><h3>⑦ 속도 변화와 작업 영역 제한</h3><div class="formula">한 주기 속도 변화 ≤ 가속도 한도 × 주기 시간<br>직선 속도 ≤ <span id="formulaVmax">250</span> mm/s<br>회전 속도 변화도 설정 한도 이내</div><div class="explain"><b>쉽게 말해:</b> 매 주기 속도가 갑자기 크게 바뀌지 않도록 제한합니다. Guard는 좌표 상자, 로봇 도달 반경, 높이 한계를 넘는 방향의 속도 성분도 잘라냅니다.</div><p>이 검사는 코드에 설정된 기하 한계입니다. 실제 셀 전체의 충돌 회피를 뜻하지는 않습니다.</p></div>
+</div>
+<h3>수식에 나오는 기호와 설정 인자</h3>
+<p>숫자는 코드 기본값입니다. 코드 주석에 실측 또는 튜닝 필요로 표시된 값은 검증된 안전 한계로 해석하면 안 됩니다.</p>
+<label class="param-search">기호·인자 찾기 <input id="paramSearch" type="search" placeholder="예: shift_tol_mm, 속도, 자세" autocomplete="off"></label>
+<p id="paramCount" class="small" aria-live="polite">설정 인자 전체 표시 중</p>
+<div style="overflow:auto"><table class="param-table"><thead><tr><th>수식</th><th>기호·인자</th><th>뜻</th><th>코드 기본값</th></tr></thead><tbody>
+<tr><td>목표 거리</td><td><code>p_goal</code>, <code>p_now</code></td><td>목표 TCP 위치와 현재 TCP 위치의 3차원 좌표(mm)</td><td>실시간 값</td></tr>
+<tr><td>목표 거리</td><td><code>e</code>, <code>d</code></td><td><code>e</code>는 위치 차이 벡터. <code>d</code>는 그 벡터의 길이(mm)</td><td>계산값</td></tr>
+<tr><td>접근 속도</td><td><code>v_seg</code></td><td>현재 스킬 구간의 속도 상한(mm/s)</td><td>구간별: transit 150, approach 60, commit 25, place 40</td></tr>
+<tr><td>접근 속도</td><td><code>a_max</code></td><td>감속거리 계산에 쓰는 가속도 한도(mm/s²)</td><td>SkillConfig 300</td></tr>
+<tr><td>접근 속도</td><td><code>k_pos</code></td><td>남은 거리에 비례해 속도를 낮추는 이득(1/s)</td><td><code>SkillConfig</code> 설정</td></tr>
+<tr><td>접근 속도</td><td><code>Δt</code></td><td>제어 주기 시간(s). 한 번에 허용할 이동량을 제한</td><td>SystemConfig 0.02</td></tr>
+<tr><td>방향 회전</td><td><code>yaw_goal</code>, <code>yaw</code></td><td>목표와 현재 손목 방향각(rad)</td><td>실시간 값</td></tr>
+<tr><td>방향 회전</td><td><code>P</code></td><td>동일한 방향으로 취급하는 대칭 주기(rad). 물건 형상에 따라 π 또는 π/2</td><td>트랙 형상 기준</td></tr>
+<tr><td>방향 회전</td><td><code>K_yaw</code>, <code>ω_max</code></td><td>각도 오차에 곱하는 이득(1/s), 회전 속도 상한(rad/s)</td><td>4.0 1/s, 90°/s</td></tr>
+<tr><td>위치 고정</td><td><code>xy_relatch_mm</code></td><td>이 거리보다 트랙이 더 움직이면 목표 위치를 다시 고정하는 기준(mm)</td><td>10 mm</td></tr>
+<tr><td>집기 전 확인</td><td><code>x_new,y_new</code> · <code>x_plan,y_plan</code></td><td>새 관측 위치와 계획 위치(mm)</td><td>실시간 값</td></tr>
+<tr><td>집기 전 확인</td><td><code>shift_tol_mm</code></td><td>새 위치와 계획 위치 사이에 허용하는 차이(mm)</td><td>25 mm [튜닝]</td></tr>
+<tr><td>집기 전 확인</td><td><code>p_min</code></td><td>트랙 존재 확률의 최소 기준</td><td>0.8 [튜닝]</td></tr>
+<tr><td>집기 전 확인</td><td><code>fresh</code>, <code>visible</code>, <code>inside</code></td><td>새 관측인지, 화면에서 보이는지, 작업 영역 안인지 나타내는 조건</td><td>참/거짓 판정</td></tr>
+<tr><td>집기 전 확인</td><td><code>v_still</code>, <code>min_still_frames</code></td><td>정지로 볼 수 있는 물체 속도 상한(mm/s), 필요한 정지 프레임 수</td><td>카메라 설정값, 3장 [튜닝]</td></tr>
+<tr><td>집기 전 확인</td><td><code>fresh_age_s</code>, <code>max_looks_item/order</code></td><td>최근 관측으로 인정할 최대 나이, 물건당/주문당 시점 이동 상한</td><td>8 s, 3회/6회 [튜닝]</td></tr>
+<tr><td>감시</td><td><code>slow_shift_mm</code></td><td>이동량을 넘으면 저속 모드로 바꾸는 기준(mm)</td><td>10 mm</td></tr>
+<tr><td>감시</td><td><code>pause_shift_mm</code></td><td>이동량을 넘으면 멈춰 재관측하는 기준(mm)</td><td>40 mm</td></tr>
+<tr><td>감시</td><td><code>slow_speed</code></td><td>저속 모드에서 허용하는 최대 속도 비율(0~1)</td><td>0.3</td></tr>
+<tr><td>감시</td><td><code>stale_s</code>, <code>conf_min</code></td><td>관측이 오래됐다고 볼 시간(s), 트랙 신뢰도 하한</td><td>0.5 s, 0.6</td></tr>
+<tr><td>감시</td><td><code>placed_shift_mm</code></td><td>놓인 물체의 목표 위치에서 허용하는 이동량(mm)</td><td>15 mm</td></tr>
+<tr><td>감시</td><td><code>hold_s</code></td><td>덜 위험한 판정으로 바꾸기 전에 유지해야 하는 시간(s)</td><td>0.5 s</td></tr>
+<tr><td>감시</td><td><code>lost_p_min</code>, <code>lost_hold_s</code></td><td>대상 소실 후보의 확률 하한, 소실 판정을 확정하기 전 유지 시간</td><td>0.5, 1.0 s</td></tr>
+<tr><td>하강 중 감시</td><td><code>pose_stale_s</code></td><td>하강 중 자세 정보가 이 시간보다 오래되면 멈추는 기준(s)</td><td>1.0 s</td></tr>
+<tr><td>속도 변화</td><td><code>a_lin</code>, <code>a_stop</code></td><td>일반 속도 변화 한도와 정지 시 감속 한도(mm/s²)</td><td>300, 600</td></tr>
+<tr><td>속도 변화</td><td><code>a_rot</code></td><td>회전 속도 변화 한도(rad/s²)</td><td>180°/s²</td></tr>
+<tr><td>속도 상한</td><td><code>v_max</code>, <code>w_max</code></td><td>직선 속도와 손목 회전 속도의 상한</td><td>250 mm/s, 60°/s</td></tr>
+<tr><td>미사용 접근 제어기</td><td><code>a</code>, <code>e⊥</code></td><td>접근 방향 단위 벡터와 그 방향에 수직인 위치 오차</td><td>호출 시 입력</td></tr>
+<tr><td>미사용 접근 제어기</td><td><code>v_max</code>, <code>a_max</code>, <code>d_stop</code></td><td>접근 속도 상한, 감속 한도, 목표에서 남길 정지 거리</td><td>100 mm/s, 400 mm/s², 0 mm</td></tr>
+<tr><td>미사용 접근 제어기</td><td><code>arrive_tol</code>, <code>v_min</code></td><td>도착으로 판단하는 접근 거리 오차, 유지할 최소 접근 속도</td><td>0.5 mm, 3 mm/s</td></tr>
+<tr><td>미사용 접근 제어기</td><td><code>d_commit</code>, <code>eps_perp</code></td><td>접근 전용 모드로 바꾸는 거리, 커밋을 허용하는 옆 오차(mm)</td><td>40 mm, 3 mm</td></tr>
+<tr><td>미사용 접근 제어기</td><td><code>k_perp</code>, <code>v_perp_max</code></td><td>옆 오차 보정 이득(1/s)과 옆 이동 속도 상한(mm/s)</td><td>4.0, 40 mm/s</td></tr>
+<tr><td>미사용 접근 제어기</td><td><code>z_min</code>, <code>l_cam</code>, <code>m_c</code></td><td>카메라 최소 거리, TCP에서 카메라까지 거리, 추가 여유(mm). 합쳐 커밋 거리를 계산</td><td>함수 입력</td></tr>
+</tbody></table></div></section>
+<section id="simulator" class="simulator-section"><div class="sim-head"><div><span class="pill">페이지 안 가상 계산</span><h2>3. 설정값 튜닝 시뮬레이터</h2></div><button type="button" id="simReset" class="sim-reset">전체 초기화</button></div>
+<div class="callout danger sim-notice"><b>로컬 시뮬레이션 전용</b><p>입력값은 이 페이지의 가상 분기 계산에만 사용합니다. ROS 파라미터, YAML 파일, 실제 로봇에는 전달하지 않습니다. 설치된 설정 파일이나 별도 <code>config:=...</code> 경로의 런타임 값은 이 페이지에서 확인할 수 없습니다.</p><p>카메라 인식, 힘 제어, 실제 로봇 운동은 재현하지 않습니다. 아래 좌표 판정은 코드의 경계 수식을 이용한 가상 예시입니다.</p></div>
+<div class="sim-toolbar"><div><b id="simChangeCount">기준값 사용 중</b><span id="simSummary" class="small">모든 입력은 저장소 기준값으로 시작합니다.</span></div><div class="sim-key"><span class="sim-dot baseline"></span> 기준값 <span class="sim-dot changed"></span> 변경값</div></div>
+<div id="simErrors" class="sim-errors" role="alert" hidden></div>
+<div class="sim-layout"><div class="sim-config">
+<details open><summary>판단·관측 <span class="small">Judge · PickCheck · Perception · FrameQuality · Monitor · Conductor</span></summary><div class="param-grid" id="sim-decision"></div></details>
+<details><summary>이동·동작 <span class="small">Skill · 속도 제한 · Guard · YAML motion/gripper/place/push</span></summary><div class="param-grid" id="sim-motion"></div></details>
+<details><summary>좌표·비전·작업공간 <span class="small">robot.yaml의 경계·카메라 보정·스캔 품질</span></summary><div class="param-grid" id="sim-geometry"></div></details>
+<details><summary>제품·상자 데이터 <span class="small">조절 불가 · 읽기 전용 정보</span></summary><p class="small">제품 크기, 무게, 상자 내경 등 측정·DB 데이터는 튜닝 인자가 아닙니다. 이 시뮬레이터는 해당 데이터에 대한 실제 인식 또는 적재 적합성을 판정하지 않습니다.</p></details>
+</div><aside class="sim-side"><h3>가상 입력 사례</h3><p class="small">실제 카메라·로봇 데이터를 쓰지 않는 예시값입니다. 각 케이스 분기에 영향을 줍니다.</p><div class="param-grid" id="sim-samples"></div><div class="sim-speed" id="sim-speed"><h4>이동 수식 미리보기</h4><label>목표까지 거리 <input type="number" data-sample="distance" min="0" step="1" value="100"></label><label>제어 주기 Δt <input type="number" data-sample="dt" min="0.001" step="0.001" value="0.02"></label><p id="simSpeedFormula" class="formula" aria-live="polite"></p><p id="simWorkspaceResult" class="explain" aria-live="polite"></p></div></aside></div>
+<div class="sim-results-head"><h3>8개 케이스의 현재 가상 판정</h3><span class="small">각 결과에 적용된 수치와 조건을 함께 표시합니다.</span></div><div id="simResults" class="sim-results" aria-live="polite"></div>
+<p class="small">출처 표기: <b>코드 기본값</b>과 추적된 <code>config/robot.yaml</code> 값은 각각 표시합니다. 실물 모드에서 덮어쓰는 항목은 별도 표시했습니다. 자세 버퍼 값, 카메라 실측 속성, 제품/상자 측정값은 고정 데이터라 조절하지 않습니다.</p></section>
+<section id="scenarios"><h2>4. 케이스별 실행 플로우차트</h2>
+<p>차트는 현재 기본 정책(<code>policy:=false</code>)과 실물의 집기 전 확인(<code>check_next</code>)을 기준으로 했습니다. 각 분기는 코드에 있는 조건을 그대로 따라갑니다.</p>
+<div class="scenario-tools">
+  <label class="scenario-search">케이스 찾기 <input id="caseSearch" type="search" placeholder="예: 물체 이동, 놓침, 안전 정지" autocomplete="off"></label>
+  <div class="filter-row" role="group" aria-label="케이스 분류">
+    <button type="button" class="filter-button is-active" data-filter="all" aria-pressed="true">전체 8</button>
+    <button type="button" class="filter-button" data-filter="success" aria-pressed="false">정상 완료</button>
+    <button type="button" class="filter-button" data-filter="motion" aria-pressed="false">이동·소실</button>
+    <button type="button" class="filter-button" data-filter="pick" aria-pressed="false">집기</button>
+    <button type="button" class="filter-button" data-filter="place" aria-pressed="false">적재·놓침</button>
+    <button type="button" class="filter-button" data-filter="safety" aria-pressed="false">안전 정지</button>
+  </div>
+  <p id="caseCount" class="small" aria-live="polite">8개 케이스 표시 중</p>
+</div>
+<div class="casegrid" id="caseGrid">
+<article class="card case-card" data-category="success" data-search="정상 성공 완료 적재 순서 계획 파지 놓기">
+<h3>케이스 A · 정상 적재 완료</h3><div class="chart"><div class="node">주문 접수</div><div class="arrow">↓</div><div class="node">인식·계획 생성</div><div class="arrow">↓</div><div class="node decision">계획 확인 + 집기 전 위치 확인 통과?</div><div class="branch"><div><b>예</b><div class="node goodnode">접근 → 파지 확인</div><div class="arrow">↓</div><div class="node goodnode">운반 → 놓기 → VERIFY_OK</div><div class="arrow">↓</div><div class="node">남은 항목? 있으면 다음 CHECK_NEXT, 없으면 DONE</div></div><div><b>아니오</b><div class="node warnnode">재관측·재계획 또는 해당 물체 제외</div></div></div></div><p class="small">놓임 확인이 끝난 뒤에만 다음 물체로 진행하고 탐색 잠금을 풉니다.</p></article>
+<article class="card case-card" data-category="motion" data-search="물체 이동 접근 중 이동 위치 변화 저속 재관측"><h3>케이스 B · 접근 중 물체가 이동</h3><div class="chart"><div class="node">EXECUTE 중 새 장면 도착</div><div class="arrow">↓</div><div class="node decision">계획 위치에서 얼마나 이동했나?</div><div class="branch"><div><b>10 mm 이하</b><div class="node goodnode">정상 속도 유지</div></div><div><b>10 mm 초과, 40 mm 이하</b><div class="node">SLOW 모드 · 속도 비율 0.3</div><div class="arrow">↓</div><div class="node">목표 위치를 따라 계속 진행</div></div><div><b>40 mm 초과</b><div class="node warnnode">정지 → 재관측 → 계획 검증</div><div class="arrow">↓</div><div class="node">유효하면 재개, 아니면 재계획</div></div></div></div><p class="small">대상이 아예 안 보이는 경우는 별도 소실 케이스 C를 따릅니다. 하강 중에는 카메라 이동 판정을 하지 않고 자세 정보 나이만 검사합니다.</p></article>
+<article class="card case-card" data-category="motion" data-search="대상 소실 물체 안 보임 TARGET_LOST 다시 찾기"><h3>케이스 C · 집으러 가는 중 대상 소실</h3><div class="chart"><div class="node">대상 트랙 없음 또는 확률 &lt; 0.5</div><div class="arrow">↓</div><div class="node decision">소실 후보가 1초 이어졌나?</div><div class="branch"><div><b>아니오</b><div class="node goodnode">잠시 안 보임으로 처리하며 대기</div></div><div><b>예</b><div class="node warnnode">TARGET_LOST → 정지 → 마지막 위치 근처부터 다시 찾기</div><div class="arrow">↓</div><div class="node decision">찾았나?</div><div class="branch"><div><b>찾음</b><div class="node goodnode">새 트랙/위치로 확인 후 다시 집기</div></div><div><b>못 찾음</b><div class="node warnnode">재관측·재계획, 반복 한도면 항목 제외 또는 사람 확인</div></div></div></div></div></div></article>
+<article class="card case-card" data-category="place" data-search="적재 물체 사라짐 놓인 트랙 소실 REPLAN"><h3>케이스 D · 적재한 물체가 움직이거나 사라짐</h3><div class="chart"><div class="node">VERIFY_OK 뒤 놓인 물체를 감시</div><div class="arrow">↓</div><div class="node decision">기존 트랙이 있고 목표점에서 15 mm 넘게 벗어났나?</div><div class="branch"><div><b>예</b><div class="node warnnode">REPLAN 판정 → 정지·재관측 → 실제 놓인 위치를 고정하고 남은 물체 재계획</div></div><div><b>아니오 / 트랙 없음</b><div class="node">현재 코드에서 트랙 부재만으로는 이 이동 검사가 REPLAN을 내지 않음</div></div></div></div><p class="small">리뷰상 확인 필요: <code>judge.py</code>는 놓인 트랙이 존재할 때만 거리 초과를 검사합니다. 놓인 물체 트랙이 사라진 경우를 별도 분기로 감지하는 코드는 이 조건에서 확인되지 않았습니다.</p></article>
+<article class="card case-card" data-category="place" data-search="운반 중 놓침 DROPPED DROP_SUSPECT 그리퍼"><h3>케이스 E · 운반 중 물체를 놓침</h3><div class="chart"><div class="node">파지 확인 후 운반 중</div><div class="arrow">↓</div><div class="node decision">그리퍼가 놓침을 확정했나, 또는 같은 상품 새 트랙이 작업대에 생겼나?</div><div class="branch"><div><b>그리퍼에서 DROPPED</b><div class="node warnnode">동작 중지 → 작업대 전체부터 찾기</div><div class="arrow">↓</div><div class="node decision">발견했나?</div><div class="branch"><div><b>예</b><div class="node goodnode">위치 재확인 후 재계획</div></div><div><b>아니오</b><div class="node warnnode">재관측·재계획 → 한도 후 사람 확인</div></div></div></div><div><b>작업대 새 트랙 감지</b><div class="node warnnode">DROP_SUSPECT → 정지 → 사람 확인</div></div><div><b>놓침 증거 없음</b><div class="node goodnode">운반 계속</div></div></div></div><p class="small">손에 든 물체가 있는 동안 능동 탐색을 잠급니다. 감시기의 DROP_SUSPECT는 같은 상품의 새 작업대 트랙을 근거로 합니다.</p></article>
+<article class="card case-card" data-category="pick" data-search="집기 전 확인 새 프레임 위치 이동 PRECHECK_MOVED no_frame_go"><h3>케이스 F · 집기 직전 위치가 바뀌거나 새 프레임이 없음</h3><div class="chart"><div class="node">접근점에서 멈춘 뒤 새 정지 프레임 확인</div><div class="arrow">↓</div><div class="node decision">새 관측 결과는?</div><div class="branch"><div><b>위치 변화 ≤ 25 mm</b><div class="node goodnode">새 좌표를 채택하고 하강·집기</div></div><div><b>위치 변화 &gt; 25 mm</b><div class="node warnnode">PRECHECK_MOVED → 중단 → 해당 물체 다시 찾기</div></div><div><b>새 프레임 없음</b><div class="node decision">대기시간 종료 + 기존 트랙 유지 + 기본 옵션 켜짐?</div><div class="branch"><div><b>예</b><div class="node warnnode">no_frame_go 기록 후 기존 위치로 하강</div></div><div><b>아니오</b><div class="node warnnode">PRECHECK_NO_FRAME → 중단·재탐색</div></div></div></div></div></div><p class="small">현재 기본값은 <code>precheck_no_frame_go=True</code>입니다. 따라서 새 프레임 없음은 항상 실패 분기로 가지 않습니다.</p></article>
+<article class="card case-card" data-category="pick" data-search="집기 실패 GRASP_FAILED 놓기 실패 VERIFY_BAD"><h3>케이스 G · 집기 확인 실패 또는 놓기 불량</h3><div class="chart"><div class="node">파지 결과 또는 놓임 검증 실패</div><div class="arrow">↓</div><div class="node decision">어느 단계에서 실패했나?</div><div class="branch"><div><b>집기 직후 확인 실패</b><div class="node warnnode">정지 → 사람이 물체를 받은 뒤 재개 승인 → 그리퍼 열기 → 재관측</div></div><div><b>일반 집기 실패</b><div class="node">재관측 → 남은 항목 재계획</div></div><div><b>놓기 확인 실패</b><div class="node">정지 → 재관측 → 실제 위치 기준으로 재계획</div></div></div></div></article>
+<article class="card case-card" data-category="safety" data-search="안전 정지 SAFETY_STOP 래치 해제 재개"><h3>케이스 H · 안전 정지 입력</h3><div class="chart"><div class="node dangerNode">SAFETY_STOP 입력</div><div class="arrow">↓</div><div class="node dangerNode">속도 정지 + 안전 정지 래치</div><div class="arrow">↓</div><div class="node decision">안전 해제 후 사람이 재개를 승인했나?</div><div class="branch"><div><b>아니오</b><div class="node dangerNode">계속 정지</div></div><div><b>예</b><div class="node">재관측 → 기존 계획 검증 → 재개 또는 재계획</div></div></div></div></article>
+</div></section>
+<section id="code-map"><h2>5. 핵심 코드의 역할</h2><table><thead><tr><th>파일</th><th>책임</th><th>리뷰 포인트</th></tr></thead><tbody>
+<tr><td><a href="../launch/bringup.launch.py">launch/bringup.launch.py</a></td><td>장치·노드 조립, 인자 기본값·검증·지연 시작</td><td><code>armed</code>의 실제 전달, 누락 패키지는 로그 후 진행</td></tr>
+<tr><td><a href="../packing_looping/conductor.py">packing_looping/conductor.py</a></td><td>READY→PERCEIVE→PLAN→확인→CHECK_NEXT→EXECUTE↔VERIFY 상태기계, 재관측·재계획·사람 확인</td><td>order/version/stage가 맞지 않는 늦은 이벤트 무시, 반복 한도</td></tr>
+<tr><td><a href="../packing_looping/judge.py">packing_looping/judge.py</a> + <a href="../packing_looping/monitor.py">monitor.py</a></td><td>관측과 작업 상태를 안전 모드 판단으로 변환, 주기 명령과 판정 이벤트 발행</td><td>내려가는 동안 카메라 기반 정지 판정을 우회하고 pose freshness만 확인</td></tr>
+<tr><td><a href="../packing_looping/gate.py">packing_looping/gate.py</a> + <a href="../packing_looping/ros/robot_io.py">ros/robot_io.py</a></td><td>데드맨 TTL/버전/래치, 속도·작업공간 클리핑, 실물 전송 여부</td><td>안전 래치는 별도 해제 이벤트까지 유지. 실제 정지 경로 확인 필요</td></tr>
+<tr><td><a href="../packing_looping/motion/skills.py">motion/skills.py</a></td><td>접근·하강·파지·운반·놓기·밀기 등의 실행기</td><td>전이마다 시간초과·대상 소실 처리, 완료 센서 확인</td></tr>
+<tr><td><a href="../packing_looping/adapters.py">packing_looping/adapters.py</a></td><td>실세계·계획·검증을 포트로 연결, 상품·트랙·계획 변환</td><td>계획/집기/놓임 검증 허용오차가 별도 값으로 흩어져 있음</td></tr>
+<tr><td><a href="../packing_looping/ros/node.py">ros/node.py</a> + <a href="../packing_looping/ros/real.py">ros/real.py</a></td><td>ROS 토픽·콜백, 센서·검출 스레드, 실물 설정 구성</td><td>프로세스 통합 경계. 실제 장애 재현은 런타임 로그가 필요</td></tr>
+</tbody></table></section>
+<section id="exceptions"><h2>6. 예외 처리 흐름</h2><table><thead><tr><th>감지 상황</th><th>현재 동작</th><th>검토 의견</th></tr></thead><tbody>
+<tr><td>장면 없음/오래됨</td><td>감시 모드를 멈춤으로 내리고 관측을 기다림. 새 프레임이 들어오면 관측 작업자가 상태를 갱신함.</td><td>노드가 살아 있으나 카메라만 끊긴 경우의 최대 대기시간/사용자 알림 정책은 더 명확히 할 수 있음.</td></tr>
+<tr><td>대상 이동·소실</td><td>10/40 mm 임계값에 따라 저속 보정 또는 정지·재관측. 실물 CHECK_NEXT 경로는 짧은 탐색 사다리를 타고 다시 확인.</td><td>트랙 ID 교체와 계획 항목 ID 교체 규칙은 로그에서 확인 가능해야 함.</td></tr>
+<tr><td>집기 실패</td><td>기본은 이동을 멈추고 재관측·재계획. 집은 직후 확인 자체가 실패하면 사람에게 물건을 받은 뒤 재개하도록 요청.</td><td>그리퍼 센서가 판정 불가인 경우와 실제 빈손을 분리해 표시할 필요가 있음.</td></tr>
+<tr><td>놓임 불량·운반 중 놓침 의심</td><td>재관측 후 재계획 또는 사람 확인. 놓임 확인 전에는 능동 탐색을 잠가 들고 있는 물체를 잃지 않게 함.</td><td>놓임 판정은 좌표 허용오차 중심. 가림·트랙 소실을 놓임 실패와 구분하는 현장 검증이 필요.</td></tr>
+<tr><td>접근점·대기 자세 제한시간 초과</td><td><code>TRANSIT_TIMEOUT</code>, <code>WAIT_TIMEOUT</code>으로 스킬 중단. 지휘 단계에 따라 재계획 또는 사람 확인.</td><td>중단 뒤 TCP가 낮은 위치에 남는 경우 복구 동작도 높이·경계 검사 및 취소 경로를 거쳐야 함.</td></tr>
+<tr><td>감시 명령 만료·오래된 계획</td><td>MotionGate가 정지 모드로 처리. 안전 정지는 래치되어 별도 release 전까지 풀리지 않음.</td><td>토픽이 끊긴 경우 하드웨어 컨트롤러 자체 watchdog/정지 설정과 함께 확인해야 함.</td></tr>
+<tr><td>그리퍼 통신 오류</td><td>오류를 로그로 남기고 결과를 실패로 돌려 집기 확인·사람 확인으로 유도. 읽기 오류는 일부 경로에서 미상(None)으로 취급.</td><td>미상을 성공으로 가정하지 않는 기본 정책인지 각 그리퍼 모드별로 통일 검토.</td></tr>
+</tbody></table></section>
+<section id="review-findings"><h2>7. 코드 리뷰 결과</h2>
+<p>아래는 코드에서 확인한 조건과 실제 분기 결과입니다. 첫 두 항목은 실물 동작의 확인 정책에 직접 영향을 줍니다.</p>
+<div class="review-list">
+<article class="review-item"><div class="review-head"><span class="badge p2">P2 · 확인 정책</span><h3>집기 직전 새 프레임이 없어도 하강할 수 있습니다</h3></div><p><b>위치:</b> <a href="../packing_looping/motion/skills.py#L62"><code>motion/skills.py:62</code></a>, <a href="../packing_looping/motion/skills.py#L358"><code>CHECK 처리</code></a></p><p class="source-label">실제 Python 코드 · <code>motion/skills.py</code></p><pre class="source-code"><code class="language-python">precheck_no_frame_go: bool = True
+
+if ft is None:
+    if waited &gt;= c.precheck_settle_s + c.precheck_timeout_s:
+        if c.precheck_no_frame_go and self.target(tid) is not None:
+            self._ctx["precheck"] = "no_frame_go"
+            self._set("DESCEND")
+            return np.zeros(4)
+        self._abort("집기 직전 새 관측 없음")
+        self._ctx["abort_why"] = "PRECHECK_NO_FRAME"
+    return np.zeros(4)</code></pre><p><b>코드 동작:</b> 새 프레임이 없어도 대기 시간이 끝나고 대상 트랙이 남아 있으면 하강합니다. 코드 주석에는 화면 가장자리에서 검출이 빠져 접근과 재탐색을 반복한 상황을 줄이기 위한 정책으로 적혀 있습니다.</p><p><b>영향:</b> 이 단계에서 좌표를 새 프레임으로 다시 확인하지 않고, 기존 트랙 위치를 기준으로 집기를 계속할 수 있습니다.</p><p><b>개선:</b> 이 허용 동작을 사용하는 경우 화면·이벤트 로그에 “새 프레임 없이 하강”을 남기고, 기존 관측 나이와 마지막 위치 확인 시각을 함께 표시합니다. 허용하지 않는 작업에서는 옵션을 끄고 관측 실패로 중단하도록 분리합니다.</p></article>
+<article class="review-item"><div class="review-head"><span class="badge p2">P2 · 놓임 감시</span><h3>놓인 물체의 트랙이 사라진 경우는 이동 판정에 들어가지 않습니다</h3></div><p><b>위치:</b> <a href="../packing_looping/judge.py"><code>judge.py:64–67</code></a></p><p class="source-label">실제 Python 코드 · <code>judge.py</code></p><pre class="source-code"><code class="language-python">for p in ctx.placed:
+    tr = scene.get(p.track_id)
+    if tr is not None and _dist(tr.xyz, p.target) &gt; cfg.placed_shift_mm:
+        return Verdict(
+            Mode.REPLAN,
+            f"놓은 {p.item_id} 이동",
+            p.item_id,
+        )</code></pre><p><b>코드 동작:</b> 놓인 물체의 트랙이 있을 때만 목표 좌표와의 거리를 계산합니다. 트랙이 없으면 이 분기에서 <code>REPLAN</code>을 만들지 않습니다.</p><p><b>영향:</b> 물체가 가려졌거나 추적이 끊긴 상황과 실제로 사라진 상황이 이 검사만으로 구분되지 않습니다. 기존 배치가 고정된 채 남을 수 있습니다.</p><p><b>개선:</b> 새 장면이 충분히 양호한데 트랙이 연속해서 누락되는지 별도로 셉니다. 일회성 가림에는 재관측하고, 누락이 지속되면 정지 후 사람 확인 또는 재계획으로 보냅니다.</p></article>
+<article class="review-item"><div class="review-head"><span class="badge p2">P2 · 경계값</span><h3>별도 접근 제어기에 축 벡터와 도착 판정 검사가 부족합니다</h3></div><p><b>위치:</b> <a href="../packing_looping/motion/approach.py"><code>motion/approach.py:56–69</code></a></p><p class="source-label">실제 Python 코드 · <code>motion/approach.py</code></p><pre class="source-code"><code class="language-python">a = np.asarray(axis, float)
+a = a / np.linalg.norm(a)
+e = np.asarray(p_g, float) - np.asarray(p, float)
+d = float(a @ e)
+e_perp = e - d * a
+n_perp = float(np.linalg.norm(e_perp))
+if d &lt;= c.arrive_tol:
+    return Command(zero, "ARRIVED", d, n_perp)</code></pre><p><b>코드 동작:</b> 축 벡터를 크기 검사 없이 정규화합니다. 영벡터이면 나눗셈 결과가 유효하지 않을 수 있습니다. 또 접근 방향 거리 <code>d</code>가 허용값보다 작다는 이유만으로 도착을 반환하며, 옆 방향 오차는 도착 조건에 포함하지 않습니다.</p><p><b>영향:</b> 이 제어기가 활성화된 환경에서 잘못된 축 입력이나 큰 횡오차가 들어오면 속도 계산이 무효가 되거나 목표에 도착하지 않았는데 완료로 처리될 수 있습니다.</p><p><b>개선:</b> 실행 전에 축 길이와 모든 입력의 유한값을 검사합니다. 도착은 전체 위치 오차와 횡오차를 함께 만족할 때만 인정합니다. 현재 저장소에서는 이 제어기의 런타임 호출 경로를 찾지 못했으므로, 활성화 전 이 검증이 필요합니다.</p></article>
+<article class="review-item"><div class="review-head"><span class="badge p2">P2 · 하강 중 감시</span><h3>하강 중에는 장면·사람 근접 판정을 건너뛰도록 되어 있습니다</h3></div><p><b>위치:</b> <a href="../packing_looping/judge.py"><code>judge.py:51–56</code></a></p><p class="source-label">실제 Python 코드 · <code>judge.py</code></p><pre class="source-code"><code class="language-python">if ctx.descending and ctx.stage in WATCH:
+    if ctx.pose_age is not None and ctx.pose_age &gt; cfg.pose_stale_s:
+        return Verdict(
+            Mode.PAUSE_AND_OBSERVE,
+            f"로봇 자세 끊김 ({ctx.pose_age:.1f} s)",
+        )
+    return Verdict(Mode.CONTINUE, "내려가는 중 (카메라 판정 안 함)")
+
+if scene is None or now - scene.t &gt; cfg.stale_s:
+    return Verdict(Mode.PAUSE_AND_OBSERVE, "관측 공백")
+if scene.person_near:
+    return Verdict(Mode.PAUSE_AND_OBSERVE, "사람 근접(시야 참고값)")</code></pre><p><b>코드 동작:</b> 하강 분기가 먼저 반환하므로 그 아래의 장면 나이와 <code>person_near</code> 조건은 하강 중 실행되지 않습니다. 자세 정보가 <code>pose_stale_s</code>(기본 1초)를 넘으면 정지 모드를 냅니다. 코드 주석에는 2026-12-02 동작 결정으로 기록되어 있습니다.</p><p><b>영향:</b> 이 구간에서 카메라 기반 감시는 의도적으로 동작 안전 입력이 아닙니다.</p><p><b>개선:</b> 하강 중에도 독립적인 비상정지·안전 입력 경로가 실제 로봇에 연결되어 있는지 검증하고, 화면에는 “하강 중 카메라 판정 생략” 상태를 명확히 표시합니다.</p></article>
+<article class="review-item"><div class="review-head"><span class="badge p2">P2 · 시작 진단</span><h3>장치 패키지가 없어도 launch는 노드 시작을 계속 시도합니다</h3></div><p><b>위치:</b> <a href="../launch/bringup.launch.py#L39"><code>launch/bringup.launch.py:39–44</code></a>, <a href="../launch/bringup.launch.py#L93"><code>launch 구성</code></a></p><p class="source-label">실제 Python 코드 · <code>launch/bringup.launch.py</code></p><pre class="source-code"><code class="language-python">def _include(pkg, launch_file, args, missing):
+    try:
+        path = os.path.join(get_package_share_directory(pkg), "launch", launch_file)
+    except PackageNotFoundError:
+        return LogInfo(msg=f"[packing_looping] {pkg} 없음 → {missing}")
+    return IncludeLaunchDescription(PythonLaunchDescriptionSource(path), launch_arguments=args.items())
+
+# _setup 내부의 장치 include (실제 코드 발췌)
+if d["robot"] != "none":
+    acts.append(_include("dsr_bringup2", "dsr_bringup2_rviz.launch.py",
+                         {"mode": d["robot"], "host": a["host"] if d["robot"] == "real" else "127.0.0.1",
+                          "port": "12345", "model": "m0609", "name": a["robot_ns"].strip("/")},
+                         "source ~/cobot2_ws/install/setup.bash 후 다시 (또는 robot:=none 으로 따로 띄움)"))
+if d["camera"] == "on":
+    acts.append(_include("realsense2_camera", "rs_launch.py", {"align_depth.enable": "true"},
+                         "카메라는 따로 띄우세요 (camera:=off)"))
+
+# 이어지는 원본 코드에서 packing_looping 노드를 추가함
+acts.append(TimerAction(period=d["delay"], actions=[node]) if d["delay"] &gt; 0 and d["robot"] != "none" else node)</code></pre><p><b>코드 동작:</b> 두산 또는 카메라 패키지를 찾지 못하면 안내 로그를 반환합니다. 이후에도 packing_looping 노드를 launch 목록에 추가합니다.</p><p><b>영향:</b> 실제 장치가 없는 이유가 launch 초기 로그만으로는 즉시 실패로 드러나지 않고, 이후 서비스 대기나 관측 오류로 나타날 수 있습니다.</p><p><b>개선:</b> <code>robot:=real</code> 및 <code>camera:=on</code>일 때 필수 패키지 사전 검사를 통과하지 못하면 시작을 중단하게 합니다. 의도적으로 별도 실행한 장치는 <code>robot:=none</code> 또는 <code>camera:=off</code> 선택과 함께 알립니다.</p></article>
+</div>
+<p class="small">우선순위는 코드 경로가 작업 허용 여부나 실패 감지에 미치는 영향 기준의 리뷰 의견입니다. 실물에서 재현한 결과를 뜻하지 않습니다.</p></section>
+<section id="improvements"><h2>8. 개선 제안</h2>
+<div class="card"><h3><span class="badge p1">P1 · 실행 전 확인</span> 실제 실행 허가를 더 강하게 명시</h3><p>현재 launch는 <code>armed:=true</code>이면 경고를 출력하고, 노드는 Guard의 armed 플래그로 실제 속도 전송을 허용합니다. 기본 false는 좋은 시작점이지만, 한 번의 CLI 인자만으로 실물 구동이 가능하므로 작업자·모드·속도 상한·안전 입력 상태를 UI/로그에서 확인하는 명시적 준비 절차와 주문 시작 전 interlock 상태 점검을 제안합니다. 이미 컨트롤러에 독립 비상정지 회로가 있어야 한다는 전제도 문서화해야 합니다.</p></div>
+<div class="card"><h3><span class="badge p1">P1 · 수식 안정성</span> 접근 제어기의 경계조건 검증</h3><p><code>motion/approach.py</code>는 축 벡터를 무조건 정규화하므로 영벡터일 때 NaN이 생길 수 있습니다. 또한 <code>d ≤ arrive_tol</code>만으로 ARRIVED를 반환해, 접근 축 뒤쪽이어도 횡오차가 큰 경우 완료로 판정할 수 있습니다. 현재 런타임 연결은 확인되지 않았지만 재사용 전 축 norm 검사와 <code>|d|</code>/<code>‖e‖</code> 및 횡오차 완료조건을 명시하는 편이 안전합니다.</p></div>
+<div class="card"><h3><span class="badge p2">P2 · 설정 일관성</span> 수치 설정을 한 곳에서 검증하고 출처를 표시</h3><p>속도 상한·가속도·정지감속은 Shaper, Guard, Skill 설정에 분산되어 일부 주석상 “같아야 함” 관계입니다. 설정 로딩 시 단위·양수·범위 검증과 교차 일치 검사를 추가하고, 시작 로그에 적용된 값과 실측/미정 상태를 함께 출력하면 위험한 불일치를 빨리 찾을 수 있습니다.</p></div>
+<div class="card"><h3><span class="badge p2">P2 · 예외 운영</span> 정지 원인별 복구 규칙과 타임아웃을 통일</h3><p>센서 끊김, 자세 stale, 그리퍼 미상, 계획 실패는 서로 다른 계층에서 처리됩니다. 각 오류에 대해 “자동 재시도 횟수 → 재관측 → 사람 확인/취소” 표를 만들고, UI에 현재 안전 래치·마지막 정상 관측 시각·현재 속도 명령 나이를 표시할 것을 제안합니다.</p></div>
+<div class="card"><h3><span class="badge p3">P3 · 수식 검증</span> 시뮬레이션 경계값과 차원 분석을 테스트로 고정</h3><p>이미 수식 테스트 파일들이 존재합니다. 이 리뷰에서는 실행하지 않았습니다. 이후 검증 시에는 속도 제동 경계, 축 영벡터, 목표를 지나친 경우, 경계 클리핑, dt=0/비정상값, stale 관측, 임계값 정확히 같은 경우를 추가하고 결과를 실제 컨트롤러 로그와 비교하는 것이 좋습니다.</p></div>
+</section>
+<section id="conclusion"><h2>9. 검토 결론 및 남은 확인</h2><div class="callout good"><b>구조상 강점:</b> 이벤트 상태기계와 이동 실행기를 분리했고, 모드 명령 TTL·버전 일치·안전 정지 래치·작업공간 제한·속도 변화 제한·집기 전 확인·부분 실패 처리가 각각 코드에 보입니다.</div><p>코드 리뷰에서 확인한 주요 사항은 놓인 물체의 트랙 소실이 별도 재계획 조건이 아닌 점, 집기 직전 새 프레임이 없어도 기본 설정으로 하강할 수 있는 점, 하강 중 카메라 판정을 의도적으로 생략하는 점입니다. 또한 <code>motion/approach.py</code>의 접근 제어기는 런타임 연결을 찾지 못했고, 축 벡터와 도착 판정의 입력 경계 검사가 부족합니다. 발견사항별 근거와 개선 방향은 앞의 코드 리뷰 결과 절에 정리했습니다.</p><p>기본 임계값은 코드 기본값 또는 튜닝값입니다. 실측 검증 전에는 확정된 안전 한계로 간주할 수 없습니다.</p><p><b>이 문서만으로 확인되지 않은 것:</b> 실제 controller의 watchdog 동작, 정지 응답 시간, 카메라·그리퍼 통신 품질, 상자/작업대 좌표 실측 오차, 실제 적재 성공률, 현재 변경 파일의 테스트 통과 여부.</p><p>사람이 수행할 빌드 안내: <code>cd ws && colcon build --packages-select packing_looping && source install/setup.bash</code>. 이 리뷰에서는 빌드·테스트를 실행하지 않았습니다.</p></section>
+<footer>생성 문서: <code>ws/src/packing_looping/docs/2026-12-02-bringup-armed-true-flow-review.html</code> · 근거는 현재 작업 트리의 코드와 설정입니다. 이 파일은 리뷰 산출물이며 팀 결정이나 안전 인증 문서가 아닙니다.</footer>
+</main><script>
+(() => {
+  const cards = [...document.querySelectorAll('.case-card')];
+  const filterButtons = [...document.querySelectorAll('.filter-button')];
+  const caseSearch = document.getElementById('caseSearch');
+  const caseCount = document.getElementById('caseCount');
+  let activeFilter = 'all';
+  const norm = value => value.toLocaleLowerCase('ko-KR').trim();
+  function filterCases() {
+    const query = norm(caseSearch.value);
+    let shown = 0;
+    cards.forEach(card => {
+      const matchesCategory = activeFilter === 'all' || card.dataset.category === activeFilter;
+      const matchesText = !query || norm(card.innerText + ' ' + card.dataset.search).includes(query);
+      card.hidden = !(matchesCategory && matchesText);
+      if (!card.hidden) shown++;
+    });
+    caseCount.textContent = `${shown}개 케이스 표시 중`;
+  }
+  filterButtons.forEach(button => button.addEventListener('click', () => {
+    activeFilter = button.dataset.filter;
+    filterButtons.forEach(item => {
+      const selected = item === button;
+      item.classList.toggle('is-active', selected);
+      item.setAttribute('aria-pressed', String(selected));
+    });
+    filterCases();
+  }));
+  caseSearch.addEventListener('input', filterCases);
+
+  const paramSearch = document.getElementById('paramSearch');
+  const paramRows = [...document.querySelectorAll('.param-table tbody tr')];
+  const paramCount = document.getElementById('paramCount');
+  paramSearch.addEventListener('input', () => {
+    const query = norm(paramSearch.value);
+    let shown = 0;
+    paramRows.forEach(row => {
+      row.hidden = !!query && !norm(row.innerText).includes(query);
+      if (!row.hidden) shown++;
+    });
+    paramCount.textContent = `${shown}개 인자 표시 중`;
+  });
+
+  document.querySelectorAll('.source-code').forEach(block => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'code-copy';
+    button.textContent = '코드 복사';
+    button.setAttribute('aria-label', '이 Python 코드 복사');
+    button.addEventListener('click', async () => {
+      const code = block.querySelector('code').innerText;
+      try {
+        await navigator.clipboard.writeText(code);
+      } catch (_) {
+        const temp = document.createElement('textarea');
+        temp.value = code;
+        temp.setAttribute('readonly', '');
+        temp.style.position = 'fixed';
+        temp.style.opacity = '0';
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand('copy');
+        temp.remove();
+      }
+      button.textContent = '복사 완료';
+      window.setTimeout(() => { button.textContent = '코드 복사'; }, 1400);
+    });
+    block.appendChild(button);
+  });
+
+  const progress = document.getElementById('readingProgress');
+  function updateProgress() {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    progress.style.width = `${max > 0 ? (window.scrollY / max) * 100 : 0}%`;
+  }
+  window.addEventListener('scroll', updateProgress, {passive:true});
+  window.addEventListener('resize', updateProgress);
+  updateProgress();
+
+  const navLinks = [...document.querySelectorAll('.section-nav a')];
+  const targets = navLinks.map(link => document.querySelector(link.getAttribute('href'))).filter(Boolean);
+  if ('IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        navLinks.forEach(link => {
+          const current = link.hash === `#${entry.target.id}`;
+          link.classList.toggle('is-current', current);
+          if (current) link.setAttribute('aria-current', 'location');
+          else link.removeAttribute('aria-current');
+        });
+      });
+    }, {rootMargin:'-18% 0px -72% 0px'});
+    targets.forEach(target => observer.observe(target));
+  }
+
+  // 로컬 가상 시나리오 전용: 이 상태는 ROS/파일/장치로 전송되지 않는다.
+  const specs = [];
+  const add = (id,label,base,unit,source,category,kind='number',min=0,max=100000,step=1,tune='튜닝 가능',runtime='') => specs.push({id,label,base,unit,source,category,kind,min,max,step,tune,runtime});
+  const code='코드 기본값', yaml='저장소 robot.yaml', real='실물 모드 코드 덮어쓰기';
+  [
+    ['stale_s','관측 stale 기준',.5,'s',code,'decision',.001,30,.01],['conf_min','감시 신뢰도 하한',.6,'비율',code,'decision',0,1,.01],['slow_shift_mm','저속 전환 이동량',10,'mm',code,'decision',0,1000,1],['pause_shift_mm','정지 전환 이동량',40,'mm',code,'decision',0,1000,1],['placed_shift_mm','놓인 물체 이동 허용',15,'mm',code,'decision',0,1000,1],['slow_speed','저속 속도 비율',.3,'비율',code,'decision',0,1,.01],['hold_s','완화 판정 유지시간',.5,'s',code,'decision',0,60,.05],['pose_stale_s','하강 중 자세 stale',1,'s',code,'decision',0,30,.05],['lost_p_min','소실 신뢰도 기준',.5,'비율',code,'decision',0,1,.01],['lost_hold_s','소실 확정 유지시간',1,'s',code,'decision',0,60,.05],
+    ['fresh_age_s','최근 관측 허용 나이',8,'s',code,'decision',0,60,.1],['min_still_frames','필요 정지 프레임',3,'장',code,'decision',0,100,1],['settle_s','집기 확인 안정화',.4,'s',code,'decision',0,30,.05],['p_min','집기 신뢰도 하한',.8,'비율',code,'decision',0,1,.01],['shift_tol_mm','집기 전 위치 허용',25,'mm',code,'decision',0,1000,1],['max_looks_item','물체당 재관측 한도',3,'회',code,'decision',0,100,1],['max_looks_order','주문당 재관측 한도',6,'회',code,'decision',0,100,1],['frame_timeout_s','새 프레임 알림 시간',3,'s',code,'decision',0,60,.1],
+    ['perception_settle_s','Perception 안정화',.5,'s',code,'decision',0,30,.05],['perception_timeout_s','Perception 시간 제한',3,'s',code,'decision',0,120,.1],['monitor_period_s','감시 주기',.1,'s',code,'decision',.001,10,.01],['mode_ttl_s','모드 명령 TTL',.3,'s',code,'decision',.001,30,.01],['confirm_replan','재계획 확인',false,'',code,'decision',0,1,1,'bool'],['auto_resume','자동 재개',true,'',code,'decision',0,1,1,'bool'],['max_replans','최대 재계획',3,'회',code,'decision',0,100,1],['max_reobserve','최대 재관측',3,'회',code,'decision',0,100,1],['check_next','다음 집기 확인',false,'',code,'decision',0,1,1,'bool', '실물 모드에서는 활성화'],['edge_search','가장자리 재탐색',false,'',code,'decision',0,1,1,'bool','실물 모드 check_next에서 활성화'],['max_check_fails','확인 실패 한도',2,'회',code,'decision',0,100,1],['max_edge_searches','가장자리 탐색 한도',2,'회',code,'decision',0,100,1],
+    ['sync_tol_s','컬러·깊이 동기 허용차',.02,'s',code,'decision',0,1,.001],['v_fast_mm_s','프레임 빠름 선속도',120,'mm/s',code,'decision',0,5000,1],['w_fast_deg_s','프레임 빠름 회전속도',30,'deg/s',code,'decision',0,720,1],['v_still_mm_s','정지 프레임 속도',15,'mm/s',code,'decision',0,1000,1],['diff_h_s','자세 속도 차분 간격',.04,'s',code,'decision',.001,10,.001],['max_pose_gap_s','자세 보간 최대 간격',.15,'s',code,'decision',0,10,.01],['min_depth_valid','깊이 유효 픽셀 하한',.3,'비율',code,'decision',0,1,.01],['diff_h_s','자세 속도 차분 간격',.04,'s',code,'decision',.001,10,.001],['frame_max_age_s','프레임 최대 나이',.5,'s',code,'decision',0,30,.01],['precheck_enabled','집기 직전 위치 확인',false,'',code,'decision',0,1,1,'bool','실물 모드에서는 활성화'],['policy_enabled','정책 기반 예외 처리',false,'',code,'decision',0,1,1,'bool'],['skill_wait_timeout','대기 자세 제한시간',10,'s',code,'motion',0,300,1],['skill_safe_h','작업대 위 이동 높이',250,'mm',code,'motion',0,2000,1],['skill_d_commit','접근 커밋 거리',40,'mm',code,'motion',0,1000,1],['skill_grasp_depth','집기 하강 깊이',20,'mm',code,'motion',0,500,1],['skill_arrive','도착 허용 거리',1,'mm',code,'motion',0,100,.1],['skill_look_h','관측 높이',300,'mm',code,'motion',0,2000,1],['skill_look_dwell','관측 자세 대기',.4,'s',code,'motion',0,60,.05],['skill_gripper_time','그리퍼 동작 대기',.3,'s',code,'motion',0,60,.05],
+    ['precheck_enabled','집기 직전 위치 확인',false,'',code,'decision',0,1,1,'bool','실물 모드에서는 활성화'],['policy_enabled','정책 기반 예외 처리',false,'',code,'decision',0,1,1,'bool'],['skill_wait_timeout','대기 자세 제한시간',10,'s',code,'motion',0,300,1],['skill_safe_h','작업대 위 이동 높이',250,'mm',code,'motion',0,2000,1],['skill_d_commit','접근 커밋 거리',40,'mm',code,'motion',0,1000,1],['skill_grasp_depth','집기 하강 깊이',20,'mm',code,'motion',0,500,1],['skill_arrive','도착 허용 거리',1,'mm',code,'motion',0,100,.1],['skill_look_h','관측 높이',300,'mm',code,'motion',0,2000,1],['skill_look_dwell','관측 자세 대기',.4,'s',code,'motion',0,60,.05],['skill_gripper_time','그리퍼 동작 대기',.3,'s',code,'motion',0,60,.05],
+    ['seg_transit','구간 속도 · transit',150,'mm/s',code,'motion',0,1000,1],['seg_approach','구간 속도 · approach',60,'mm/s',code,'motion',0,1000,1],['seg_commit','구간 속도 · commit',25,'mm/s',code,'motion',0,1000,1],['seg_lift','구간 속도 · lift',120,'mm/s',code,'motion',0,1000,1],['seg_place','구간 속도 · place',40,'mm/s',code,'motion',0,1000,1],['seg_push','구간 속도 · push',15,'mm/s',code,'motion',0,1000,1],['skill_a_max','스킬 가속 한도',300,'mm/s²',code,'motion',0,5000,10],['k_pos','위치 비례 이득',4,'1/s',code,'motion',0,100,.1],['yaw_rate_deg','요 회전 속도 상한',90,'deg/s',code,'motion',0,720,1],['yaw_gain','요 비례 이득',4,'1/s',code,'motion',0,100,.1],['yaw_tol_deg','요 도착 허용오차',.5,'deg',code,'motion',0,180,.1],['yaw_relatch_deg','요 목표 갱신 기준',15,'deg',code,'motion',0,180,1],['yaw_relatch_max','요 목표 재고정 한도',2,'회',code,'motion',0,100,1],['xy_relatch_mm','XY 목표 재고정 기준',10,'mm',code,'motion',0,1000,1],['transit_timeout_s','접근 이동 시간 제한',20,'s',code,'motion',0,300,1],['precheck_settle_s','집기 확인 대기',.4,'s',code,'motion',0,30,.05],['precheck_timeout_s','새 프레임 대기 제한',2,'s',code,'motion',0,60,.1],['precheck_no_frame_go','새 프레임 없을 때 기존 위치 진행',true,'',code,'motion',0,1,1,'bool'],['precheck_max_shift_mm','집기 위치 변화 허용',25,'mm',code,'motion',0,1000,1],
+    ['a_lin','속도 변화 한도',300,'mm/s²',code,'motion',0,5000,10],['a_stop','정지 감속 한도',600,'mm/s²',code,'motion',0,10000,10],['a_rot_deg','회전 가속 한도',180,'deg/s²',code,'motion',0,2000,1],['v_max','직선 속도 상한',250,'mm/s',code,'motion',0,2000,1],['w_max_deg','회전 속도 상한',60,'deg/s',code,'motion',0,720,1],['zero_eps','정지 판정 속도',.5,'mm/s',code,'motion',0,100,.1],['guard_v_max','Guard 직선 속도 상한',250,'mm/s',code,'motion',0,2000,1],['guard_w_max','Guard 회전 속도 상한',60,'deg/s',code,'motion',0,720,1],['guard_watchdog_s','Guard watchdog',.1,'s',code,'motion',0,10,.01],['guard_acc_lin','Guard 선가속도',400,'mm/s²',code,'motion',0,10000,10],['guard_acc_rot','Guard 회전 가속도',120,'deg/s²',code,'motion',0,2000,1],
+    ['approach_clearance','접근 높이 여유',30,'mm',yaml,'geometry',0,1000,1],['reach_margin','특이점 도달 여유',30,'mm',yaml,'geometry',0,1000,1],['neighbor_gap','주변 물체 탐색 거리',60,'mm',yaml,'geometry',0,1000,1],['table_z','작업대 높이',34.5,'mm',yaml,'geometry',0,2000,.1],['table_edge_y','작업대 Y− 끝',-318.4,'mm',yaml,'geometry',-2000,2000,.1],['safety_x_min','안전 X 최소',250,'mm',yaml,'geometry',0,2000,1],['safety_x_max','안전 X 최대',720,'mm',yaml,'geometry',0,2000,1],['safety_y_min','안전 Y 최소',-330,'mm',yaml,'geometry',-2000,2000,1],['safety_y_max','안전 Y 최대',330,'mm',yaml,'geometry',-2000,2000,1],['reach_min','도달 반경 최소',200,'mm',yaml,'geometry',0,2000,1],['reach_max','도달 반경 최대',730,'mm',yaml,'geometry',0,3000,1],['z_above_table_min','작업대 위 최소 높이',3,'mm',yaml,'geometry',0,500,1],['guard_z_max','Guard Z 최대',700,'mm',code,'geometry',0,3000,1],
+    ['vision_enabled','손목 비전 보정 사용',false,'',yaml,'geometry',0,1,1,'bool'],['vision_capture_timeout','비전 촬영 제한시간',3,'s',yaml,'geometry',0,120,.1],['vision_settle','비전 안정화',.5,'s',yaml,'geometry',0,30,.05],['vision_grid','높이 지도 간격',2,'mm',yaml,'geometry',.1,100,.1],['vision_min_height','물체 최소 높이',6,'mm',yaml,'geometry',0,1000,.5],['vision_search_margin','비전 탐색 여유',40,'mm',yaml,'geometry',0,1000,1],['vision_min_points','비전 최소 점 수',150,'점',yaml,'geometry',0,100000,1],['vision_max_offset','중심 오차 제한',30,'mm',yaml,'geometry',0,1000,1],['vision_max_yaw','방향 오차 제한',20,'deg',yaml,'geometry',0,180,1],['vision_max_size_diff','크기 오차 제한',25,'mm',yaml,'geometry',0,1000,1],['vision_z_correction','높이 보정값',31,'mm',yaml,'geometry',-1000,1000,.5],
+    ['scan_conf','스캔 신뢰도 하한',.6,'비율',yaml,'geometry',0,1,.01],['scan_edge_margin','화면 가장자리 여유',10,'px',yaml,'geometry',0,1000,1],['scan_stable_frames','안정 프레임 수',5,'장',yaml,'geometry',0,1000,1],['scan_max_frames','최대 프레임 수',40,'장',yaml,'geometry',0,10000,1],['scan_min_points','스캔 최소 점 수',200,'점',yaml,'geometry',0,100000,1],['scan_size_tol','스캔 크기 허용차',30,'mm',yaml,'geometry',0,1000,1],['scan_height_tol','스캔 높이 허용차',20,'mm',yaml,'geometry',0,1000,1],
+    ['motion_movej_vel','YAML 관절 이동 속도',30,'deg/s',yaml,'motion',0,720,1],['motion_movej_acc','YAML 관절 가속도',30,'deg/s²',yaml,'motion',0,2000,1],['motion_movel_vel','YAML 직선 이동 속도',50,'mm/s',yaml,'motion',0,2000,1],['motion_movel_acc','YAML 직선 가속도',50,'mm/s²',yaml,'motion',0,10000,1],['motion_slow_vel','YAML 저속 이동',20,'mm/s',yaml,'motion',0,1000,1],['motion_slow_zone','저속 구간 높이',30,'mm',yaml,'motion',0,1000,1],['motion_lift_slow','인양 저속 구간',20,'mm',yaml,'motion',0,1000,1],['release_gap','놓기 여유 높이',2,'mm',yaml,'motion',0,500,.5],['grip_open_margin','그리퍼 열림 여유',20,'mm',yaml,'motion',0,500,1],['grip_clearance','손가락 여유',10,'mm',yaml,'motion',0,500,1],['grip_depth_max','최대 집기 깊이',30,'mm',yaml,'motion',0,500,1],['grip_force_default','기본 그립 힘',10,'N',yaml,'motion',0,1000,.5],['place_force_enabled','놓기 힘 제어 사용',false,'',yaml,'motion',0,1,1,'bool'],['place_target_force','놓기 목표 힘',5,'N',yaml,'motion',0,1000,.5],['place_contact_force','놓기 접촉 힘 기준',3,'N',yaml,'motion',0,1000,.5],['place_max_extra','놓기 추가 이동 제한',15,'mm',yaml,'motion',0,1000,1],['push_force_default','밀기 기본 힘',5,'N',yaml,'motion',0,1000,.5],['push_max_force','밀기 최대 힘',10,'N',yaml,'motion',0,1000,.5],['push_contact_ratio','밀기 접촉 비율',.7,'비율',yaml,'motion',0,1,.01],['push_wall_gap','벽과 간격',10,'mm',yaml,'motion',0,500,1],['push_distance_tol','밀기 거리 허용차',5,'mm',yaml,'motion',0,1000,1],['push_max_extra','밀기 추가 이동 한도',15,'mm',yaml,'motion',0,1000,1]
+  ].forEach(a=>{const [id,label,base,unit,source,category,min,max,step,kind='number',runtime='']=a;add(id,label,base,unit,source,category,kind,min,max,step,'튜닝 가능',runtime)});
+  // hand-eye 변환은 계수 표시만 제공하며, 카메라 좌표 변환 결과는 계산하지 않는다.
+  const T=[[-.9995166809,.0309694692,.002701226,31.7707095],[-.0309352519,-.9994505176,.0119026479,76.6898132],[.0030683604,.011813332,.9999255124,-176.9214769]];
+  T.forEach((row,r)=>row.forEach((v,c)=>add(`T_${r}_${c}`,`T_gripper2camera [${r+1},${c+1}]`,v,c===3?'mm':'계수',yaml,'geometry','number',-1000,1000,.0001,'표시/가상 조정')));
+  const baseline=Object.fromEntries(specs.map(s=>[s.id,s.base]));
+  const sourceById={stale_s:'judge.py · JudgeConfig',conf_min:'judge.py · JudgeConfig',slow_shift_mm:'judge.py · JudgeConfig',pause_shift_mm:'judge.py · JudgeConfig',placed_shift_mm:'judge.py · JudgeConfig',slow_speed:'judge.py · JudgeConfig',hold_s:'judge.py · JudgeConfig',pose_stale_s:'judge.py · JudgeConfig',lost_p_min:'judge.py · JudgeConfig',lost_hold_s:'judge.py · JudgeConfig',fresh_age_s:'system.py · PickCheckConfig',min_still_frames:'system.py · PickCheckConfig',settle_s:'system.py · PickCheckConfig',p_min:'system.py · PickCheckConfig',shift_tol_mm:'system.py · PickCheckConfig',max_looks_item:'system.py · PickCheckConfig',max_looks_order:'system.py · PickCheckConfig',frame_timeout_s:'system.py · PickCheckConfig',perception_settle_s:'system.py · PerceptionConfig',perception_timeout_s:'system.py · PerceptionConfig',monitor_period_s:'monitor.py · MonitorConfig',mode_ttl_s:'monitor.py · MonitorConfig',confirm_replan:'conductor.py · ConductorConfig',auto_resume:'conductor.py · ConductorConfig',max_replans:'conductor.py · ConductorConfig',max_reobserve:'conductor.py · ConductorConfig',check_next:'conductor.py · ConductorConfig',edge_search:'conductor.py · ConductorConfig',max_check_fails:'conductor.py · ConductorConfig',max_edge_searches:'conductor.py · ConductorConfig',sync_tol_s:'ros/observe.py · FrameQualityConfig',v_fast_mm_s:'ros/observe.py · FrameQualityConfig',w_fast_deg_s:'ros/observe.py · FrameQualityConfig',v_still_mm_s:'ros/observe.py · FrameQualityConfig',diff_h_s:'ros/observe.py · FrameQualityConfig',max_pose_gap_s:'ros/observe.py · FrameQualityConfig',min_depth_valid:'ros/observe.py · FrameQualityConfig',frame_max_age_s:'ros/observe.py · FrameQualityConfig',a_lin:'motion/vector.py · ShaperConfig',a_stop:'motion/vector.py · ShaperConfig',a_rot_deg:'motion/vector.py · ShaperConfig',v_max:'motion/vector.py · ShaperConfig',w_max_deg:'motion/vector.py · ShaperConfig',zero_eps:'motion/vector.py · ShaperConfig',guard_v_max:'ros/robot_io.py · GuardConfig',guard_w_max:'ros/robot_io.py · GuardConfig',guard_watchdog_s:'ros/robot_io.py · GuardConfig',guard_acc_lin:'ros/robot_io.py · GuardConfig',guard_acc_rot:'ros/robot_io.py · GuardConfig'};
+  const sourceFor=id=>sourceById[id]||({geometry:'config/robot.yaml',motion:'motion/skills.py · motion/vector.py · ros/robot_io.py'})[specs.find(s=>s.id===id)?.category]||'코드 기본값';
+  const panes={decision:document.getElementById('sim-decision'),motion:document.getElementById('sim-motion'),geometry:document.getElementById('sim-geometry')};
+  const fmt=v=>typeof v==='boolean'?(v?'켜짐':'꺼짐'):Number.isInteger(v)?String(v):String(Number(v.toFixed(4)));
+  specs.forEach(s=>{
+    const card=document.createElement('div');card.className='sim-param';card.dataset.param=s.id;
+    const label=document.createElement('label');label.htmlFor=`sim-${s.id}`;label.textContent=s.label;
+    const meta=document.createElement('div');meta.className='sim-meta';meta.innerHTML=`<code>${s.id}</code> · ${s.source} · ${sourceFor(s.id)}${s.runtime?` · <span class="sim-override">${s.runtime}</span>`:''} · ${s.tune}`;
+    const row=document.createElement('div');row.className='sim-input-row';const input=document.createElement('input');input.id=`sim-${s.id}`;input.dataset.param=s.id;input.setAttribute('aria-label',`${s.label}, 기준값 ${fmt(s.base)} ${s.unit}`);
+    if(s.kind==='bool'){input.type='checkbox';input.checked=s.base}else{input.type='number';input.value=s.base;input.min=s.min;input.max=s.max;input.step=['회','장','점'].includes(s.unit)?'1':'any'}
+    const base=document.createElement('span');base.className='sim-base';base.textContent=`기준 ${fmt(s.base)} ${s.unit}`;row.append(input,base);card.append(label,meta,row);panes[s.category].append(card);
+  });
+  const samples=[
+    ['shift','접근 중 물체 이동량',25,'mm',0,1000,1],['scene_age','관측 장면 나이',.2,'s',0,60,.1],['confidence','대상 소실 판정 신뢰도',.3,'비율',0,1,.01],['pick_confidence','집기 전 관측 신뢰도',.9,'비율',0,1,.01],['still_frames','연속 정지 프레임 수',4,'장',0,100,1],['lost_duration','대상 미검출 지속',1.2,'s',0,60,.1],['placed_track_exists','놓인 물체 트랙 존재',true,'',0,1,1,'bool'],['placed_shift','놓인 물체 이동량',20,'mm',0,1000,1],['drop_signal','운반 중 놓침 증거',true,'',0,1,1,'bool'],['pick_shift','집기 직전 위치 변화',30,'mm',0,1000,1],['fresh_frame','집기 직전 새 프레임',true,'',0,1,1,'bool'],['track_alive','기존 트랙 유지',true,'',0,1,1,'bool'],['looks_item_used','물체당 사용한 재관측 횟수',0,'회',0,100,1],['looks_order_used','주문당 사용한 재관측 횟수',0,'회',0,100,1],['grasp_outcome','집기·놓기 결과','GRASP_FAILED','','','','','select'],['tcp_x','가상 TCP X',250,'mm',0,2000,1],['tcp_y','가상 TCP Y',0,'mm',-2000,2000,1],['tcp_z','가상 TCP Z',100,'mm',0,3000,1],['vx','가상 X 속도',-20,'mm/s',-2000,2000,1],['vy','가상 Y 속도',0,'mm/s',-2000,2000,1],['vz','가상 Z 속도',0,'mm/s',-2000,2000,1]
+  ];
+  const samplePane=document.getElementById('sim-samples');
+  samples.forEach(([id,label,value,unit,min,max,step,kind])=>{const box=document.createElement('div');box.className='sim-param';const lab=document.createElement('label');lab.htmlFor=`sample-${id}`;lab.textContent=label;let el;if(kind==='select'){el=document.createElement('select');[['GRASP_FAILED','집기 실패'],['GRASP_BAD','집기 상태 불명'],['VERIFY_BAD','놓임 확인 실패'],['OK','성공']].forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;el.append(o)});el.value=value}else if(kind==='bool'){el=document.createElement('input');el.type='checkbox';el.checked=value}else{el=document.createElement('input');el.type='number';el.value=value;el.min=min;el.max=max;el.step=['회','장','점'].includes(unit)?'1':'any'}el.id=`sample-${id}`;el.dataset.sample=id;box.append(lab,el);samplePane.append(box)});
+  const values=()=>Object.fromEntries(specs.map(s=>{const el=document.querySelector(`[data-param="${s.id}"]`);return[s.id,s.kind==='bool'?el.checked:Number(el.value)]}));
+  const sampleValues=()=>Object.fromEntries(samples.map(([id])=>{const el=document.querySelector(`[data-sample="${id}"]`);return[id,el.type==='checkbox'?el.checked:el.tagName==='SELECT'?el.value:Number(el.value)]}));
+  const changed=(a,b)=>typeof a==='boolean'?a!==b:Math.abs(a-b)>1e-9;
+  const changeCount=document.getElementById('simChangeCount'),summary=document.getElementById('simSummary'),errors=document.getElementById('simErrors'),results=document.getElementById('simResults');
+  function refreshSimulator(){
+    const v=values(),q=sampleValues(),bad=[];let n=0;
+    specs.forEach(s=>{const el=document.querySelector(`[data-param="${s.id}"]`),card=el.closest('.sim-param');let invalid=false;if(s.kind!=='bool'){invalid=!el.value.trim()||!el.validity.valid||!Number.isFinite(v[s.id])||v[s.id]<s.min||v[s.id]>s.max||(['회','장','점'].includes(s.unit)&&!Number.isInteger(v[s.id]));}el.setAttribute('aria-invalid',String(invalid));if(invalid)bad.push(`${s.label}: ${s.min}~${s.max}${['회','장','점'].includes(s.unit)?' 정수':''} 범위로 입력하세요.`);const diff=changed(v[s.id],baseline[s.id]);card.classList.toggle('is-changed',diff);if(diff)n++});
+    document.querySelectorAll('#sim-samples input[type=number],#sim-speed input[type=number]').forEach(el=>{if(!el.value.trim()||!el.validity.valid)bad.push(`${el.previousElementSibling?.textContent||el.dataset.sample}: 입력 범위와 단위를 확인하세요.`)});samples.filter(a=>['회','장','점'].includes(a[3])).forEach(([id,label])=>{if(!Number.isInteger(Number(document.querySelector(`[data-sample="${id}"]`).value)))bad.push(`${label}: 정수로 입력하세요.`)});
+    if(v.slow_shift_mm>=v.pause_shift_mm)bad.push('저속 전환 기준은 정지 전환 기준보다 작아야 합니다.');if(v.safety_x_min>=v.safety_x_max)bad.push('안전 X 최소값은 최대값보다 작아야 합니다.');if(v.safety_y_min>=v.safety_y_max)bad.push('안전 Y 최소값은 최대값보다 작아야 합니다.');if(v.reach_min>=v.reach_max)bad.push('도달 반경 최소값은 최대값보다 작아야 합니다.');
+    errors.hidden=!bad.length;errors.innerHTML=bad.map(x=>`<div>• ${x}</div>`).join('');changeCount.textContent=n?`${n}개 설정 변경`:'기준값 사용 중';summary.textContent=n?'주황색 항목이 기준값과 다릅니다. 결과는 가상 분기입니다.':'모든 튜닝 인자가 저장소 기준값입니다.';
+    if(bad.length){results.innerHTML='<p class="sim-static-note">입력 오류를 고치면 케이스 판정을 다시 계산합니다.</p>';document.getElementById('simSpeedFormula').textContent='설정 오류로 계산을 중단했습니다.';return}
+    const slow=q.shift>v.slow_shift_mm,pause=q.shift>v.pause_shift_mm;
+    const stale=q.scene_age>v.stale_s, lost=q.confidence<v.lost_p_min&&q.lost_duration>=v.lost_hold_s;
+    const b=pause?['정지·재관측','물체 이동이 정지 기준을 초과',`이동 ${q.shift} mm > ${v.pause_shift_mm} mm`,'stop']:slow?['저속 추적','저속으로 목표를 보정',`이동 ${q.shift} mm > ${v.slow_shift_mm} mm · 속도 비율 ${v.slow_speed}`,'warn']:['계속 이동','정상 속도로 접근',`이동 ${q.shift} mm ≤ ${v.slow_shift_mm} mm`,'good'];
+    const c=stale?['정지·재관측','관측 장면이 stale 상태',`나이 ${q.scene_age} s > ${v.stale_s} s`,'stop']:lost?['대상 소실 확정','TARGET_LOST 후 재탐색',`신뢰도 ${q.confidence} < ${v.lost_p_min}, ${q.lost_duration} s ≥ ${v.lost_hold_s} s`,'warn']:q.confidence<v.lost_p_min?['소실 후보 대기','유지시간 전이므로 잠시 대기',`미검출 ${q.lost_duration} s < ${v.lost_hold_s} s`,'warn']:['추적 유지','관측 신뢰도 기준 통과',`신뢰도 ${q.confidence} ≥ ${v.lost_p_min}`,'good'];
+    const d=!q.placed_track_exists?['이동 조건 미판정','코드의 거리 검사는 트랙이 있을 때만 수행','트랙 없음만으로 REPLAN을 내리지 않는 경로','warn']:q.placed_shift>v.placed_shift_mm?['재계획 요청','놓인 트랙이 있으면 REPLAN',`${q.placed_shift} mm > ${v.placed_shift_mm} mm`,'warn']:['놓임 위치 유지','이동 허용 범위 안',`${q.placed_shift} mm ≤ ${v.placed_shift_mm} mm`,'good'];
+    const e=q.drop_signal?['정지·놓침 확인','DROP_SUSPECT 또는 DROPPED 후 재관측',`가상 놓침 증거: ${q.drop_signal?'있음':'없음'}`,'stop']:['운반 계속','놓침 증거가 없다고 가정','그리퍼 센서·영상은 실제 확인하지 않음','good'];
+    const retryLimit=q.looks_item_used>=v.max_looks_item||q.looks_order_used>=v.max_looks_order;const freshValid=q.fresh_frame&&q.scene_age<=v.fresh_age_s&&q.pick_confidence>=v.p_min&&q.still_frames>=v.min_still_frames;const pickTol=Math.min(v.precheck_max_shift_mm,v.shift_tol_mm);const f=retryLimit?['재관측 한도 도달','추가 시점 이동 없이 위치 확인 불가 경로',`물체 ${q.looks_item_used}/${v.max_looks_item}회 · 주문 ${q.looks_order_used}/${v.max_looks_order}회`,'stop']:freshValid?(q.pick_shift<=pickTol?['하강·집기 진행','새 좌표를 채택',`변화 ${q.pick_shift} mm ≤ 유효 허용값 ${pickTol} mm`,'good']:['중단·재탐색','PRECHECK_MOVED',`변화 ${q.pick_shift} mm > 유효 허용값 ${pickTol} mm`,'stop']):(q.track_alive&&v.precheck_no_frame_go?['기존 위치로 진행','no_frame_go 설정과 트랙 유지',`새 프레임 없음 · 기존 트랙 유지 · ${v.precheck_no_frame_go}`,'warn']:['중단·재탐색','PRECHECK_NO_FRAME',`새 프레임 또는 확인 조건 미충족 · 트랙 ${q.track_alive?'유지':'소실'} · 진행 옵션 ${v.precheck_no_frame_go?'켜짐':'꺼짐'}`,'stop']);
+    const g=q.grasp_outcome==='OK'?['다음 단계 진행','집기·놓기 확인 성공','가상 결과 성공','good']:q.grasp_outcome==='GRASP_BAD'?['사람 확인','집기 상태 불명은 사람 확인 경로','GRASP_BAD','stop']:q.grasp_outcome==='VERIFY_BAD'?['정지·재관측','실제 놓임 위치를 확인한 뒤 재계획','VERIFY_BAD','warn']:v.policy_enabled?['정책 분기','정책 worker에 일반 집기 실패 처리 요청','policy=true','warn']:['재관측·재계획','일반 집기 실패 분기','GRASP_FAILED · policy=false','warn'];
+    const h=['안전 정지 래치','항상 정지 유지','안전 입력은 조절 시나리오와 무관하게 래치됨','stop'];
+    const rows=[['A','정상 적재 완료',['완료','검증 성공 뒤 다음 항목 또는 DONE','가상 성공 시나리오','good']],['B','접근 중 물체 이동',b],['C','집기 중 대상 소실',c],['D','적재된 물체 이동·소실',d],['E','운반 중 물체 놓침',e],['F','집기 직전 확인',f],['G','집기·놓기 확인 실패',g],['H','안전 정지 입력',h]];
+    results.innerHTML=rows.map(([id,title,r])=>`<article class="sim-result ${r[3]}"><h4>케이스 ${id} · ${title}</h4><span class="sim-branch">${r[0]}</span><p><b>${r[1]}</b></p><p>${r[2]}</p></article>`).join('');
+    document.getElementById('simWorkspaceResult').textContent='작업공간 경계 판정을 계산합니다.';document.getElementById('formulaPickTol').textContent=fmt(Math.min(v.precheck_max_shift_mm,v.shift_tol_mm));document.getElementById('formulaPause').textContent=fmt(v.pause_shift_mm);document.getElementById('formulaSlow').textContent=fmt(v.slow_shift_mm);document.getElementById('formulaHold').textContent=fmt(v.hold_s);document.getElementById('formulaVmax').textContent=fmt(Math.min(v.v_max,v.guard_v_max));
+    const distance=Number(document.querySelector('[data-sample="distance"]').value),dt=Number(document.querySelector('[data-sample="dt"]').value);const vseg=v.seg_approach, brake=Math.sqrt(2*v.skill_a_max*distance), proportional=v.k_pos*distance,cycle=distance/Math.max(dt,.000001);const speed=Math.min(vseg,brake,proportional,cycle,v.v_max,v.guard_v_max);document.getElementById('simSpeedFormula').textContent=`v = min(${vseg} mm/s, √(2 × ${v.skill_a_max} mm/s² × ${distance} mm) = ${brake.toFixed(1)}, ${v.k_pos} 1/s × ${distance} mm = ${proportional.toFixed(1)}, ${distance} mm ÷ ${dt} s = ${cycle.toFixed(1)}, Shaper ${v.v_max}, Guard ${v.guard_v_max}) = ${speed.toFixed(1)} mm/s · 합성 거리에서 계산한 예시`;
+    const x=q.tcp_x,y=q.tcp_y,z=q.tcp_z,r=Math.hypot(x,y),radial=(q.vx*x+q.vy*y)/Math.max(r,1e-9),zlo=v.table_z+v.z_above_table_min;const blocked=[];if((x<=v.safety_x_min&&q.vx<0)||(x>=v.safety_x_max&&q.vx>0))blocked.push('X 상자');if((y<=v.safety_y_min&&q.vy<0)||(y>=v.safety_y_max&&q.vy>0))blocked.push('Y 상자');if((z<=zlo&&q.vz<0)||(z>=v.guard_z_max&&q.vz>0))blocked.push('Z 상자');if((r<=v.reach_min&&radial<0)||(r>=v.reach_max&&radial>0))blocked.push('도달 반경');document.getElementById('simWorkspaceResult').textContent=blocked.length?`가상 경계 판정: ${blocked.join('·')} 경계 밖 방향 속도를 Guard가 0으로 자르는 조건입니다. (실제 로봇 운동 미실행)`:`가상 경계 판정: 주어진 TCP (${x}, ${y}, ${z}) mm와 속도 방향에서 경계 차단 없음. z 최소 ${zlo} mm, reach ${v.reach_min}~${v.reach_max} mm. (실제 로봇 운동 미실행)`;
+  }
+  document.getElementById('simReset').addEventListener('click',()=>{specs.forEach(s=>{const el=document.querySelector(`[data-param="${s.id}"]`);if(s.kind==='bool')el.checked=baseline[s.id];else el.value=baseline[s.id]});samples.forEach(([id,,value,,,,,kind])=>{const el=document.querySelector(`[data-sample="${id}"]`);if(kind==='bool')el.checked=value;else el.value=value});document.querySelector('[data-sample="distance"]').value=100;document.querySelector('[data-sample="dt"]').value=.02;refreshSimulator()});
+  document.querySelectorAll('#simulator input,#simulator select').forEach(el=>el.addEventListener('input',refreshSimulator));
+  refreshSimulator();
+})();
+</script>
+</body></html>

@@ -1,0 +1,731 @@
+{
+ "box_id": "1",
+ "finished": true,
+ "round": 1,
+ "left_on_table": [],
+ "route": {
+  "before_s": 60.0,
+  "after_s": 59.4,
+  "before_path_mm": 5254,
+  "after_path_mm": 5154,
+  "old_order": [
+   "block_warm_light#1",
+   "block_cool_light#1",
+   "block_hot_mid#1",
+   "block_warm_light#2"
+  ],
+  "new_order": [
+   "block_hot_mid#1",
+   "block_warm_light#1",
+   "block_cool_light#1",
+   "block_warm_light#2"
+  ]
+ },
+ "motion": {
+  "est_seconds": 59.4,
+  "path_mm": 5154,
+  "wrist_deg": 90,
+  "tips": 1,
+  "per_step": [
+   {
+    "step": 1,
+    "instance_id": "block_hot_mid#1",
+    "path_mm": 1082,
+    "wrist_deg": 0,
+    "tipped": false
+   },
+   {
+    "step": 2,
+    "instance_id": "block_warm_light#1",
+    "path_mm": 1224,
+    "wrist_deg": 90,
+    "tipped": false
+   },
+   {
+    "step": 3,
+    "instance_id": "block_cool_light#1",
+    "path_mm": 1454,
+    "wrist_deg": 0,
+    "tipped": true
+   },
+   {
+    "step": 4,
+    "instance_id": "block_warm_light#2",
+    "path_mm": 1109,
+    "wrist_deg": 0,
+    "tipped": false
+   }
+  ],
+  "floor_fill": 0.421,
+  "route_saving_s": 0.7
+ },
+ "workspace": {
+  "home_mm": [
+   367.4,
+   3.1,
+   219.3
+  ],
+  "box_origin_mm": [
+   450.0,
+   -300.0,
+   0.0
+  ],
+  "box_yaw_deg": 0.0,
+  "stopper_mm": [
+   400.0,
+   -50.0
+  ],
+  "picks": [
+   {
+    "instance_id": "block_hot_mid#1",
+    "product_id": "block_hot_mid",
+    "xy": [
+     320.0,
+     120.0
+    ],
+    "yaw_deg": 0.0,
+    "dims_mm": [
+     100.0,
+     60.0,
+     40.0
+    ]
+   },
+   {
+    "instance_id": "block_cool_light#1",
+    "product_id": "block_cool_light",
+    "xy": [
+     430.0,
+     120.0
+    ],
+    "yaw_deg": 90.0,
+    "dims_mm": [
+     100.0,
+     60.0,
+     40.0
+    ]
+   },
+   {
+    "instance_id": "block_warm_light#1",
+    "product_id": "block_warm_light",
+    "xy": [
+     540.0,
+     120.0
+    ],
+    "yaw_deg": 0.0,
+    "dims_mm": [
+     100.0,
+     60.0,
+     40.0
+    ]
+   },
+   {
+    "instance_id": "block_warm_light#2",
+    "product_id": "block_warm_light",
+    "xy": [
+     650.0,
+     120.0
+    ],
+    "yaw_deg": 90.0,
+    "dims_mm": [
+     100.0,
+     60.0,
+     40.0
+    ]
+   }
+  ],
+  "waypoints": [
+   [
+    367.4,
+    3.1,
+    219.3,
+    0
+   ],
+   [
+    320.0,
+    120.0,
+    160.0,
+    1
+   ],
+   [
+    320.0,
+    120.0,
+    40.0,
+    1
+   ],
+   [
+    320.0,
+    120.0,
+    160.0,
+    1
+   ],
+   [
+    592.0,
+    -254.0,
+    160.0,
+    1
+   ],
+   [
+    592.0,
+    -254.0,
+    40.0,
+    1
+   ],
+   [
+    592.0,
+    -254.0,
+    160.0,
+    1
+   ],
+   [
+    540.0,
+    120.0,
+    160.0,
+    2
+   ],
+   [
+    540.0,
+    120.0,
+    40.0,
+    2
+   ],
+   [
+    540.0,
+    120.0,
+    160.0,
+    2
+   ],
+   [
+    496.0,
+    -244.0,
+    160.0,
+    2
+   ],
+   [
+    496.0,
+    -244.0,
+    40.0,
+    2
+   ],
+   [
+    496.0,
+    -244.0,
+    160.0,
+    2
+   ],
+   [
+    430.0,
+    120.0,
+    180.0,
+    3
+   ],
+   [
+    430.0,
+    120.0,
+    40.0,
+    3
+   ],
+   [
+    430.0,
+    120.0,
+    180.0,
+    3
+   ],
+   [
+    400.0,
+    -50.0,
+    180.0,
+    3
+   ],
+   [
+    400.0,
+    -50.0,
+    60.0,
+    3
+   ],
+   [
+    400.0,
+    -50.0,
+    180.0,
+    3
+   ],
+   [
+    506.0,
+    -158.0,
+    180.0,
+    3
+   ],
+   [
+    506.0,
+    -158.0,
+    60.0,
+    3
+   ],
+   [
+    506.0,
+    -158.0,
+    180.0,
+    3
+   ],
+   [
+    650.0,
+    120.0,
+    160.0,
+    4
+   ],
+   [
+    650.0,
+    120.0,
+    40.0,
+    4
+   ],
+   [
+    650.0,
+    120.0,
+    160.0,
+    4
+   ],
+   [
+    496.0,
+    -244.0,
+    160.0,
+    4
+   ],
+   [
+    496.0,
+    -244.0,
+    80.0,
+    4
+   ],
+   [
+    496.0,
+    -244.0,
+    160.0,
+    4
+   ],
+   [
+    367.4,
+    3.1,
+    219.3,
+    5
+   ]
+  ]
+ },
+ "rules": [
+  "same_temperature",
+  "cold_bottom",
+  "heavy_bottom",
+  "valuable_top",
+  "same_attributes"
+ ],
+ "rule_violations_actual": [],
+ "items_info": {
+  "block_hot_mid#1": {
+   "temperature": "hot",
+   "weight_g": 150.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  },
+  "block_cool_light#1": {
+   "temperature": "cold",
+   "weight_g": 50.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  },
+  "block_warm_light#1": {
+   "temperature": "room",
+   "weight_g": 50.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  },
+  "block_warm_light#2": {
+   "temperature": "room",
+   "weight_g": 50.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  }
+ },
+ "box_name": "소(1호)",
+ "box_inner_mm": [
+  211.0,
+  180.0,
+  90.0
+ ],
+ "steps": [
+  {
+   "step": 1,
+   "instance_id": "block_hot_mid#1",
+   "product_id": "block_hot_mid",
+   "pos_mm": [
+    92.0,
+    16.0,
+    0.0
+   ],
+   "size_mm": [
+    100.0,
+    60.0,
+    40.0
+   ],
+   "center_mm": [
+    142.0,
+    46.0,
+    20.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 60.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    94.7,
+    15.3,
+    0.0
+   ],
+   "actual_size_mm": [
+    100.0,
+    60.0,
+    40.0
+   ]
+  },
+  {
+   "step": 2,
+   "instance_id": "block_warm_light#1",
+   "product_id": "block_warm_light",
+   "pos_mm": [
+    16.0,
+    6.0,
+    0.0
+   ],
+   "size_mm": [
+    60.0,
+    100.0,
+    40.0
+   ],
+   "center_mm": [
+    46.0,
+    56.0,
+    20.0
+   ],
+   "yaw_in_box_deg": 90.0,
+   "tipped": false,
+   "grip_width_mm": 60.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    15.1,
+    5.8,
+    0.0
+   ],
+   "actual_size_mm": [
+    60.0,
+    100.0,
+    40.0
+   ]
+  },
+  {
+   "step": 3,
+   "instance_id": "block_cool_light#1",
+   "product_id": "block_cool_light",
+   "pos_mm": [
+    6.0,
+    122.0,
+    0.0
+   ],
+   "size_mm": [
+    100.0,
+    40.0,
+    60.0
+   ],
+   "center_mm": [
+    56.0,
+    142.0,
+    30.0
+   ],
+   "yaw_in_box_deg": null,
+   "tipped": true,
+   "grip_width_mm": 40.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    3.4,
+    121.9,
+    0.0
+   ],
+   "actual_size_mm": [
+    100.0,
+    40.0,
+    60.0
+   ]
+  },
+  {
+   "step": 4,
+   "instance_id": "block_warm_light#2",
+   "product_id": "block_warm_light",
+   "pos_mm": [
+    16.0,
+    6.0,
+    40.0
+   ],
+   "size_mm": [
+    60.0,
+    100.0,
+    40.0
+   ],
+   "center_mm": [
+    46.0,
+    56.0,
+    60.0
+   ],
+   "yaw_in_box_deg": 90.0,
+   "tipped": false,
+   "grip_width_mm": 60.0,
+   "layer_z_mm": 40.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    15.3,
+    3.4,
+    40.0
+   ],
+   "actual_size_mm": [
+    60.0,
+    100.0,
+    40.0
+   ]
+  }
+ ],
+ "tried": {
+  "1": true
+ },
+ "events": [
+  {
+   "t": 1795920237.31,
+   "kind": "observe_table",
+   "n": 4,
+   "unknown": []
+  },
+  {
+   "t": 1795920240.37,
+   "kind": "try_pack",
+   "box_id": "1",
+   "complete": true,
+   "order": null,
+   "group": false,
+   "plan_id": "P1"
+  },
+  {
+   "t": 1795920241.3,
+   "kind": "optimize_motion",
+   "box_id": "1",
+   "candidates": 48,
+   "best": 60.0,
+   "default": 62.7
+  },
+  {
+   "t": 1795920242.28,
+   "kind": "commit",
+   "plan_id": "P2",
+   "box_id": "1",
+   "reason": "가장 작은 상자에 모든 물건이 들어가며, 로봇의 움직임이 가장 적은 계획을 선택했습니다.",
+   "params": {
+    "motion_optimized": true,
+    "used_tipping": true
+   }
+  },
+  {
+   "t": 1795920243.01,
+   "kind": "optimize_route",
+   "before_s": 60.0,
+   "after_s": 59.4,
+   "before_path_mm": 5254,
+   "after_path_mm": 5154
+  },
+  {
+   "t": 1795920244.03,
+   "kind": "execute",
+   "step": 1,
+   "instance": "block_hot_mid#1",
+   "tipped": false
+  },
+  {
+   "t": 1795920244.84,
+   "kind": "verify",
+   "step": 1,
+   "status": "ok",
+   "error_mm": 2.8
+  },
+  {
+   "t": 1795920245.56,
+   "kind": "execute",
+   "step": 2,
+   "instance": "block_warm_light#1",
+   "tipped": false
+  },
+  {
+   "t": 1795920246.49,
+   "kind": "verify",
+   "step": 2,
+   "status": "ok",
+   "error_mm": 0.9
+  },
+  {
+   "t": 1795920251.2,
+   "kind": "execute",
+   "step": 3,
+   "instance": "block_cool_light#1",
+   "tipped": true
+  },
+  {
+   "t": 1795920252.22,
+   "kind": "verify",
+   "step": 3,
+   "status": "ok",
+   "error_mm": 2.6
+  },
+  {
+   "t": 1795920253.0,
+   "kind": "execute",
+   "step": 4,
+   "instance": "block_warm_light#2",
+   "tipped": false
+  },
+  {
+   "t": 1795920253.84,
+   "kind": "verify",
+   "step": 4,
+   "status": "ok",
+   "error_mm": 2.7
+  },
+  {
+   "t": 1795920254.93,
+   "kind": "final_check",
+   "ok": true,
+   "pending": [],
+   "left": 0
+  }
+ ],
+ "mode": "llm",
+ "faults": [],
+ "judge": {
+  "box": "1",
+  "gt": "1",
+  "box_ok": true,
+  "boxes": "1",
+  "finished": true,
+  "aborted": false,
+  "verify_problems": 0,
+  "retries": 0,
+  "replans": 0,
+  "try_packs": 1,
+  "rule_viol_actual": 0,
+  "unverified_exec": 0,
+  "gt_no_rules": "1",
+  "est_s": 59.4,
+  "case": 25,
+  "scene": "s18_blocks_hot",
+  "faults": "-",
+  "mode": "llm",
+  "route_saving_s": 0.7,
+  "sec": 19.7,
+  "tool_calls": 16,
+  "tokens": 76308,
+  "error": "",
+  "method": "가장 작은 상자에 모든 물건을 넣고, 로봇의 움직임이 가장 적은 계획을 선택했습니다."
+ },
+ "llm": {
+  "final_text": "{\"box_id\": \"1\", \"boxes\": [\"1\"], \"packing_method\": \"가장 작은 상자에 모든 물건을 넣고, 로봇의 움직임이 가장 적은 계획을 선택했습니다.\", \"order\": [\"block_hot_mid#1\", \"block_warm_light#1\", \"block_cool_light#1\", \"block_warm_light#2\"], \"motion\": \"59.4초 · 기본 계획 대비 0.7초 절약\", \"why_this_box\": \"모든 물건이 다 들어가고 포장 조건을 지키는 가장 작은 상자\", \"closed_loop_events\": [\"모든 단계에서 물건이 정확히 놓임\"], \"success\": true}",
+  "final_json": {
+   "box_id": "1",
+   "boxes": [
+    "1"
+   ],
+   "packing_method": "가장 작은 상자에 모든 물건을 넣고, 로봇의 움직임이 가장 적은 계획을 선택했습니다.",
+   "order": [
+    "block_hot_mid#1",
+    "block_warm_light#1",
+    "block_cool_light#1",
+    "block_warm_light#2"
+   ],
+   "motion": "59.4초 · 기본 계획 대비 0.7초 절약",
+   "why_this_box": "모든 물건이 다 들어가고 포장 조건을 지키는 가장 작은 상자",
+   "closed_loop_events": [
+    "모든 단계에서 물건이 정확히 놓임"
+   ],
+   "success": true
+  },
+  "tool_calls": [
+   {
+    "tool": "observe_table",
+    "input": "{}"
+   },
+   {
+    "tool": "get_properties",
+    "input": "{'product_ids': ['block_hot_mid', 'block_cool_light', 'block_warm_light']}"
+   },
+   {
+    "tool": "list_boxes",
+    "input": "{}"
+   },
+   {
+    "tool": "try_pack",
+    "input": "{'box_id': '1'}"
+   },
+   {
+    "tool": "optimize_motion",
+    "input": "{'box_id': '1'}"
+   },
+   {
+    "tool": "commit_plan",
+    "input": "{'plan_id': 'P2', 'reason': '가장 작은 상자에 모든 물건이 들어가며, 로봇의 움직임이 가장 적은 계획을 선택했습니다.'}"
+   },
+   {
+    "tool": "optimize_route",
+    "input": "{}"
+   },
+   {
+    "tool": "execute_next_step",
+    "input": "{}"
+   },
+   {
+    "tool": "verify_step",
+    "input": "{}"
+   },
+   {
+    "tool": "execute_next_step",
+    "input": "{}"
+   },
+   {
+    "tool": "verify_step",
+    "input": "{}"
+   },
+   {
+    "tool": "execute_next_step",
+    "input": "{}"
+   },
+   {
+    "tool": "verify_step",
+    "input": "{}"
+   },
+   {
+    "tool": "execute_next_step",
+    "input": "{}"
+   },
+   {
+    "tool": "verify_step",
+    "input": "{}"
+   },
+   {
+    "tool": "final_check",
+    "input": "{}"
+   }
+  ],
+  "n_tool_calls": 16,
+  "seconds": 19.7,
+  "tokens": {
+   "input": 75909,
+   "output": 399
+  }
+ }
+}

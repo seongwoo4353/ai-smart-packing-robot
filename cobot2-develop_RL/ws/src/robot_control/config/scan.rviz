@@ -1,0 +1,80 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+  - Class: rviz_common/Views
+    Name: Views
+  - Class: rviz_common/Tool Properties
+    Name: Tool Properties
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Cell Size: 0.1
+      Plane Cell Count: 20
+    - Class: rviz_default_plugins/TF
+      Name: TF
+      Enabled: false
+    - Class: rviz_default_plugins/RobotModel
+      Name: RobotModel
+      Enabled: true
+      Description Source: Topic
+      Description Topic:
+        Value: /dsr01/robot_description
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+        Depth: 1
+    - Class: rviz_default_plugins/PointCloud2
+      Name: 카메라 스캔 점
+      Enabled: true
+      Topic:
+        Value: /robot_control/scan_cloud
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+        Depth: 1
+      Color Transformer: RGB8
+      Style: Points
+      Size (Pixels): 3
+    - Class: rviz_default_plugins/MarkerArray
+      Name: 물건 상자 · 이름표
+      Enabled: true
+      Topic:
+        Value: /robot_control/scan_markers
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+        Depth: 1
+    - Class: rviz_default_plugins/Image
+      Name: 컬러 영상
+      Enabled: true
+      Topic:
+        Value: /camera/camera/color/image_raw
+        Durability Policy: Volatile
+        Reliability Policy: Best Effort
+        Depth: 1
+  Tools:
+    - Class: rviz_default_plugins/Interact
+      Hide Inactive Objects: true
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+    - Class: rviz_default_plugins/FocusCamera
+    - Class: rviz_default_plugins/Measure
+      Line color: 128; 128; 0
+  Global Options:
+    Fixed Frame: base_link
+    Background Color: 48; 48; 48
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Name: Current View
+      Target Frame: <Fixed Frame>
+      Distance: 1.2
+      Focal Point:
+        X: 0.55
+        Y: -0.15
+        Z: 0.05
+      Pitch: 0.75
+      Yaw: 3.6
+Window Geometry:
+  Height: 900
+  Width: 1500

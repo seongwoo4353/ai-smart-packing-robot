@@ -1,0 +1,25 @@
+--- a/perception/perception/detector.py
++++ b/perception/perception/detector.py
+@@ -6,18 +6,18 @@
+ 
+ def load_detector(cfg, factory_ref="", checkpoint=""):
+     """Return a callable accepting (BGR image, minimum confidence)."""
+-    from robot_control.camera_scan import Detection, detections_from_yolo
++    from robot_control.camera_scan import Detection, detections_from_yolo, ignore_zones
+ 
+     if not factory_ref:
+         if Path(checkpoint).suffix.lower() == ".pth":
+             raise ValueError("a .pth checkpoint requires detector_factory=module:function")
+-        from robot_control.scan_runner import load_yolo
++        from robot_control.scan_runner import load_yolo, yolo_kwargs
+ 
+         model = load_yolo(cfg)
+ 
+         def detect_yolo(color, confidence):
+-            result = model(color, conf=confidence, verbose=False)[0]
+-            return detections_from_yolo(result, color.shape, confidence)
++            result = model(color, conf=confidence, verbose=False, **yolo_kwargs())[0]
++            return detections_from_yolo(result, color.shape, confidence, ignore_zones(cfg))
+ 
+         return detect_yolo
+ 

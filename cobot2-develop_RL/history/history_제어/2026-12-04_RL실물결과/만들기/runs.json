@@ -1,0 +1,1545 @@
+[
+{
+"time": "09:27:29",
+"file": "python_116083_1796344033115.log",
+"item": null,
+"pose": null,
+"residual_on": false,
+"off": null,
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": null,
+"err": "중단: VISION_FAILED: 3 초 동안 컬러 · 깊이 · camera_info 를 다 못 받음 (토픽 ('/camera/camera/aligned_dept"
+},
+{
+"time": "09:31:18",
+"file": "python_117591_1796344210050.log",
+"item": null,
+"pose": null,
+"residual_on": false,
+"off": null,
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "09:32:00",
+"file": "python_117699_1796344285754.log",
+"item": null,
+"pose": null,
+"residual_on": false,
+"off": null,
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": null,
+"err": null
+},
+{
+"time": "09:34:17",
+"file": "python_118082_1796344427012.log",
+"item": "OREO_original",
+"pose": "end",
+"residual_on": false,
+"off": null,
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": null,
+"err": null
+},
+{
+"time": "09:35:13",
+"file": "python_118202_1796344478811.log",
+"item": "OREO_original",
+"pose": "end",
+"residual_on": false,
+"off": null,
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": null,
+"err": null
+},
+{
+"time": "09:35:54",
+"file": "python_118327_1796344529461.log",
+"item": "OREO_original",
+"pose": "end",
+"residual_on": false,
+"off": null,
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": null,
+"err": null
+},
+{
+"time": "09:59:01",
+"file": "python_120991_1796345930554.log",
+"item": null,
+"pose": null,
+"residual_on": false,
+"off": null,
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": null,
+"err": null
+},
+{
+"time": "10:00:24",
+"file": "python_121273_1796345957217.log",
+"item": "OREO_original",
+"pose": "flat",
+"residual_on": false,
+"off": [
+"569.13",
+"-114.82",
+"65.72",
+"6.00"
+],
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": null,
+"err": "중단: GRASP_FAILED [잡기 · 폭 확인] RG2 잡힘 신호 꺼짐 (빈손) → 들지 않고 멈춤"
+},
+{
+"time": "10:01:25",
+"file": "python_121435_1796346040858.log",
+"item": "OREO_original",
+"pose": "end",
+"residual_on": false,
+"off": null,
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": null,
+"err": null
+},
+{
+"time": "10:04:23",
+"file": "python_121635_1796346195842.log",
+"item": "jelly_red",
+"pose": "flat",
+"residual_on": false,
+"off": [
+"621.99",
+"-128.04",
+"39.35",
+"8.00"
+],
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "10:05:32",
+"file": "python_121743_1796346270336.log",
+"item": "jelly_red",
+"pose": "side",
+"residual_on": false,
+"off": [
+"636.75",
+"-118.87",
+"43.51",
+"8.00"
+],
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "10:06:50",
+"file": "python_121917_1796346345952.log",
+"item": "Diget",
+"pose": "standing",
+"residual_on": false,
+"off": [
+"590.51",
+"-105.48",
+"110.37",
+"7.90"
+],
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "10:08:56",
+"file": "python_122014_1796346413630.log",
+"item": "Diget",
+"pose": "lying",
+"residual_on": false,
+"off": [
+"608.82",
+"-84.74",
+"61.87",
+"7.90"
+],
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": null,
+"err": null
+},
+{
+"time": "10:10:20",
+"file": "python_122211_1796346551569.log",
+"item": "chocob",
+"pose": "standing",
+"residual_on": false,
+"off": [
+"624.65",
+"-127.55",
+"131.73",
+"5.10"
+],
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "10:12:10",
+"file": "python_122378_1796346641781.log",
+"item": "chocob",
+"pose": "lying",
+"residual_on": false,
+"off": [
+"627.78",
+"-143.47",
+"81.07",
+"5.10"
+],
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": null,
+"err": null
+},
+{
+"time": "10:13:45",
+"file": "python_122561_1796346759913.log",
+"item": "chocopick",
+"pose": "standing",
+"residual_on": false,
+"off": [
+"596.58",
+"-107.58",
+"128.53",
+"5.10"
+],
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "10:15:19",
+"file": "python_122669_1796346836965.log",
+"item": "chocopick",
+"pose": "lying",
+"residual_on": false,
+"off": [
+"609.46",
+"-124.27",
+"53.19",
+"5.10"
+],
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "10:17:26",
+"file": "python_122900_1796346954762.log",
+"item": "chocoss",
+"pose": "side",
+"residual_on": false,
+"off": [
+"622.49",
+"-102.46",
+"99.74",
+"5.10"
+],
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "10:18:30",
+"file": "python_123056_1796347051214.log",
+"item": "chocoss",
+"pose": "end",
+"residual_on": false,
+"off": [
+"620.21",
+"-110.88",
+"137.13",
+"5.10"
+],
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "10:20:32",
+"file": "python_123192_1796347160132.log",
+"item": "OREO_original",
+"pose": "flat",
+"residual_on": true,
+"off": [
+"667.66",
+"-143.89",
+"63.68",
+"6.00"
+],
+"on": [
+"667.69",
+"-143.41",
+"64.38",
+"+0.04",
+"+0.48",
+"+0.70",
+"5.74"
+],
+"raw": [
+"-0.0007038000226020813",
+"0.00048043929040431977",
+"0.012034997915494337",
+"-0.08568614423274994"
+],
+"pid": "P002",
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "10:21:15",
+"file": "python_123366_1796347239981.log",
+"item": "OREO_original",
+"pose": "end",
+"residual_on": false,
+"off": null,
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": null,
+"err": null
+},
+{
+"time": "10:22:58",
+"file": "python_123479_1796347317494.log",
+"item": "jelly_red",
+"pose": "flat",
+"residual_on": true,
+"off": [
+"605.93",
+"-128.35",
+"39.57",
+"8.00"
+],
+"on": [
+"605.99",
+"-128.69",
+"36.18",
+"+0.06",
+"-0.34",
+"-3.39",
+"6.97"
+],
+"raw": [
+"0.0063443690538406376",
+"0.0003499363735318184",
+"0.051377261623455815",
+"-0.17123170495033263"
+],
+"pid": "P003",
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "10:24:09",
+"file": "python_123577_1796347383130.log",
+"item": "jelly_red",
+"pose": "side",
+"residual_on": true,
+"off": [
+"610.88",
+"-120.99",
+"45.02",
+"8.00"
+],
+"on": [
+"610.89",
+"-121.24",
+"37.48",
+"+0.01",
+"-0.25",
+"-7.54",
+"6.67"
+],
+"raw": [
+"0.017270519733428955",
+"0.0002506142109632492",
+"-0.01801786342554003",
+"-0.22129567265510558"
+],
+"pid": "P003",
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "10:25:21",
+"file": "python_123699_1796347456115.log",
+"item": "chocoss",
+"pose": "side",
+"residual_on": true,
+"off": [
+"638.79",
+"-114.71",
+"99.04",
+"5.10"
+],
+"on": [
+"638.79",
+"-113.62",
+"89.04",
+"+0.00",
+"+1.10",
+"-10.00",
+"4.91"
+],
+"raw": [
+"0.017088298797607423",
+"-0.0010986533015966415",
+"-0.03637448666337329",
+"-0.06453602313995362"
+],
+"pid": "P005",
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "10:26:33",
+"file": "python_123845_1796347524462.log",
+"item": "chocoss",
+"pose": "flat",
+"residual_on": true,
+"off": [
+"630.65",
+"-142.62",
+"35.08",
+"5.10"
+],
+"on": [
+"630.61",
+"-143.10",
+"36.49",
+"-0.03",
+"-0.48",
+"+1.41",
+"5.06"
+],
+"raw": [
+"-0.0014124055206775666",
+"-0.00048113912343978883",
+"0.02800494637874335",
+"-0.01365235447883606"
+],
+"pid": "P005",
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "10:27:44",
+"file": "python_123965_1796347599465.log",
+"item": "chocoss",
+"pose": "end",
+"residual_on": true,
+"off": [
+"614.53",
+"-107.13",
+"137.33",
+"5.10"
+],
+"on": [
+"614.21",
+"-108.73",
+"127.33",
+"-0.32",
+"-1.61",
+"-10.00",
+"5.19"
+],
+"raw": [
+"0.02",
+"-0.00163881316781044",
+"-0.009719814972165154",
+"0.03090649992227554"
+],
+"pid": "P005",
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "10:28:55",
+"file": "python_124079_1796347668143.log",
+"item": "chocopick",
+"pose": "standing",
+"residual_on": true,
+"off": [
+"579.97",
+"-113.63",
+"128.32",
+"5.10"
+],
+"on": [
+"579.97",
+"-113.63",
+"125.12",
+"+0.00",
+"+0.00",
+"-3.20",
+"5.40"
+],
+"raw": [
+"0.0034018352627754214",
+"-0.000841115340590477",
+"0.038930785813969845",
+"0.10092860162258148"
+],
+"pid": "P007",
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "10:30:05",
+"file": "python_124195_1796347738403.log",
+"item": "chocopick",
+"pose": "lying",
+"residual_on": true,
+"off": [
+"599.32",
+"-130.09",
+"54.16",
+"5.10"
+],
+"on": [
+"599.18",
+"-130.75",
+"54.16",
+"-0.13",
+"-0.66",
+"+0.00",
+"4.78"
+],
+"raw": [
+"0.010462454557418824",
+"-0.0006764578074216843",
+"-0.05075340573513175",
+"-0.10792885422706604"
+],
+"pid": "P007",
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "10:31:21",
+"file": "python_124374_1796347818581.log",
+"item": "Diget",
+"pose": "standing",
+"residual_on": true,
+"off": [
+"588.63",
+"-128.94",
+"109.78",
+"7.90"
+],
+"on": [
+"588.34",
+"-128.72",
+"108.04",
+"-0.29",
+"+0.22",
+"-1.73",
+"7.77"
+],
+"raw": [
+"0.0017346099019050598",
+"-0.0004558023065328598",
+"0.03219681655013636",
+"-0.01855887584388256"
+],
+"pid": "P004",
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "10:33:24",
+"file": "python_124477_1796347885222.log",
+"item": "Diget",
+"pose": "lying",
+"residual_on": true,
+"off": [
+"611.81",
+"-117.55",
+"62.40",
+"7.90"
+],
+"on": [
+"611.75",
+"-117.99",
+"62.40",
+"-0.06",
+"-0.44",
+"+0.00",
+"6.91"
+],
+"raw": [
+"0.010269792079925536",
+"-0.00044414140284061433",
+"-0.04204665047970028",
+"-0.14090181291103362"
+],
+"pid": "P004",
+"depth": null,
+"ok": null,
+"err": null
+},
+{
+"time": "10:34:34",
+"file": "python_124654_1796348007443.log",
+"item": "chocob",
+"pose": "standing",
+"residual_on": true,
+"off": [
+"577.49",
+"-107.24",
+"131.56",
+"5.10"
+],
+"on": [
+"577.49",
+"-107.72",
+"135.62",
+"+0.00",
+"-0.48",
+"+4.07",
+"5.14"
+],
+"raw": [
+"-0.004067502021789551",
+"0.0009599754214286804",
+"-0.004249405113986058",
+"0.014313549175858496"
+],
+"pid": "P006",
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "10:35:14",
+"file": "python_124756_1796348077723.log",
+"item": "chocob",
+"pose": "lying",
+"residual_on": false,
+"off": null,
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": null,
+"err": "중단: OUT_OF_REACH [pre_grasp] chocob_1: z 164.8 > 이 거리(662)의 팔 높이 한도 149.6"
+},
+{
+"time": "10:36:39",
+"file": "python_124905_1796348124095.log",
+"item": "chocob",
+"pose": "lying",
+"residual_on": true,
+"off": [
+"604.06",
+"-126.81",
+"81.07",
+"5.10"
+],
+"on": [
+"604.06",
+"-129.47",
+"83.56",
+"+0.00",
+"-2.66",
+"+2.49",
+"4.62"
+],
+"raw": [
+"-0.002487136572599411",
+"0.0012248323857784271",
+"-0.08691061330351414",
+"-0.15896793007850646"
+],
+"pid": "P006",
+"depth": null,
+"ok": null,
+"err": null
+},
+{
+"time": "12:04:03",
+"file": "python_134394_1796353350378.log",
+"item": "Diget",
+"pose": "lying",
+"residual_on": false,
+"off": [
+"634.80",
+"-102.67",
+"56.81",
+"7.90"
+],
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": null,
+"err": null
+},
+{
+"time": "12:05:54",
+"file": "python_134523_1796353450508.log",
+"item": "Diget",
+"pose": "lying",
+"residual_on": true,
+"off": [
+"626.77",
+"-115.71",
+"55.80",
+"7.90"
+],
+"on": [
+"626.75",
+"-116.12",
+"50.80",
+"-0.02",
+"-0.41",
+"-5.00",
+"6.92"
+],
+"raw": [
+"0.009818386435508728",
+"-0.00041284896433353425",
+"-0.0440045030035451",
+"-0.13982950150966644"
+],
+"pid": "P004",
+"depth": null,
+"ok": null,
+"err": null
+},
+{
+"time": "12:07:07",
+"file": "python_134748_1796353557392.log",
+"item": "Diget",
+"pose": "lying",
+"residual_on": false,
+"off": [
+"640.66",
+"-107.81",
+"56.47",
+"7.90"
+],
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": null,
+"err": null
+},
+{
+"time": "12:08:24",
+"file": "python_134857_1796353638171.log",
+"item": "chocopick",
+"pose": "lying",
+"residual_on": false,
+"off": [
+"655.00",
+"-131.59",
+"49.26",
+"5.10"
+],
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "12:09:38",
+"file": "python_134974_1796353714232.log",
+"item": "chocopick",
+"pose": "lying",
+"residual_on": true,
+"off": [
+"658.05",
+"-144.40",
+"49.22",
+"5.10"
+],
+"on": [
+"682.92",
+"-147.05",
+"41.72",
+"+24.87",
+"-2.64",
+"-7.50",
+"4.79"
+],
+"raw": [
+"0.01035597562789917",
+"-0.0006732982397079468",
+"-0.049944142860370425",
+"-0.10456936061382294"
+],
+"pid": "P007",
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "12:10:52",
+"file": "python_135145_1796353815251.log",
+"item": "chocob",
+"pose": "lying",
+"residual_on": false,
+"off": null,
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": null,
+"err": "중단: OUT_OF_REACH [pre_grasp] chocob_1: z 165.6 > 이 거리(686)의 팔 높이 한도 27.5"
+},
+{
+"time": "12:11:46",
+"file": "python_135264_1796353865734.log",
+"item": "chocob",
+"pose": "lying",
+"residual_on": false,
+"off": null,
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": null,
+"err": "중단: OUT_OF_REACH [pre_grasp] chocob_1: z 165.5 > 이 거리(649)의 팔 높이 한도 141.0"
+},
+{
+"time": "12:13:47",
+"file": "python_135389_1796353930000.log",
+"item": "chocob",
+"pose": "lying",
+"residual_on": false,
+"off": [
+"601.36",
+"-100.71",
+"69.99",
+"5.10"
+],
+"on": null,
+"raw": null,
+"pid": null,
+"depth": [
+"39.6",
+"31.6"
+],
+"ok": null,
+"err": "중단: RG2 가 3.0 초 안에 멈추지 않음"
+},
+{
+"time": "12:15:01",
+"file": "python_135574_1796354059184.log",
+"item": "chocob",
+"pose": "lying",
+"residual_on": false,
+"off": null,
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": null,
+"err": "중단: OUT_OF_REACH [pre_grasp] chocob_1: z 165.7 > 이 거리(656)의 팔 높이 한도 130.7"
+},
+{
+"time": "12:16:40",
+"file": "python_135681_1796354110060.log",
+"item": "chocob",
+"pose": "lying",
+"residual_on": true,
+"off": [
+"625.74",
+"-83.77",
+"70.07",
+"5.10"
+],
+"on": [
+"625.74",
+"-84.52",
+"69.35",
+"+0.00",
+"-0.76",
+"-0.72",
+"4.61"
+],
+"raw": [
+"-0.0022750617563724517",
+"0.0011738985031843185",
+"-0.0851113671068944",
+"-0.1620321214199066"
+],
+"pid": "P006",
+"depth": [
+"39.7",
+"31.7"
+],
+"ok": null,
+"err": "중단: RG2 가 3.0 초 안에 멈추지 않음"
+},
+{
+"time": "12:23:33",
+"file": "python_136766_1796354612787.log",
+"item": null,
+"pose": null,
+"residual_on": false,
+"off": null,
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": null,
+"err": "중단: VISION_FAILED: 시뮬 자세 표를 읽지 못했습니다: No module named 'cobot2_sim'"
+},
+{
+"time": "12:23:41",
+"file": "python_136792_1796354621471.log",
+"item": null,
+"pose": null,
+"residual_on": false,
+"off": null,
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": null,
+"err": "중단: VISION_FAILED: 시뮬 자세 표를 읽지 못했습니다: No module named 'cobot2_sim'"
+},
+{
+"time": "12:25:46",
+"file": "python_137055_1796354641467.log",
+"item": "chocob",
+"pose": "lying",
+"residual_on": true,
+"off": [
+"592.69",
+"-133.96",
+"70.13",
+"5.10"
+],
+"on": [
+"592.72",
+"-132.37",
+"69.40",
+"+0.03",
+"+1.59",
+"-0.73",
+"4.61"
+],
+"raw": [
+"-0.002273959368467331",
+"0.0011732468754053116",
+"-0.084928342401276",
+"-0.1623757839202881"
+],
+"pid": "P006",
+"depth": [
+"39.7",
+"31.7"
+],
+"ok": "성공",
+"err": null
+},
+{
+"time": "12:28:26",
+"file": "python_137382_1796354805987.log",
+"item": "chocob",
+"pose": "lying",
+"residual_on": false,
+"off": [
+"594.38",
+"-119.61",
+"69.22",
+"6.10"
+],
+"on": null,
+"raw": null,
+"pid": null,
+"depth": [
+"39.8",
+"32.8"
+],
+"ok": "성공",
+"err": null
+},
+{
+"time": "12:30:21",
+"file": "python_137485_1796354911391.log",
+"item": "chocob",
+"pose": "lying",
+"residual_on": true,
+"off": [
+"595.05",
+"-106.45",
+"70.14",
+"6.10"
+],
+"on": [
+"595.28",
+"-104.98",
+"69.68",
+"+0.23",
+"+1.48",
+"-0.46",
+"5.62"
+],
+"raw": [
+"-0.0025391995906829837",
+"0.0012310629338026047",
+"-0.08704877518803501",
+"-0.15910293459892272"
+],
+"pid": "P006",
+"depth": [
+"39.8",
+"31.8"
+],
+"ok": "성공",
+"err": null
+},
+{
+"time": "12:30:31",
+"file": "python_137684_1796355026793.log",
+"item": null,
+"pose": null,
+"residual_on": false,
+"off": null,
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": null,
+"err": null
+},
+{
+"time": "12:31:44",
+"file": "python_137717_1796355039129.log",
+"item": "chocopick",
+"pose": "lying",
+"residual_on": false,
+"off": [
+"626.74",
+"-115.50",
+"50.16",
+"6.10"
+],
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "12:32:51",
+"file": "python_137804_1796355111561.log",
+"item": "chocopick",
+"pose": "lying",
+"residual_on": false,
+"off": [
+"629.33",
+"-116.91",
+"50.27",
+"6.10"
+],
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "12:34:03",
+"file": "python_137907_1796355179983.log",
+"item": "chocopick",
+"pose": "lying",
+"residual_on": true,
+"off": [
+"635.75",
+"-123.87",
+"51.13",
+"6.10"
+],
+"on": [
+"660.68",
+"-121.87",
+"43.63",
+"+24.93",
+"+2.00",
+"-7.50",
+"5.77"
+],
+"raw": [
+"0.010883831977844238",
+"-0.000715867355465889",
+"-0.047891875554247135",
+"-0.10843583643436432"
+],
+"pid": "P007",
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "12:35:23",
+"file": "python_137995_1796355253362.log",
+"item": "Diget",
+"pose": "lying",
+"residual_on": false,
+"off": [
+"609.80",
+"-97.55",
+"57.64",
+"8.90"
+],
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": null,
+"err": null
+},
+{
+"time": "12:40:31",
+"file": "python_138177_1796355336548.log",
+"item": "Diget",
+"pose": "lying",
+"residual_on": true,
+"off": [
+"582.52",
+"-100.29",
+"57.24",
+"8.90"
+],
+"on": [
+"582.48",
+"-100.74",
+"52.24",
+"-0.04",
+"-0.45",
+"-5.00",
+"7.91"
+],
+"raw": [
+"0.010391626358032226",
+"-0.00045123547315597536",
+"-0.042040853422991506",
+"-0.141151562333107"
+],
+"pid": "P004",
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "13:48:12",
+"file": "python_142127_1796359677109.log",
+"item": null,
+"pose": null,
+"residual_on": false,
+"off": null,
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": null,
+"err": null
+},
+{
+"time": "13:50:06",
+"file": "python_142374_1796359701091.log",
+"item": "Diget",
+"pose": "lying",
+"residual_on": false,
+"off": [
+"588.90",
+"-131.75",
+"46.96",
+"8.90"
+],
+"on": null,
+"raw": null,
+"pid": null,
+"depth": [
+"50.0",
+"45.0"
+],
+"ok": "성공",
+"err": null
+},
+{
+"time": "13:51:39",
+"file": "python_142564_1796359814104.log",
+"item": "Diget",
+"pose": "lying",
+"residual_on": true,
+"off": [
+"586.87",
+"-128.49",
+"47.03",
+"8.90"
+],
+"on": [
+"586.87",
+"-128.04",
+"47.03",
+"+0.00",
+"+0.45",
+"+0.00",
+"7.92"
+],
+"raw": [
+"0.010357885360717774",
+"-0.000450257882475853",
+"-0.04194667790909223",
+"-0.14035236239433288"
+],
+"pid": "P004",
+"depth": [
+"50.0",
+"45.0"
+],
+"ok": "성공",
+"err": null
+},
+{
+"time": "13:53:26",
+"file": "python_142841_1796359929656.log",
+"item": "chocopick",
+"pose": "lying",
+"residual_on": true,
+"off": [
+"651.59",
+"-133.02",
+"50.18",
+"6.10"
+],
+"on": [
+"676.27",
+"-137.06",
+"42.68",
+"+24.68",
+"-4.03",
+"-7.50",
+"5.78"
+],
+"raw": [
+"0.010256565809249878",
+"-0.0006628593802452087",
+"-0.05106191630266061",
+"-0.10586093366146088"
+],
+"pid": "P007",
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "13:55:12",
+"file": "python_143103_1796360043458.log",
+"item": "peppero_almond",
+"pose": "end",
+"residual_on": true,
+"off": [
+"571.93",
+"-125.85",
+"177.04",
+"8.00"
+],
+"on": [
+"571.32",
+"-125.09",
+"167.04",
+"-0.60",
+"+0.76",
+"-10.00",
+"8.00"
+],
+"raw": [
+"0.02",
+"-0.0009682051092386246",
+"-0.0015619506437360565",
+"0.06982524544000625"
+],
+"pid": "P001",
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "13:56:35",
+"file": "python_143299_1796360116861.log",
+"item": "peppero_almond",
+"pose": "flat",
+"residual_on": true,
+"off": [
+"621.94",
+"-122.44",
+"27.29",
+"8.00"
+],
+"on": [
+"622.38",
+"-122.34",
+"30.03",
+"+0.44",
+"+0.10",
+"+2.75",
+"8.00"
+],
+"raw": [
+"-0.0027473685145378113",
+"0.000450797900557518",
+"0.03701903406501052",
+"0.022571810334920884"
+],
+"pid": "P001",
+"depth": null,
+"ok": null,
+"err": null
+},
+{
+"time": "13:57:53",
+"file": "python_143417_1796360200966.log",
+"item": "peppero_almond",
+"pose": "side",
+"residual_on": true,
+"off": [
+"660.09",
+"-129.46",
+"102.42",
+"8.00"
+],
+"on": [
+"659.95",
+"-129.74",
+"92.42",
+"-0.13",
+"-0.27",
+"-10.00",
+"7.83"
+],
+"raw": [
+"0.013362674713134766",
+"-0.0003044907934963703",
+"-0.023947469614899013",
+"-0.033911070227622984"
+],
+"pid": "P001",
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "13:59:16",
+"file": "python_143513_1796360279951.log",
+"item": "peppero_almond",
+"pose": "flat",
+"residual_on": false,
+"off": [
+"661.88",
+"-148.36",
+"27.53",
+"8.00"
+],
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "14:00:26",
+"file": "python_143646_1796360361362.log",
+"item": "peppero_almond",
+"pose": "flat",
+"residual_on": true,
+"off": [
+"664.87",
+"-149.13",
+"27.66",
+"8.00"
+],
+"on": [
+"664.89",
+"-148.70",
+"30.36",
+"+0.02",
+"+0.43",
+"+2.71",
+"8.00"
+],
+"raw": [
+"-0.002707205414772034",
+"0.00043243039399385456",
+"0.0384800640046767",
+"0.023775167763233185"
+],
+"pid": "P001",
+"depth": null,
+"ok": "성공",
+"err": null
+},
+{
+"time": "14:01:40",
+"file": "python_143864_1796360464069.log",
+"item": "chocob",
+"pose": "lying",
+"residual_on": false,
+"off": null,
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": null,
+"err": "중단: OUT_OF_REACH [pre_grasp] chocob_1: z 156.0 > 이 거리(653)의 팔 높이 한도 127.7"
+},
+{
+"time": "14:02:26",
+"file": "python_143921_1796360507406.log",
+"item": "chocob",
+"pose": "lying",
+"residual_on": false,
+"off": null,
+"on": null,
+"raw": null,
+"pid": null,
+"depth": null,
+"ok": null,
+"err": "중단: OUT_OF_REACH [pre_grasp] chocob_1: z 155.6 > 이 거리(664)의 팔 높이 한도 85.8"
+},
+{
+"time": "14:04:07",
+"file": "python_143999_1796360552853.log",
+"item": "chocob",
+"pose": "lying",
+"residual_on": false,
+"off": [
+"631.69",
+"-102.88",
+"60.16",
+"6.10"
+],
+"on": null,
+"raw": null,
+"pid": null,
+"depth": [
+"50.0",
+"41.0"
+],
+"ok": "성공",
+"err": null
+},
+{
+"time": "14:05:42",
+"file": "python_144116_1796360652038.log",
+"item": "chocob",
+"pose": "lying",
+"residual_on": true,
+"off": [
+"632.76",
+"-94.75",
+"60.82",
+"6.10"
+],
+"on": [
+"632.79",
+"-93.69",
+"60.97",
+"+0.02",
+"+1.06",
+"+0.15",
+"5.61"
+],
+"raw": [
+"-0.002145194560289383",
+"0.0011450904607772827",
+"-0.08396838726100553",
+"-0.16312506794929504"
+],
+"pid": "P006",
+"depth": [
+"50.0",
+"41.0"
+],
+"ok": "성공",
+"err": null
+}
+]

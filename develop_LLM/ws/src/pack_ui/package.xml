@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>pack_ui</name>
+  <version>0.1.0</version>
+  <description>새 구조 화면 (기존 ui 와 따로): 흐름도 위에 지금 동작을 빛으로 보여 주고, 개발자 화면에서 조정 값을 DB 에 저장 · 최적점 찾기</description>
+  <maintainer email="todo@todo.todo">cobot2 team</maintainer>
+  <license>TODO</license>
+  <exec_depend>pack_core</exec_depend>
+  <exec_depend>pack_sim</exec_depend>
+  <exec_depend>python3-fastapi</exec_depend>
+  <exec_depend>python3-uvicorn</exec_depend>
+  <exec_depend>python3-pymongo</exec_depend>
+  <!-- source 옵션이 ros 일 때만 -->
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <test_depend>python3-pytest</test_depend>
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

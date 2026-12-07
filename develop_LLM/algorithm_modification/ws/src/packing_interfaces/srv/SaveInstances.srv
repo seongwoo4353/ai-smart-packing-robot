@@ -1,0 +1,8 @@
+# [제안] 계획 파트 초안. /db/save_instances  ④ 계획 → ③ DB
+# MongoDB ProductInstance 문서 배열(JSON). 실제 스키마 필드만:
+#   {instance_id, product_id, perception_result_id, instance_pose{position{x,y,z}, orientation{x,y,z,w}, frame_id}}
+string order_id
+string instances_json
+---
+bool success
+string message

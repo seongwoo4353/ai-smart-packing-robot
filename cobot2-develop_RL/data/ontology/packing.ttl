@@ -1,0 +1,173 @@
+@prefix : <http://example.org/smart-packing#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xml: <http://www.w3.org/XML/1998/namespace> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@base <http://example.org/smart-packing#> .
+
+<http://example.org/smart-packing> rdf:type owl:Ontology ;
+                                    rdfs:label "Smart Packing Ontology"@ko ;
+                                    owl:versionInfo "0.2 - cold / hot asserted directly" .
+
+#################################################################
+#    Data properties
+#################################################################
+
+###  http://example.org/smart-packing#productId
+:productId rdf:type owl:DatatypeProperty ,
+                    owl:FunctionalProperty ;
+           rdfs:domain :Product ;
+           rdfs:range xsd:string ;
+           rdfs:comment "MongoDB Product.product_id (예: P001)"@ko ;
+           rdfs:label "product_id" .
+
+
+###  http://example.org/smart-packing#productName
+:productName rdf:type owl:DatatypeProperty ;
+             rdfs:domain :Product ;
+             rdfs:range xsd:string ;
+             rdfs:label "product_name" .
+
+
+#################################################################
+#    Classes
+#################################################################
+
+###  http://example.org/smart-packing#BoxProduct
+:BoxProduct rdf:type owl:Class ;
+            rdfs:subClassOf :ProductByShape ;
+            rdfs:label "상자형"@ko .
+
+
+###  http://example.org/smart-packing#ColdProduct
+:ColdProduct rdf:type owl:Class ;
+             rdfs:subClassOf :Product ;
+             owl:disjointWith :HotProduct ;
+             rdfs:label "ColdProduct"@en ,
+                        "차가운 상품"@ko .
+
+
+###  http://example.org/smart-packing#CylinderProduct
+:CylinderProduct rdf:type owl:Class ;
+                 rdfs:subClassOf :ProductByShape ;
+                 rdfs:label "원통형"@ko .
+
+
+###  http://example.org/smart-packing#FrustumProduct
+:FrustumProduct rdf:type owl:Class ;
+                rdfs:subClassOf :ProductByShape ;
+                rdfs:label "FrustumProduct"@en ,
+                           "원뿔대"@ko .
+
+
+###  http://example.org/smart-packing#HexPrismProduct
+:HexPrismProduct rdf:type owl:Class ;
+                 rdfs:subClassOf :ProductByShape ;
+                 rdfs:label "육각기둥"@ko .
+
+
+###  http://example.org/smart-packing#HotProduct
+:HotProduct rdf:type owl:Class ;
+            rdfs:subClassOf :Product ;
+            rdfs:label "HotProduct"@en ,
+                       "뜨거운 상품"@ko .
+
+
+###  http://example.org/smart-packing#JarProduct
+:JarProduct rdf:type owl:Class ;
+            rdfs:subClassOf :ProductByShape ;
+            rdfs:label "단지 모양"@ko .
+
+
+###  http://example.org/smart-packing#Product
+:Product rdf:type owl:Class ;
+         rdfs:comment "MongoDB Product 컬렉션의 한 문서에 대응."@ko ;
+         rdfs:label "Product"@en ,
+                    "상품"@ko .
+
+
+###  http://example.org/smart-packing#ProductByShape
+:ProductByShape rdf:type owl:Class ;
+                rdfs:subClassOf :Product ;
+                rdfs:label "ProductByShape"@en ,
+                           "형태별 상품"@ko .
+
+
+###  http://example.org/smart-packing#ValuableProduct
+:ValuableProduct rdf:type owl:Class ;
+                 rdfs:subClassOf :Product ;
+                 rdfs:comment "충격에 약하거나 비싼 상품"@ko ;
+                 rdfs:label "ValuableProduct"@en ,
+                            "귀중품"@ko .
+
+
+#################################################################
+#    Individuals
+#################################################################
+
+###  http://example.org/smart-packing#P001
+:P001 rdf:type owl:NamedIndividual ,
+               :BoxProduct ,
+               :ColdProduct ;
+      :productId "P001" ;
+      :productName "pepero_almond" .
+
+
+###  http://example.org/smart-packing#P002
+:P002 rdf:type owl:NamedIndividual ,
+               :BoxProduct ;
+      :productId "P002" ;
+      :productName "OREO_original" .
+
+
+###  http://example.org/smart-packing#P003
+:P003 rdf:type owl:NamedIndividual ,
+               :BoxProduct ;
+      :productId "P003" ;
+      :productName "jelly_red" .
+
+
+###  http://example.org/smart-packing#P004
+:P004 rdf:type owl:NamedIndividual ,
+               :CylinderProduct ;
+      :productId "P004" ;
+      :productName "다이제" .
+
+
+###  http://example.org/smart-packing#P005
+:P005 rdf:type owl:NamedIndividual ,
+               :BoxProduct ;
+      :productId "P005" ;
+      :productName "초코송이" .
+
+
+###  http://example.org/smart-packing#P006
+:P006 rdf:type owl:NamedIndividual ,
+               :HexPrismProduct ;
+      :productId "P006" ;
+      :productName "초코비" .
+
+
+###  http://example.org/smart-packing#P007
+:P007 rdf:type owl:NamedIndividual ,
+               :FrustumProduct ;
+      :productId "P007" ;
+      :productName "초코픽" .
+
+
+#################################################################
+#    General axioms
+#################################################################
+
+[ rdf:type owl:AllDisjointClasses ;
+  owl:members ( :BoxProduct
+                :CylinderProduct
+                :FrustumProduct
+                :HexPrismProduct
+                :JarProduct
+              )
+] .
+
+
+###  Generated by the OWL API (version 4.5.29.2024-05-13T12:11:03Z) https://github.com/owlcs/owlapi

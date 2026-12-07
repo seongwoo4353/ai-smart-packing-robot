@@ -1,0 +1,706 @@
+{
+ "box_id": "2",
+ "finished": true,
+ "motion": {
+  "est_seconds": 68.6,
+  "path_mm": 6544,
+  "wrist_deg": 90,
+  "tips": 1,
+  "per_step": [
+   {
+    "step": 1,
+    "instance_id": "drink_can#1",
+    "path_mm": 1292,
+    "wrist_deg": 0,
+    "tipped": false
+   },
+   {
+    "step": 2,
+    "instance_id": "drink_can#2",
+    "path_mm": 1424,
+    "wrist_deg": 90,
+    "tipped": false
+   },
+   {
+    "step": 3,
+    "instance_id": "pringles_can#1",
+    "path_mm": 1338,
+    "wrist_deg": 0,
+    "tipped": false
+   },
+   {
+    "step": 4,
+    "instance_id": "pepero_almond#1",
+    "path_mm": 2132,
+    "wrist_deg": 0,
+    "tipped": true
+   }
+  ]
+ },
+ "workspace": {
+  "home_mm": [
+   367.4,
+   3.1,
+   219.3
+  ],
+  "box_origin_mm": [
+   450.0,
+   -300.0,
+   0.0
+  ],
+  "box_yaw_deg": 0.0,
+  "stopper_mm": [
+   400.0,
+   -50.0
+  ],
+  "picks": [
+   {
+    "instance_id": "drink_can#1",
+    "product_id": "drink_can",
+    "xy": [
+     320.0,
+     120.0
+    ],
+    "yaw_deg": 0.0,
+    "dims_mm": [
+     66.0,
+     66.0,
+     122.0
+    ]
+   },
+   {
+    "instance_id": "drink_can#2",
+    "product_id": "drink_can",
+    "xy": [
+     430.0,
+     120.0
+    ],
+    "yaw_deg": 90.0,
+    "dims_mm": [
+     66.0,
+     66.0,
+     122.0
+    ]
+   },
+   {
+    "instance_id": "pringles_can#1",
+    "product_id": "pringles_can",
+    "xy": [
+     540.0,
+     120.0
+    ],
+    "yaw_deg": 0.0,
+    "dims_mm": [
+     75.0,
+     75.0,
+     125.0
+    ]
+   },
+   {
+    "instance_id": "pepero_almond#1",
+    "product_id": "pepero_almond",
+    "xy": [
+     650.0,
+     120.0
+    ],
+    "yaw_deg": 90.0,
+    "dims_mm": [
+     160.0,
+     90.0,
+     20.0
+    ]
+   }
+  ],
+  "waypoints": [
+   [
+    367.4,
+    3.1,
+    219.3,
+    0
+   ],
+   [
+    320.0,
+    120.0,
+    302.0,
+    1
+   ],
+   [
+    320.0,
+    120.0,
+    122.0,
+    1
+   ],
+   [
+    320.0,
+    120.0,
+    302.0,
+    1
+   ],
+   [
+    499.0,
+    -261.0,
+    302.0,
+    1
+   ],
+   [
+    499.0,
+    -261.0,
+    122.0,
+    1
+   ],
+   [
+    499.0,
+    -261.0,
+    302.0,
+    1
+   ],
+   [
+    430.0,
+    120.0,
+    302.0,
+    2
+   ],
+   [
+    430.0,
+    120.0,
+    122.0,
+    2
+   ],
+   [
+    430.0,
+    120.0,
+    302.0,
+    2
+   ],
+   [
+    499.0,
+    -189.0,
+    302.0,
+    2
+   ],
+   [
+    499.0,
+    -189.0,
+    122.0,
+    2
+   ],
+   [
+    499.0,
+    -189.0,
+    302.0,
+    2
+   ],
+   [
+    540.0,
+    120.0,
+    305.0,
+    3
+   ],
+   [
+    540.0,
+    120.0,
+    125.0,
+    3
+   ],
+   [
+    540.0,
+    120.0,
+    305.0,
+    3
+   ],
+   [
+    575.5,
+    -184.5,
+    305.0,
+    3
+   ],
+   [
+    575.5,
+    -184.5,
+    125.0,
+    3
+   ],
+   [
+    575.5,
+    -184.5,
+    305.0,
+    3
+   ],
+   [
+    650.0,
+    120.0,
+    270.0,
+    4
+   ],
+   [
+    650.0,
+    120.0,
+    20.0,
+    4
+   ],
+   [
+    650.0,
+    120.0,
+    270.0,
+    4
+   ],
+   [
+    400.0,
+    -50.0,
+    270.0,
+    4
+   ],
+   [
+    400.0,
+    -50.0,
+    90.0,
+    4
+   ],
+   [
+    400.0,
+    -50.0,
+    270.0,
+    4
+   ],
+   [
+    618.0,
+    -248.0,
+    270.0,
+    4
+   ],
+   [
+    618.0,
+    -248.0,
+    90.0,
+    4
+   ],
+   [
+    618.0,
+    -248.0,
+    270.0,
+    4
+   ],
+   [
+    367.4,
+    3.1,
+    219.3,
+    5
+   ]
+  ]
+ },
+ "rules": [
+  "same_temperature",
+  "cold_bottom",
+  "heavy_bottom",
+  "valuable_top"
+ ],
+ "rule_violations_actual": [],
+ "items_info": {
+  "drink_can#1": {
+   "temperature": "cold",
+   "weight_g": 370.0,
+   "valuable": false,
+   "shape": "cylinder",
+   "grip_width_mm": 66.0
+  },
+  "drink_can#2": {
+   "temperature": "cold",
+   "weight_g": 370.0,
+   "valuable": false,
+   "shape": "cylinder",
+   "grip_width_mm": 66.0
+  },
+  "pringles_can#1": {
+   "temperature": "room",
+   "weight_g": 110.0,
+   "valuable": false,
+   "shape": "cylinder",
+   "grip_width_mm": 75.0
+  },
+  "pepero_almond#1": {
+   "temperature": "room",
+   "weight_g": 45.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  }
+ },
+ "box_name": "중(2호)",
+ "box_inner_mm": [
+  260.0,
+  170.0,
+  150.0
+ ],
+ "steps": [
+  {
+   "step": 1,
+   "instance_id": "drink_can#1",
+   "product_id": "drink_can",
+   "pos_mm": [
+    16.0,
+    6.0,
+    0.0
+   ],
+   "size_mm": [
+    66.0,
+    66.0,
+    122.0
+   ],
+   "center_mm": [
+    49.0,
+    39.0,
+    61.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 66.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    18.7,
+    5.3,
+    0.0
+   ],
+   "actual_size_mm": [
+    66.0,
+    66.0,
+    122.0
+   ]
+  },
+  {
+   "step": 2,
+   "instance_id": "drink_can#2",
+   "product_id": "drink_can",
+   "pos_mm": [
+    16.0,
+    78.0,
+    0.0
+   ],
+   "size_mm": [
+    66.0,
+    66.0,
+    122.0
+   ],
+   "center_mm": [
+    49.0,
+    111.0,
+    61.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 66.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    15.1,
+    77.8,
+    0.0
+   ],
+   "actual_size_mm": [
+    66.0,
+    66.0,
+    122.0
+   ]
+  },
+  {
+   "step": 3,
+   "instance_id": "pringles_can#1",
+   "product_id": "pringles_can",
+   "pos_mm": [
+    88.0,
+    78.0,
+    0.0
+   ],
+   "size_mm": [
+    75.0,
+    75.0,
+    125.0
+   ],
+   "center_mm": [
+    125.5,
+    115.5,
+    62.5
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 75.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    85.4,
+    77.9,
+    0.0
+   ],
+   "actual_size_mm": [
+    75.0,
+    75.0,
+    125.0
+   ]
+  },
+  {
+   "step": 4,
+   "instance_id": "pepero_almond#1",
+   "product_id": "pepero_almond",
+   "pos_mm": [
+    88.0,
+    42.0,
+    0.0
+   ],
+   "size_mm": [
+    160.0,
+    20.0,
+    90.0
+   ],
+   "center_mm": [
+    168.0,
+    52.0,
+    45.0
+   ],
+   "yaw_in_box_deg": null,
+   "tipped": true,
+   "grip_width_mm": 20.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    87.3,
+    39.4,
+    0.0
+   ],
+   "actual_size_mm": [
+    160.0,
+    20.0,
+    90.0
+   ]
+  }
+ ],
+ "tried": {
+  "1": false,
+  "2": true
+ },
+ "events": [
+  {
+   "t": 1795766379.91,
+   "kind": "observe_table",
+   "n": 4,
+   "unknown": []
+  },
+  {
+   "t": 1795766381.58,
+   "kind": "try_pack",
+   "box_id": "1",
+   "complete": false,
+   "order": null,
+   "group": false,
+   "plan_id": null
+  },
+  {
+   "t": 1795766383.93,
+   "kind": "try_pack",
+   "box_id": "2",
+   "complete": true,
+   "order": null,
+   "group": false,
+   "plan_id": "P1"
+  },
+  {
+   "t": 1795766388.26,
+   "kind": "optimize_motion",
+   "box_id": "2",
+   "candidates": 40,
+   "best": 68.6,
+   "default": 69.1
+  },
+  {
+   "t": 1795766389.13,
+   "kind": "commit",
+   "plan_id": "P2",
+   "box_id": "2",
+   "reason": "포장 조건을 지키며 로봇 움직임이 가장 적은 계획",
+   "params": {
+    "motion_optimized": true,
+    "used_tipping": true
+   }
+  },
+  {
+   "t": 1795766389.77,
+   "kind": "execute",
+   "step": 1,
+   "instance": "drink_can#1",
+   "tipped": false
+  },
+  {
+   "t": 1795766390.42,
+   "kind": "verify",
+   "step": 1,
+   "status": "ok",
+   "error_mm": 2.8
+  },
+  {
+   "t": 1795766391.19,
+   "kind": "execute",
+   "step": 2,
+   "instance": "drink_can#2",
+   "tipped": false
+  },
+  {
+   "t": 1795766392.03,
+   "kind": "verify",
+   "step": 2,
+   "status": "ok",
+   "error_mm": 0.9
+  },
+  {
+   "t": 1795766392.91,
+   "kind": "execute",
+   "step": 3,
+   "instance": "pringles_can#1",
+   "tipped": false
+  },
+  {
+   "t": 1795766393.87,
+   "kind": "verify",
+   "step": 3,
+   "status": "ok",
+   "error_mm": 2.6
+  },
+  {
+   "t": 1795766394.79,
+   "kind": "execute",
+   "step": 4,
+   "instance": "pepero_almond#1",
+   "tipped": true
+  },
+  {
+   "t": 1795766395.6,
+   "kind": "verify",
+   "step": 4,
+   "status": "ok",
+   "error_mm": 2.7
+  },
+  {
+   "t": 1795766396.43,
+   "kind": "final_check",
+   "ok": true,
+   "pending": []
+  }
+ ],
+ "mode": "llm",
+ "faults": [
+  "1:rotate"
+ ],
+ "judge": {
+  "box": "2",
+  "gt": "2",
+  "box_ok": true,
+  "finished": true,
+  "aborted": false,
+  "verify_problems": 0,
+  "retries": 0,
+  "replans": 0,
+  "try_packs": 2,
+  "rule_viol_actual": 0,
+  "unverified_exec": 0,
+  "gt_no_rules": "2",
+  "est_s": 68.6,
+  "case": 20,
+  "scene": "s11_cylinders",
+  "faults": "1:rotate",
+  "mode": "llm",
+  "sec": 19.4,
+  "tool_calls": 16,
+  "tokens": 65075,
+  "error": "",
+  "method": "냉장 물건을 아래에 두고, 같은 온도끼리 모아 포장 조건을 지킴"
+ },
+ "llm": {
+  "final_text": "{\"box_id\": \"2\", \"packing_method\": \"냉장 물건을 아래에 두고, 같은 온도끼리 모아 포장 조건을 지킴\", \"order\": [\"drink_can#1\", \"drink_can#2\", \"pringles_can#1\", \"pepero_almond#1\"], \"motion\": \"예상 시간 68.6초 · 기본 계획 대비 0.5초 절약\", \"why_this_box\": \"소(1호) 상자에는 음료 캔과 과자 통이 들어가지 않음\", \"closed_loop_events\": [\"모든 단계에서 위치 확인 완료\"], \"success\": true}",
+  "final_json": {
+   "box_id": "2",
+   "packing_method": "냉장 물건을 아래에 두고, 같은 온도끼리 모아 포장 조건을 지킴",
+   "order": [
+    "drink_can#1",
+    "drink_can#2",
+    "pringles_can#1",
+    "pepero_almond#1"
+   ],
+   "motion": "예상 시간 68.6초 · 기본 계획 대비 0.5초 절약",
+   "why_this_box": "소(1호) 상자에는 음료 캔과 과자 통이 들어가지 않음",
+   "closed_loop_events": [
+    "모든 단계에서 위치 확인 완료"
+   ],
+   "success": true
+  },
+  "tool_calls": [
+   {
+    "tool": "observe_table",
+    "input": "{}"
+   },
+   {
+    "tool": "get_properties",
+    "input": "{'product_ids': ['drink_can', 'pringles_can', 'pepero_almond']}"
+   },
+   {
+    "tool": "list_boxes",
+    "input": "{}"
+   },
+   {
+    "tool": "try_pack",
+    "input": "{'box_id': '1'}"
+   },
+   {
+    "tool": "try_pack",
+    "input": "{'box_id': '2'}"
+   },
+   {
+    "tool": "optimize_motion",
+    "input": "{'box_id': '2'}"
+   },
+   {
+    "tool": "commit_plan",
+    "input": "{'plan_id': 'P2', 'reason': '포장 조건을 지키며 로봇 움직임이 가장 적은 계획'}"
+   },
+   {
+    "tool": "execute_next_step",
+    "input": "{}"
+   },
+   {
+    "tool": "verify_step",
+    "input": "{}"
+   },
+   {
+    "tool": "execute_next_step",
+    "input": "{}"
+   },
+   {
+    "tool": "verify_step",
+    "input": "{}"
+   },
+   {
+    "tool": "execute_next_step",
+    "input": "{}"
+   },
+   {
+    "tool": "verify_step",
+    "input": "{}"
+   },
+   {
+    "tool": "execute_next_step",
+    "input": "{}"
+   },
+   {
+    "tool": "verify_step",
+    "input": "{}"
+   },
+   {
+    "tool": "final_check",
+    "input": "{}"
+   }
+  ],
+  "n_tool_calls": 16,
+  "seconds": 19.4,
+  "tokens": {
+   "input": 64694,
+   "output": 381
+  }
+ }
+}

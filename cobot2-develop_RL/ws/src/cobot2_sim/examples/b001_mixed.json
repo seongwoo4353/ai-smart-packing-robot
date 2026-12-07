@@ -1,0 +1,35 @@
+{
+  "box_id": "B001",
+  "items": [
+    {
+      "instance_id": "pepero-1",
+      "product_id": "P001",
+      "place_center_mm": {
+        "x": 104,
+        "y": 55,
+        "z": 0
+      },
+      "yaw_in_box_deg": 0
+    },
+    {
+      "instance_id": "songi-1",
+      "product_id": "P005",
+      "place_center_mm": {
+        "x": 104,
+        "y": 55,
+        "z": 25
+      },
+      "yaw_in_box_deg": 0
+    },
+    {
+      "instance_id": "chew-1",
+      "product_id": "P003",
+      "place_center_mm": {
+        "x": 104,
+        "y": 143,
+        "z": 0
+      },
+      "yaw_in_box_deg": 0
+    }
+  ]
+}

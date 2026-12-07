@@ -1,0 +1,45 @@
+{
+  "box_id": "B003",
+  "items": [
+    {
+      "instance_id": "oreo-1",
+      "product_id": "P002",
+      "place_center_mm": {
+        "x": 170,
+        "y": 55,
+        "z": 0
+      },
+      "yaw_in_box_deg": 0
+    },
+    {
+      "instance_id": "pepero-1",
+      "product_id": "P001",
+      "place_center_mm": {
+        "x": 170,
+        "y": 156,
+        "z": 0
+      },
+      "yaw_in_box_deg": 0
+    },
+    {
+      "instance_id": "songi-1",
+      "product_id": "P005",
+      "place_center_mm": {
+        "x": 170,
+        "y": 156,
+        "z": 25
+      },
+      "yaw_in_box_deg": 0
+    },
+    {
+      "instance_id": "chew-1",
+      "product_id": "P003",
+      "place_center_mm": {
+        "x": 303,
+        "y": 166,
+        "z": 0
+      },
+      "yaw_in_box_deg": 90
+    }
+  ]
+}

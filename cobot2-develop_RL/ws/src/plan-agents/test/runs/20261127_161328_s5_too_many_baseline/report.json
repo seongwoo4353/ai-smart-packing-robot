@@ -1,0 +1,56 @@
+{
+ "box_id": null,
+ "finished": false,
+ "steps": [],
+ "tried": {
+  "1": false,
+  "2": false,
+  "2-1": false
+ },
+ "events": [
+  {
+   "t": 1795763608.6,
+   "kind": "observe_table",
+   "n": 6,
+   "unknown": []
+  },
+  {
+   "t": 1795763608.6,
+   "kind": "try_pack",
+   "box_id": "1",
+   "complete": false,
+   "order": null,
+   "group": false,
+   "plan_id": null
+  },
+  {
+   "t": 1795763608.6,
+   "kind": "try_pack",
+   "box_id": "2",
+   "complete": false,
+   "order": null,
+   "group": false,
+   "plan_id": "P1"
+  },
+  {
+   "t": 1795763608.6,
+   "kind": "try_pack",
+   "box_id": "2-1",
+   "complete": false,
+   "order": null,
+   "group": false,
+   "plan_id": "P2"
+  },
+  {
+   "t": 1795763608.6,
+   "kind": "abort",
+   "reason": "어느 상자에도 다 들어가지 않습니다"
+  }
+ ],
+ "mode": "baseline",
+ "faults": null,
+ "result": {
+  "success": false,
+  "box_id": null
+ }
+}

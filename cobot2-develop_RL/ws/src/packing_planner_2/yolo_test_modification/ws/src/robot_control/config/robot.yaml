@@ -1,0 +1,381 @@
+# ⑤ 동작 제어 설정 (코드 수정 없이 이 파일만 고친다)
+# 단위: 길이 mm, 각도 deg, 힘 N
+# 좌표: 로봇 BASE 좌표계 (선반 좌표계 = BASE 로 가정. 통합 파트 확정 전)
+# 표시: [확인됨] 실측 · 코드 확인 / [추정] 실측 필요 / [팀 결정] 팀에서 정한 값
+
+robot:
+  id: dsr01                  # bringup 의 name 과 같아야 함 [확인됨: 협동1 · 팀 test 코드]
+  model: m0609
+  tcp: GripperDA_v1          # 티칭 펜던트에 등록된 TCP 이름 [사용자 확인]
+  home_j: [0.0, 0.0, 90.0, 0.0, 90.0, 0.0]   # [확인됨] home 에서 TCP = X 367.41, Y 3.06, Z 219.28
+  # TP 의 GripperDA_v1 TCP 값 (플랜지 → 손끝, mm · deg). 접근점 높이 한도 계산에 z 를 쓴다
+  tcp_offset_mm: [0.0, 0.0, 206.0, 0.0, 0.0, 0.0]   # [사용자 확인 11-27] Z 206 (나머지 0 으로 가정)
+  # 팔 치수 [확인됨: dsr_description2/urdf/m0609.urdf] — 손끝 높이 한도 계산 (reach.py)
+  arm:
+    shoulder_z_mm: 134.5
+    upper_arm_mm: 411.0
+    forearm_mm: 368.0
+    wrist_to_flange_mm: 121.0
+
+# 거점 (사용자가 조그로 기록한 관절 좌표 J1 ~ J6, deg). 구역에 들어가고 나오는 고정 자세
+#   거점 ↔ 거점: movej / 거점 ↔ 접근점: movejx / 접근점 ↔ 잡기 · 놓기: movel 수직
+waypoints:
+  table_hub: [0.0, 0.0, 90.0, 0.0, 90.0, 0.0]   # 작업대 위 [임시값: home]
+  box_hub: [20.03, 27.33, 57.24, -0.01, 95.10, 20.15]   # 상자 위 [사용자 실측 11-27 12:47, TCP (521.78, 192.59, 208.48)]
+
+# 거점의 TCP 높이 (mm, 실측: 주석의 TCP 값). carry_over 판단에 씀
+waypoints_tcp_z_mm:
+  table_hub: 219.28
+  box_hub: 208.48
+
+# 접근점 (물건 · 놓을 자리 바로 위, 매번 계산)
+#   접근점 높이 = 그 자리에서 넘어야 할 가장 높은 것 + 쥔 물건 아래쪽 + clearance_mm
+#   팔 높이 한도(reach.py) − reach_margin_mm 를 넘으면 OUT_OF_REACH
+approach:
+  clearance_mm: 30.0
+  carry_over: false           # 2026-12-02: 거점(box_hub)을 지나면 쥔 물건이 상자 벽에 걸릴 때 (키 큰 물건) 벽보다 높이 들어 직선으로 옮김. 실제 로봇은 [제어 파트와 논의] 뒤 켬
+  reach_margin_mm: 30.0       # 팔을 다 편 자세(특이점)에서 이만큼 아래까지만
+  neighbor_gap_mm: 60.0       # 집는 자리 바닥면에서 이 거리 안의 다른 물건만 '넘어야 할 것' 으로 봄
+
+table:
+  z_mm: 34.5                 # 작업면 높이. 홈 18개 실측 Z 34.0 ~ 36.1 의 가운데 [확인됨: 작업대 평면도]
+  edge_y_minus_mm: -318.4    # 작업대 Y− 끝 (사람 쪽) = 13번 홈 Y −218.4 에서 −100 [사용자 실측 11-27]
+
+# 움직이기 전 안전 검사 범위 (dsr_safe.py)
+safety:
+  x_mm: [250.0, 720.0]       # 실측으로 닿은 X 274 ~ 724 [확인됨] + 약간 여유
+  y_mm: [-330.0, 330.0]      # 작업대 Y− 끝 −318.4 [실측] + 여유. Y+ 끝 약 +325 [추정: 평면도 그림 비율]
+  reach_max_mm: 730.0        # 베이스 축에서 손끝까지 수평 거리. 4·16번 홈이 범위 끝 [확인됨]
+  reach_min_mm: 200.0        # 너무 가까우면 팔이 접혀 특이점 위험 (계획 코드와 같은 값)
+  z_above_table_min_mm: 3.0  # 손끝이 작업면보다 이만큼은 위에 있어야 함
+  tool_down_tol_deg: 5.0     # 그리퍼가 아래를 보는지 (posx B 가 180 ± 이 값)
+
+# 움직임 기본값 (motion_steps.py · robot.py 에서 사용)
+motion:
+  release_gap_mm: 2.0           # 놓을 때 바닥에서 이만큼 위에서 그리퍼 열기 (계획 코드와 같은 값)
+  movej_vel_deg_s: 30.0         # 첫 시험용 저속 (home 이동, movejx 이동)
+  movej_acc_deg_s2: 30.0
+  movel_vel_mm_s: 50.0          # 일반 직선 이동
+  movel_acc_mm_s2: 50.0
+  slow_vel_mm_s: 20.0           # 물건 근처 천천히
+  slow_zone_mm: 30.0            # 잡는 높이 + 이 값부터 천천히 내려감
+  lift_slow_mm: 20.0            # 잡은 뒤 · 놓은 뒤 처음 이만큼은 천천히 올라감
+
+# 놓을 때 닿음 감지 (순응 + 힘 제어). 에뮬레이터에서는 힘 제어가 정상 동작하지 않을 수 있어 꺼 둔다.
+place_force:
+  enabled: false                # 실제 로봇에서 true. false 면 놓는 높이까지 위치 제어로 내려감
+  start_above_mm: 20.0          # 놓는 높이 + 이 값에서 힘 제어 시작 (두산 매뉴얼: 접촉 직전에 REL 모드로)
+  target_force_n: 5.0           # −Z 로 누르는 목표 힘 [추정: 협동1 퍼티 3 ~ 5 N]
+  contact_force_n: 3.0          # 이 힘 이상이면 닿음 (check_force_condition min)
+  max_extra_travel_mm: 15.0     # 놓는 높이보다 이만큼 더 내려가도 안 닿으면 실패
+  timeout_s: 10.0
+  stiffness: [3000.0, 3000.0, 3000.0, 200.0, 200.0, 200.0]   # task_compliance_ctrl 기본값 [확인됨: 두산 예제]
+
+# 옆으로 밀기 (push.py · motion_steps.push_steps · push_place_steps). 만들어만 둠 — 실물에서 값을 정한다.
+# 힘 제어라 에뮬레이터에서는 정상 동작하지 않을 수 있다. 물건별 힘은 items.<kind>.push_force_n
+push:
+  default_force_n: 5.0          # items 에 push_force_n 이 없을 때 [추정]
+  max_force_n: 10.0             # 어떤 물건도 이 힘보다 세게 밀지 않음 (종이 상자 찌그러짐 방지) [추정]
+  contact_ratio: 0.7            # 반력이 미는 힘 × 이 값 이상이면 닿음. 끌리는 마찰보다 커야 함 [추정]
+  wall_gap_mm: 10.0             # 잡고 밀기: 벽에서 이만큼 떨어진 곳에 내려가서 민다 [추정]
+  distance_tol_mm: 5.0          # 민 거리가 예상 − 이 값보다 짧은데 닿으면 PUSH_BLOCKED [추정]
+  max_extra_mm: 15.0            # 예상 + 이 값을 넘게 밀려도 안 닿으면 PUSH_NO_WALL [추정]
+  pusher_half_mm: 10.0          # 빈손 밀기: 오므린 손가락의 미는 방향 두께 반 [추정: 손가락 두께 10 × 2 ÷ 2]
+  finger_clearance_mm: 5.0      # 빈손 밀기 시작점: 물건 옆면과 손가락 사이 [추정]
+  push_depth_mm: 10.0           # 빈손 밀기: 손끝을 물건 윗면에서 이만큼 아래로 (옆면 위쪽을 밈) [추정]
+  approach_above_mm: 30.0       # 빈손 밀기: 시작점 위 높이 = 물건 윗면 + 이 값 [추정]
+  timeout_s: 10.0
+  stiffness: [3000.0, 3000.0, 3000.0, 200.0, 200.0, 200.0]   # place_force 와 같은 기본값. 미는 축은 실물에서 낮춰 볼 것
+
+gripper:
+  mode: virtual              # virtual(에뮬레이터, 로그만) | digital(A: 디지털 출력) | modbus(C: 두산 Modbus)
+  max_open_mm: 110.0         # RG2 최대 벌림 [확인됨: RG2 사양 · 팀 onrobot.py max_width 1100(0.1mm)]
+  min_grip_mm: 5.0
+  open_margin_mm: 20.0       # 벌림 폭 = 잡는 폭 + 20 [팀 결정 11-26 17:28] (상자 안에 놓을 때)
+  approach_open_margin_mm: 30.0   # 작업대에서 집으러 내려갈 때 벌림 = 잡는 폭 + 30 [사용자 11-28 15:50: +20 은 너무 타이트]
+  finger_clearance_mm: 10.0  # 물건 양옆 손가락 자리 [팀 결정 11-26 17:28] (계획 파트가 배치에 사용)
+  finger_thickness_mm: 10.0  # 손가락이 닫히는 방향으로의 두께 [사용자 실측 11-27, 약 10]
+  finger_width_mm: 20.0      # 손가락 옆 방향 폭 (닫히는 방향과 90°). 작업대 옆 물건 검사용 [추정: 실측 필요]
+  # RG2 손끝 길이 보정: 벌릴수록 손끝이 올라감 (0 → 110 mm 에서 39.2 mm, OnRobot 매뉴얼 도면)
+  #   TP TCP 는 206 그대로 두고, 쥐는 폭에 맞춰 코드가 집기 · 놓기 높이를 보정 (grasp_geometry.tip_offset_mm)
+  #   11-28: 빼빼로(110 으로 벌림)를 공중에서 쥠, 오레오는 위쪽을 쥠 → 이 보정으로 설명됨 [계산]
+  # 오므렸을 때 장착면 → 손끝. 11-28 17:00 사용자 결정: TP TCP 와 같은 206 으로 (215 로 했을 때 빼빼로가 여전히 공중)
+  #   → 보정 = h(쥐는 폭) − h(0) (항상 내려감). 자로 잰 값은 215 ~ 220 [확인 필요: TP 로 손끝 대고 Z 재기]
+  finger_length_closed_mm: 206.0
+  finger_link_radius_mm: 55.0      # [매뉴얼 도면]
+  finger_pivot_gap_mm: 4.6         # [매뉴얼 도면]
+  # 집는 쪽 보정 기준 (11-28 17:25 사용자 결정): open = 벌린 상태에서 손끝이 이미 잡을 높이에 오게.
+  #   grip(쥐는 폭 기준)으로 하니 110 으로 벌린 빼빼로에서 손끝이 작업대 위 30 mm 에 멈춤 → 헛손질.
+  #   open 이면 닫으며 손끝이 더 내려올 수 있음(식으로는 110 → 88 에서 약 20 mm) → 첫 시험은 비상정지 대기
+  #   놓는 쪽은 쥐고 있으므로 항상 쥐는 폭 기준
+  pick_compensation: open
+  grasp_depth_max_mm: 30.0   # 윗면에서 손가락이 내려가는 깊이 최대값 [사용자 11-28 15:50: 20 은 얕음 → 30. 계획 코드는 20]
+  grasp_depth_ratio: 0.6     # 깊이 = min(최대값, 물건 높이 × 이 값)
+  grip_force_default_n: 10.0 # 물건별 grip_force_n 이 없을 때 (items 참고). RG2 범위 약 3 ~ 40 N
+  grip_squeeze_mm: 2.0       # 목표 폭 = 파지 폭 − 이 값. RG2 는 목표 폭으로 닫다가 설정 힘에서 멈춘다
+                             #   [사용자 11-28 15:50: 5 에서 오레오 상자가 찌그러짐 → 2. 팀원 observe_pick 은 3]
+  grip_check_tol_mm: 8.0     # 닫은 뒤 폭이 파지 폭 ± 이 값이면 잡힘 (폭을 읽을 수 있는 modbus 모드만)
+  grip_check_mode: warn      # strict: 폭이 다르면 실패 처리 · warn: 경고만 하고 계속
+                             #   [11-28 15:50 실물: 쥐었는데 폭 0.0 으로 읽힘 → 폭 읽기 확인될 때까지 warn]
+  settle_s: 1.0              # 그리퍼 명령 뒤 기다리는 시간
+  # A(digital) 모드 디지털 출력 순서 [(번호, 값)]. 닫기는 협동1 실물 검증 순서 [확인됨]. 열기는 [확인 필요]
+  digital_close_sequence: [[1, 0], [2, 0], [1, 1], [2, 0]]
+  digital_open_sequence: [[1, 0], [2, 0], [2, 1], [1, 0]]
+  # 손목 각도(wrist = posx A − C)가 0 일 때 두 손가락이 닫히는 방향 (BASE 기준 각도).
+  # 0 이면 BASE X 방향으로 닫힘, 90 이면 BASE Y 방향으로 닫힘. [확인 필요: 첫 시험에서 실측]
+  finger_close_dir_at_wrist0_deg: 0.0   # [사용자 확인 11-27] 손목 0° 에서 BASE X 방향으로 닫힘
+  modbus:                    # C 방법 (RG2 레지스터: 팀 test/common/onrobot.py 기준 [확인됨])
+    ip: 192.168.1.1
+    port: 502
+    slave_id: 65
+    reg_target_force: 0      # 쓰기, 0.1 N 단위
+    reg_target_width: 1      # 쓰기, 0.1 mm 단위
+    reg_control: 2           # 쓰기, 16 = 지정 폭으로 이동
+    reg_actual_width: 267    # 읽기, 0.1 mm 단위
+    # 두산 Modbus 로 위 읽기 레지스터를 어떤 종류로 등록할지 [확인 필요: 첫 시험]
+    # 2 = DR_MODBUS_REG_INPUT (FC4) / 3 = DR_MODBUS_REG_OUTPUT · DR_HOLDING_REGISTER (FC3)
+    # 팀 onrobot.py(pymodbus)는 FC3(holding)으로 읽는다. 안 읽히면 폭 확인 없이 진행 (경고)
+    actual_width_reg_type: 2   # 11-28: 3(출력 등록)으로는 폭 0.0 → 2(입력)로 시험 [확인 필요]
+
+# 상자 (9단계 상자에 넣기부터 사용)
+# 2-1호: 외경 350×250×100 (우체국 규격), 내부 340×245×100, 골판지 두께 3 mm
+#        [확인됨: 팀 실측 data/box/실측_data, docs/결정사항.md]
+# 놓인 위치 [사용자 실측 11-27 12:43 ~ 12:47, TCP GripperDA_v1 설정 상태에서 손끝으로 바닥 꼭짓점 측정]
+#   A (333.65, 74.22, Z 35.04)  B (333.25, 324.90, Z 35.13)  D (677.61, 74.56, Z 35.99)  C (665.68, 314.28, Z 36.77)
+#   A→D 344 mm · 기울기 0.06° (BASE X 와 나란함), A→B 251 mm. C 는 A·B·D 로 계산한 자리보다 약 10 mm 안쪽 (측정 오차로 봄)
+#   원점은 A, 크기는 팀 실측 내부 340 × 245 (측정 폭보다 조금 작게 → 안전한 쪽)
+box:
+  id: B003                            # 상품 DB Box.box_id [확인됨: db/seed/Box.json]
+  name: 2-1호
+  inner_mm: [340.0, 245.0, 100.0]
+  wall_mm: 3.0
+  inner_corner_mm: [333.65, 74.22]    # 내부 바닥의 최소 모서리 = 꼭짓점 A
+  floor_z_mm: 35.5                    # 바닥 꼭짓점 Z 35.0 ~ 36.8 평균 (작업대처럼 X 쪽이 조금 높음)
+  wall_top_z_mm: 139.5                # 벽 윗면 = 작업면 34.5 + 외곽 높이 105 [사용자 실측 11-29: 높이 약 105]
+  yaw_deg: 0.0                        # 상자 x 축(긴 변)이 BASE X 와 이루는 각. A→D 기울기 0.06° → 0
+
+# 그 밖에 작업대에 놓을 수 있는 상자 (계획 /pack 이 box_id 로 고르면 그 상자 위치를 씀, pack_plan.py)
+#   위 box 와 같은 형식. 계획이 자동으로 고른 상자가 여기에도 없으면 실행하지 않고 "상자 불일치" 보고
+other_boxes:
+  B001:
+    name: 1호
+    inner_mm: [211.0, 180.0, 90.0]    # [확인됨: db/seed/Box.json, 내부 실측]
+    wall_mm: 3.0                      # [추정: 2-1호와 같은 골판지]
+    # DB Box.corners (db/seed/Box.json, 2026-11-28 실측 · 2-1호 · 2호와 같은 방식으로 TP 손끝 측정) — 2026-11-29 통합 추가
+    #   A (456.52, 136.20, Z 35.74)  B (671.79, 135.16, Z 36.67)  C (669.05, 317.15, Z 36.67)  D (456.65, 320.32, Z 35.64)
+    #   긴 변 A→B −0.28° · D→C −0.86° → 평균 −0.57° (계획 box_frame.box_pose_from_corners 와 같은 값). 원점 A, 크기 DB 211 × 180
+    inner_corner_mm: [456.52, 136.20]
+    floor_z_mm: 36.2                  # 꼭짓점 Z 35.6 ~ 36.7 평균
+    wall_top_z_mm: 126.2              # 바닥 + 내부 높이 90 [추정: 실측 필요]
+    yaw_deg: -0.57
+    # [확인 필요: 제어] 실물에서 1호를 이 자리에 놓고 pick_test target:=box 로 한 번 확인
+  B002:
+    name: 2호
+    inner_mm: [260.0, 170.0, 150.0]   # [확인됨: db/seed/Box.json]
+    wall_mm: 3.0                      # [추정: 2-1호와 같은 골판지]
+    # 사용자 실측 11-28 13:46 ~ 13:47 (TCP GripperDA_v1, 손끝으로 바닥 꼭짓점)
+    #   A (412.83, 144.68, Z 35.50)  B (673.76, 145.50, Z 36.38)  C (668.89, 320.10, Z 36.61)  D (403.43, 322.69, Z 35.40)
+    #   A→B 260.9 mm · 0.18° → 원점 A, 크기 DB 260 × 170. D 는 A 기준 예상 자리와 12 mm 차이 → 다시 재기 [확인 필요]
+    inner_corner_mm: [412.83, 144.68]
+    floor_z_mm: 36.0                  # 꼭짓점 Z 35.4 ~ 36.6 평균
+    wall_top_z_mm: 186.0              # 바닥 + 내부 높이 150 [추정: 실측 필요]
+    yaw_deg: 0.18                     # A→B 방향
+    # ⚠ 깊이 150 이라 벽 넘는 높이가 약 220 ~ 250 → 상자 먼 쪽(x 600 넘는 곳)은 팔 높이 한도로 OUT_OF_REACH 가능
+
+# 상자 안 놓을 자리 (넣는 순서대로, 큰 것 먼저). 좌표는 상자 내부 최소 모서리 기준 mm
+#   min_corner_mm : 놓였을 때 물건의 최소 모서리 (x, y)
+#   yaw_deg       : 0 = 긴 변이 상자 X(340) 방향, 90 = 긴 변이 상자 Y(245) 방향
+#   base_height_mm: 상자 바닥에서 놓일 바닥까지 높이 (다른 물건 위에 놓을 때만, 지금은 모두 0)
+box_layout:
+  # 2026-11-29: 몽쉘은 쓰지 않음 (사용자 결정) → 미리 넣어 두는 물건 없음, 모두 상자 바닥에 놓음
+  # 2026-11-29 배치 (제어 기준 계산: 손가락 자리 한쪽 20 mm · 손가락 없는 쪽 5 mm · 크기는 DB 와 실측 중 큰 값)
+  #   로봇 쪽(−X) 벽 가까이 나란히. 세로(90°) = 긴 변이 상자 Y, 손가락은 상자 X 로 닫힘
+  #   상자 X:  20 ─ 오레오 52 ─ 72 │손가락 20│ 92 ─ 빼빼로 88 ─ 180 │손가락 20│ 200 ─ 마이쮸 31 ─ 231
+  placements:
+    - name: oreo
+      min_corner_mm: [20.0, 5.0]      # 로봇 쪽 벽과 손가락 자리 20
+      yaw_deg: 90.0                   # 세로: 상자 안 50 × 220
+      base_height_mm: 0.0
+    - name: pepero
+      min_corner_mm: [92.0, 5.0]      # 오레오 (x 72 까지) + 손가락 자리 20
+      yaw_deg: 90.0                   # 세로: 상자 안 85 × 160
+      base_height_mm: 0.0
+    - name: mychew
+      min_corner_mm: [200.0, 5.0]     # 빼빼로 (x 180 까지) + 손가락 자리 20. 지금은 마이쮸 없음
+      yaw_deg: 90.0                   # 세로: 상자 안 30 × 125
+      base_height_mm: 0.0
+
+# 작업대 위 과자 배치 (사용자 배치 11-27, 홈 기준 · 크기는 실측). 긴 변은 모두 +X
+#   몽쉘  : 로봇 쪽 · Y+ 쪽 꼭짓점 = 9번 홈 (274.1, −73.5)  → X 274 ~ 504, Y −74 ~ −274
+#   오레오: 로봇 쪽 · Y+ 쪽 꼭짓점 = 11번 홈 (574.3, −76.0) → X 574 ~ 794, Y −76 ~ −126
+#   빼빼로: 왼쪽 끝을 오레오와 맞춤, 아래 긴 변 = 15번 홈 줄 (Y −227.1) → Y −142 ~ −227 (오레오와 16 mm)
+#   마이쮸: 왼쪽 끝을 빼빼로와 맞춤, 빼빼로 아래로 30 mm → Y −257 ~ −287
+#   ⚠ 집기 시험에서 오레오를 제자리에 둔 채 빼빼로를 잡으면 위쪽 손가락이 오레오에 닿을 수 있음 (틈 16 < 20)
+# size_mm: [긴 변, 짧은 변, 높이] / center_mm: 바닥면 중심 [x, y] / yaw_deg: 긴 변이 BASE X 축과 이루는 각
+# product_id: 상품 DB 이름 (develop 6954d57, 2026-11-27). 계획 · 인지가 보내는 이름과 같아야 한다
+#   키(oreo · pepero · mychew · monshell)는 제어 안에서만 쓰는 이름 (pick_test item:=oreo)
+# grip_force_n: 물건별 쥐는 힘 (지금은 고정값. 나중에 온톨로지 무게 · 파손 위험도로 계산 예정) [추정]
+items:
+  oreo:
+    product_id: OREO_original
+    size_mm: [220.0, 52.0, 50.0]   # 실측. 폭 50 → 52 (11-29: DB 52, 50 으로 쥐면 4 mm 눌려 상자 찌그러짐)
+    center_mm: [684.3, -101.0]
+    yaw_deg: 0.0
+    grip_force_n: 6.0              # 종이 상자, 약 100 g. 10 → 6 (11-29 실물: 10 N 에 찌그러짐) [추정: 들 때 안 떨어지는지 확인]
+    push_force_n: 5.0             # 옆으로 밀 때 힘 [추정: 종이 상자]
+  pepero:
+    product_id: pepero_almond
+    size_mm: [160.0, 89.0, 25.0]   # 실측 160 × 89 × 20~25, 카메라 26~27 → 25 (11-28: 손끝 작업대 위 10 mm). 폭은 사용자 실측 85 (카메라 88~89 는 윤곽이 커 보임, 11-29)
+    center_mm: [653.4, -184.6]
+    yaw_deg: 0.0
+    grip_force_n: 8.0              # 얇은 종이 상자, 과자가 부러지기 쉬움. 6 → 8 (11-29 실물: 6 N 에 들 때 안 잡힘) [추정: 찌그러지면 낮추고, 미끄러지면 10]
+    grip_squeeze_mm: 2.0           # 목표 폭 = 85 − 6 = 79 (11-29 실물: 목표 86 · 84 · 81 에서 못 쥠, 81 은 아깝게 → 79)
+    grasp_raise_mm: 0.5            # 잡는 높이만 0.5 mm 올림 (11-29 실물: 닫다가 멈춤 → 손끝이 작업대에 닿는 것으로 보고) [추정]
+    push_force_n: 3.0             # 옆으로 밀 때 힘 [추정: 얇은 종이 상자]
+  mychew:
+    product_id: jelly_red          # 마이쮸 (포도맛)
+    size_mm: [125.0, 30.0, 10.0]   # 실측
+    center_mm: [635.9, -272.1]
+    yaw_deg: 0.0
+    grip_force_n: 8.0
+    push_force_n: 4.0             # 옆으로 밀 때 힘 [추정]
+  monshell:
+    product_id: pie                # 몽쉘
+    size_mm: [230.0, 200.0, 55.0]  # 실측 (12봉 상자). 눕혀서는 RG2 로 못 집음 → 모서리 밀기 동작 필요
+    center_mm: [389.1, -173.5]
+    yaw_deg: 0.0
+
+# 인지 결과로 집기 (pick_test -p source:=perception, perception_adapter.py)
+#   /perception/objects (packing_interfaces/srv/PerceptionObjects) 의 SceneObject → ItemSpec
+#   SceneObject.pose 는 m · 쿼터니언 (packing_interfaces README 규칙), 바닥면 중심이 아니라 물체 중심
+perception:
+  service: /perception/objects
+  timeout_s: 10.0
+  order_id: ''                   # 비워 두면 'pick_test'
+  min_confidence: 0.5            # 이보다 낮으면 집지 않음 [추정]
+  # 받아들일 좌표계 이름. 선반 좌표계 shelf = 로봇 BASE 로 가정 [제안: 통합 파트 확정 전]
+  accepted_frames: ['', 'shelf', 'base', 'base_link', 'world']
+  # 위치 확인: 물체 중심 Z 가 작업면 + 높이/2 에서 이만큼 넘게 다르면 경고만 (집기는 진행)
+  center_z_warn_mm: 30.0
+  # product_id 가 위 items 의 product_id 와 다를 때 찾아볼 이름 → 상품 DB 이름
+  #   통합 mock(mock_seed.json)은 옛 ID, 인지 YOLO 는 클래스 이름(peppero_almond) 을 보낼 수 있다
+  #   [확인됨: 계획 perception_map.py · integration_mock/config/mock_seed.json, 11-27]
+  product_aliases:
+    peppero_almond: pepero_almond   # YOLO 클래스 이름 [확인됨: best.pt]
+    pepero_box: pepero_almond       # 옛 ID
+    oreo: OREO_original             # [미정] 인지 클래스 이름 확정 후 수정
+    oreo_box: OREO_original
+    mychew: jelly_red               # [미정]
+    mychew_grape: jelly_red
+    monshell: pie                   # [미정]
+    monshell_box: pie
+    # 상품 DB ID (MongoDB Product.product_id, develop 11-27 15:21 이후 계획 /pack 이 보냄) [확인됨: db/seed/Product.json]
+    P001: pepero_almond
+    P002: OREO_original
+    P003: jelly_red
+    P004: pie
+
+# 손목 카메라로 집기 직전 보정 (pick_test -p vision:=on, vision_refine.py · wrist_camera.py)
+#   물건 위 '촬영 자세' 에서 깊이 영상 1장 → 작업대보다 높은 점을 위에서 본 높이 지도로 → 물건 윤곽 사각형
+#   → 실제 중심 · 회전으로 잡는 자세를 다시 계산. 크기 · 높이는 인지 · DB 값을 그대로 쓴다
+vision:
+  enabled: false                 # pick_test -p vision:=on 으로 켬
+  # [확인됨 11-27 16:58: Jazzy realsense2_camera rs_launch.py align_depth.enable:=true → 이름공간 /camera/camera]
+  #   팀 test/common/realsense.py 의 /camera/... 와 다름 (다른 launch 설정이면 바뀔 수 있음)
+  depth_topic: /camera/camera/aligned_depth_to_color/image_raw
+  info_topic: /camera/camera/color/camera_info
+  capture_timeout_s: 3.0
+  settle_s: 0.5                  # 촬영 자세에 멈춘 뒤 흔들림이 가라앉을 때까지
+  depth_unit_mm: 1.0             # 16UC1 깊이 1 = 1 mm (RealSense ROS 기본). 32FC1(m) 이면 자동으로 × 1000
+  # 촬영 자세: 물건 바로 위, 카메라가 작업면에서 이 높이가 되게 (팔 높이 한도를 넘으면 한도까지만)
+  camera_above_table_mm: 330.0   # D435i 최소 깊이 약 0.2 m [추정] → 물건 윗면과 0.2 m 넘게 떨어지게
+  min_camera_to_top_mm: 180.0    # 카메라 ~ 물건 윗면이 이보다 가까우면 촬영하지 않음 (VISION_FAILED)
+  # 보정 계산
+  grid_mm: 2.0                   # 위에서 본 높이 지도 한 칸
+  min_height_mm: 6.0             # 작업면보다 이만큼 높은 점만 물건으로 봄 (마이쮸 10 mm 보다 작게)
+  search_margin_mm: 40.0         # 인지 위치 둘레 (물건 반 대각선 + 이 값) 안만 찾음
+  min_points: 150                # 물건 점이 이보다 적으면 실패
+  # 인지 값과 이만큼 넘게 다르면 집지 않음 (다른 물건을 봤거나 인지 오차가 큼) [추정]
+  max_offset_mm: 30.0
+  max_yaw_diff_deg: 20.0
+  max_size_diff_mm: 25.0         # 윤곽 사각형 크기 vs DB 크기 (긴 변 · 짧은 변)
+  # Hand-Eye 보정 (손목 좌표계 → 카메라 좌표계, mm). 팀 ws/src/test/common/T_gripper2camera.npy 값 그대로
+  #   [확인됨: 2026-11-24 보정, 같은 그리퍼 · 카메라 장착] 카메라가 손끝 기준 Z −177 mm (손끝보다 뒤)에 있음
+  #   hand_eye_frame: 보정할 때 get_current_posx 가 준 좌표계. tcp(TCP 설정 상태) | flange(TCP 없음) [추정: tcp]
+  hand_eye_frame: tcp
+  # 카메라로 잰 점 높이에 더할 값 (mm). 스캔 로그 '작업대 높이 … 차이' 가 크면 그 반대 부호로 임시 보정.
+  #   11-28 15:25 실물 스캔: 작업대를 3.5 로 잼 (설정 34.5, 차이 −31.0) · 오레오 높이 22 (실제 50) → +31 [확인됨]
+  #   임시 보정. 원인 추정: Hand-Eye 보정 때 TCP 길이가 지금(206)과 약 30 mm 달랐음 [추정] → 보정 다시 하면 0 으로
+  z_correction_mm: 31.0
+  T_gripper2camera:
+    - [-0.999516680879596, 0.030969469183343944, 0.0027012260063088225, 31.770709538429266]
+    - [-0.03093525186238189, -0.9994505176174905, 0.011902647870827981, 76.68981324848014]
+    - [0.0030683604166567013, 0.011813331986668452, 0.9999255124016622, -176.92147693125412]
+    - [0.0, 0.0, 0.0, 1.0]
+
+# 계획 /pack 액션 서버 (pack_server.py, pack_plan.py)
+#   goal: PackingPlan (items 배열 순서 = 넣는 순서) / feedback: 지금 물건 · 단계 / result: 성공 · 실패 이유
+pack:
+  action_name: /pack
+  # 상자 위치: config = 위 box (사용자 실측) / plan = goal 의 box_pose (계획 planner.yaml 은 아직 임시값 0.45, −0.30)
+  box_frame: config
+  box_mismatch_warn_mm: 10.0     # 두 값이 이만큼 넘게 다르면 경고
+  # goal 상자 내부 크기가 위 box.inner_mm 와 이만큼 넘게 다르면 실행하지 않음 (계획이 다른 상자를 골랐음)
+  #   계획 DB 2-1호(B003) 내부 340 × 245 × 100 [확인됨: db/seed/Box.json]
+  box_size_tol_mm: 10.0
+  grip_width_warn_mm: 3.0        # 계획 쥐는 폭과 robot.yaml 크기 계산 폭이 이만큼 넘게 다르면 경고 (계획 check_tasks 는 1)
+  # 계획은 result 를 300 초 기다린 뒤 취소한다 (planner.yaml pack_timeout_s) → 그보다 먼저 멈추고 TIMEOUT 보고
+  timeout_s: 280.0
+  put_back_on_failure: true      # 쥔 채 실패하면 집은 자리에 다시 내려놓고 보고 (계획 부탁)
+  grasp_retry_other_side: false   # 2026-12-02: 쥔 폭이 안 맞으면 벌리고 위로 뺀 뒤 다른 변으로 한 번 더 (실제 로봇은 제어 파트와 논의 뒤)
+  home_after_goal: true          # goal 이 끝나면 (성공 · 실패) home 으로. 취소면 움직이지 않음
+  home_after_cancel: false       # 취소 · 정지 뒤에도 위로 든 뒤 home (2026-12-02 추가). 실제 로봇은 [제어 파트와 정할 것: 사람이 멈춘 뒤 저절로 움직임]
+  fail_lift_mm: 150.0            # 실패했을 때 home 전에 먼저 위로 드는 높이 (2026-12-01) [확인 필요: 실물]
+  fail_lift_mm_s: 50.0           # 그때 속도
+
+# 실행 기록 (run_log.py): pick_test 1회 · pack_server goal 1개마다 한 줄 → <dir>/<날짜>.log
+#   일일정리에서 실행 횟수 · 성공 / 실패를 셀 때 씀. dir 의 부모 폴더가 없으면 ~/.ros/robot_control_runs
+#   (일일정리 폴더는 개인 보관용이라 git 에 올리지 않음)
+run_log:
+  enabled: true
+  dir: ~/ws_cobot2_pjt/cobot2/history/history_제어/일일정리/run_log
+
+# 카메라로 집기 (pick_test -p source:=camera, camera_scan.py · scan_runner.py)
+#   관찰 자세에서 컬러 · 깊이 1장 → YOLO 분할 → 마스크 안 깊이 점(포인트클라우드)으로 물건 중심 · 방향
+#   YOLO 는 가상환경 ~/.venvs/yolo 에만 있음 → ~/.venvs/yolo/bin/python -m robot_control.pick_test ... 로 실행
+camera_scan:
+  model_path: ~/yolo_models/v6/best.pt    # 인지 파트 train_v6 (4종, mAP50 0.78) [확인됨: 클래스 4종]
+  color_topic: /camera/camera/color/image_raw
+  # 관찰 자세 (둘 중 하나)
+  #   observe_posx 가 있으면: home → movejx 로 이 TCP 자세 (기본)
+  #     계산값 [추정]: 카메라를 과자 3개 가운데 (600, −185) 위 작업대 430 mm 에, 손목 180° (카메라 반대편)
+  #     → 실제 D435i 내부값(fx 909, 1280×720)으로 오레오 · 빼빼로 · 마이쮸 (robot.yaml items 자리) 가 모두 화면 안
+  #     [확인 필요] 실물에서 rqt_image_view 로 세 개가 다 보이는지
+  #   observe_posx 가 비면: observe_j 로 movej → BASE observe_shift_mm 만큼 movel
+  #     (팀원 test/인식후집기/observe_pick.py: 홈 → J6 +180° → +x 100 mm. TCP 약 (467, 3, 219) 라
+  #      우리 배치에서는 과자들이 화면 밖일 가능성이 큼 [계산])
+  observe_posx: [568.2, -108.3, 287.6, 180.0, 180.0, 0.0]
+  observe_j: [0.0, 0.0, 90.0, 0.0, 90.0, 180.0]
+  observe_shift_mm: [100.0, 0.0, 0.0]
+  conf_min: 0.6             # YOLO 신뢰도 (팀원 코드와 같음)
+  edge_margin_px: 10        # 물건 상자가 화면 가장자리에서 이만큼 떨어져야 '다 보임'
+  stable_frames: 5          # 같은 목록이 이만큼 연속이면 그 장을 씀 (팀원 코드 10, YOLO CPU 약 0.2 초/장)
+  max_frames: 40            # 이만큼 찍어도 안정되지 않으면 실패
+  mask_erode_px: 3          # 마스크 경계를 이만큼 줄임 (경계 깊이는 튐)
+  min_points: 200           # 물건 하나에 깊이 점이 이보다 적으면 못 잰 것으로 봄
+  size_tol_mm: 30           # 위에서 본 윤곽 vs robot.yaml 크기가 이만큼 넘게 다르면 집지 않음
+  height_tol_mm: 20         # 잰 높이 vs robot.yaml 높이가 이만큼 넘게 다르면 집지 않음 (세워짐 · 쌓임)
+  save_images: true         # 인식 사진을 실행 기록 폴더 scan/ 에 저장
+
+# 세워진 물건을 눕힌 계획대로 담기 (2026-12-02, tip_motion.py). 실물은 멈춤턱 · 밀기 검증 전이라 꺼 둠
+tipping:
+  enabled: false
+  mode: auto                 # auto = 상자 안 밀어 눕히기(E) 자리가 있으면 E, 없으면 작업대 멈춤턱(B) / station / in_box
+  stopper_xy_mm: [360.0, 10.0]   # [추정] 작업대 멈춤턱 앞면 위 한 점 (BASE)
+  push_deg: 0.0              # 작업대에서 미는 방향 (BASE 각도, 0 = +X)
+  stopper_h_mm: 5.0
+  push_height_ratio: 0.75
+  finger_half_mm: 12.0
+  approach_mm: 20.0
+  push_margin_mm: 15.0
+  above_mm: 40.0

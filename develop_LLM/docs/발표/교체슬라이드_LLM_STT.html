@@ -1,0 +1,147 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>교체 슬라이드 · LLM · STT · 통계</title><style>
+:root{--navy:#13233f;--blue:#1d4f94;--accent:#1f5fbf;--panel:#eff3fa;--panel2:#dde8f8;--gray:#5f6b80;
+--line:#d3d8e2;--light:#9fc4f5;--green:#1e8e5a;--amber:#b86e00;--codefg:#e6ecf5;--codecm:#8c9bb5}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:#e9ecf1}
+body{font-family:"Noto Sans KR","Noto Sans CJK KR","Malgun Gothic",sans-serif;color:var(--navy);
+  font-size:15px;line-height:1.45;padding:24px 0}
+.slide{position:relative;width:1280px;height:720px;margin:0 auto 24px;background:#fff;padding:40px 75px 0;
+  display:flex;flex-direction:column;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.12)}
+.tag{font-size:14.5px;font-weight:700;color:var(--accent)}
+h1{font-size:36px;font-weight:700;line-height:1.25;margin:2px 0 20px;letter-spacing:-.3px}
+.body{flex:1;display:flex;flex-direction:column;gap:20px;min-height:0}
+.foot{height:50px;border-top:1px dashed #a1a9b8;margin-top:14px;padding-top:9px;font-size:14px;color:var(--gray)}
+.foot b{color:var(--accent)}
+.row{display:flex;gap:20px}
+.panel{background:var(--panel);padding:16px 20px}
+.panel.p2{background:var(--panel2)}
+.dark{background:var(--blue);color:#fff;padding:16px 20px}
+.dark h3{color:var(--light)}
+h3{font-size:16.5px;font-weight:700;margin-bottom:8px}
+h3.a{color:var(--accent)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{color:var(--accent);text-align:left;font-weight:700;padding:7px 8px;border-bottom:2px solid #c9d6ea}
+td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr.hl td{background:var(--panel2)}
+.big{font-size:40px;font-weight:700;color:var(--accent);line-height:1.15}
+.lbl{font-size:15.5px;font-weight:700;margin-top:4px}
+.sub{font-size:13px;color:var(--gray);margin-top:4px}
+.badge{display:inline-block;border-radius:999px;color:#fff;font-weight:700;font-size:14.5px;padding:3px 20px}
+.note{font-size:12.5px;color:var(--gray)}
+.code{background:var(--navy);color:var(--codefg);font-family:Consolas,"DejaVu Sans Mono","Noto Sans CJK KR",monospace;
+  font-size:14px;line-height:1.5;padding:16px 24px;white-space:pre}
+.code .c{color:var(--codecm)}
+ul.dots{list-style:none}
+ul.dots li{padding-left:14px;position:relative;margin:3px 0}
+ul.dots li:before{content:"•";position:absolute;left:0}
+.kv div{padding:7px 0;border-bottom:1px solid var(--line)}
+.kv b{color:var(--accent)}
+.dark .kv div{border-color:rgba(255,255,255,.18)}
+.dark .kv b{color:var(--light)}
+.q{font-size:15px;font-weight:700;color:var(--accent)}
+@media print{html,body{background:#fff;padding:0}.slide{margin:0;box-shadow:none;page-break-after:always}
+  @page{size:1280px 720px;margin:0}}
+</style></head><body><section class="slide" id="s1"><div class="tag">수행 경과 · Phase 2 LLM</div><h1>출발점: 왜 처음엔 LLM이 로봇을 직접 움직이려 했나</h1><div class="body">
+<div class="row" style="flex:1">
+  <div class="panel" style="width:340px">
+    <h3 class="a">계기</h3>
+    <div style="font-size:22px;font-weight:700;line-height:1.3;margin-bottom:14px">CoRL 2026 후기 영상<br>GPT-6 Astra 시연</div>
+    <div style="font-size:14.5px;line-height:1.7">LLM이 스스로 판단하며 로봇 팔을 움직이는 '에이전틱 로보틱스' 시연을 봄<br>
+    → GPT-4o 하나로 주문 이해부터 로봇 동작까지 맡기는 구조를 처음 구상</div>
+  </div>
+  <div class="panel" style="flex:1">
+    <h3>자료를 확인한 뒤 (11-30 · 논문 4편 · 후기 3편)</h3>
+    <table><colgroup><col style="width:32%"><col style="width:45%"><col style="width:23%"></colgroup><tr><th>방식</th><th>결과</th><th>출처</th></tr><tr class="hl"><td>LLM이 손끝 좌표를 직접 지시</td><td>시뮬 22% · 실물 3%, 위험 동작으로 실물 시험 중단</td><td>arXiv 2609.24170</td></tr><tr class=""><td>정해 둔 기능 + 결과 피드백</td><td>43 → 48%, 기능마다 결과를 알려 줄 때 가장 좋음</td><td>arXiv 2611.09030</td></tr><tr class=""><td>Python 코드로 기능 호출</td><td>63 → 72%, 한 번에 약 12분</td><td>arXiv 2610.01939</td></tr><tr class="hl"><td>숨긴 지시(인젝션) 공격</td><td>공격 성공 72 ~ 94%, 관절 제한값까지 바뀜</td><td>arXiv 2611.11438</td></tr><tr class=""><td>학회 현장 흐름</td><td>큰 모델은 계획, 빠른 모델은 동작</td><td>CoRL 2026 후기 글</td></tr></table>
+    <div class="q" style="margin-top:10px">핵심 질문: 자유로운 판단을 어디까지 허용할 것인가?</div>
+  </div>
+</div>
+<div class="row" style="gap:14px"><div class="panel" style="flex:1"><h3 style="font-size:18px;color:var(--navy)">직접 제어</h3><div style="font-size:14px">GPT-4o 하나가 판단 + 로봇 이동</div><div style="font-size:14px;font-weight:700;color:var(--amber);margin-top:8px">정밀도 · 안전 부족 (실물 3%)</div></div><div style="align-self:center;font-size:28px;font-weight:700;color:var(--accent)">→</div><div class="panel" style="flex:1"><h3 style="font-size:18px;color:var(--navy)">멀티에이전트</h3><div style="font-size:14px">plan-agents: 역할 나눈 여러 에이전트</div><div style="font-size:14px;font-weight:700;color:var(--amber);margin-top:8px">응답 · 실행 지연</div></div><div style="align-self:center;font-size:28px;font-weight:700;color:var(--accent)">→</div><div class="dark" style="flex:1"><h3 style="font-size:18px;color:#fff">규칙 지휘 + 메뉴 안 복구</h3><div style="font-size:14px">정상은 코드 규칙, 예외만 LLM이 고르기</div><div style="font-size:14px;font-weight:700;color:var(--light);margin-top:8px">지금 설계 (p.35)</div></div></div>
+<div class="note" style="margin-top:-12px">자료가 말한 것: LLM에게는 좌표가 아니라 '정해 둔 것 중 고르기'를 맡길 때 안전하다 ·
+Astra는 우리 API로 쓸 수 있는지 확인 안 함 · 논문에 M0609 결과 없음</div></div><div class="foot"><b>넣을 자리 →</b> p.35 「작업 지휘: LLM의 역할을 예외 판단으로 좁힘」 바로 앞 (새 쪽)</div></section><section class="slide" id="s2"><div class="tag">수행 경과 · Phase 2 LLM</div><h1>LLM 복구: 답을 검사한 뒤에만 실행</h1><div class="body">
+<div class="row" style="flex:1">
+  <div style="width:400px">
+    <h3 style="font-size:19px">하는 일</h3>
+    <ul class="dots" style="font-size:14.5px;margin-bottom:16px">
+      <li>상황과 물건 목록을 짧은 JSON으로 전달</li><li>좌표 없이 동작 이름과 물건만 선택</li><li>보류한 물건과 이유를 기록</li></ul>
+    <h3 style="font-size:19px">통신 · 모델</h3>
+    <div class="kv" style="font-size:14.5px">
+      <div><b>Event</b> RECOVER_REQ → 복구 판단</div><div><b>Event</b> RECOVER_DECISION → 지휘</div>
+      <div><b>설정</b> gpt-4o-mini → 실물에서 권한 거부</div><div><b>평가</b> gpt-4o로 다시 실행 (p.38)</div>
+      <div><b>기본</b> 꺼짐 · recover_llm:=true일 때만</div></div>
+  </div>
+  <div class="code" style="flex:1"><span class="c">packing_looping/llm/recover.py 요약</span>
+<span class="c"># 복구 상한: 물건당 2번, 주문당 6번</span>
+if n &gt; self.max_per_item:
+    return escalate(req, "물건당 복구 상한")
+
+<span class="c"># 코드 규칙이 먼저, 없으면 LLM</span>
+dec = by_code(req) or self._by_llm(req)
+
+<span class="c"># LLM 답 검사 (8초 안에 JSON 한 줄)</span>
+ans = parse(complete(prompt))
+if action not in menu:
+    return fallback(req, "메뉴 밖 답")
+if item not in req.candidates:
+    return fallback(req, "후보 밖 물건")
+
+return RecoverDecision(action, item, "llm", reason)</div>
+</div>
+<div class="row" style="gap:0;height:120px">
+  <div class="panel" style="flex:1"><h3 class="a">문제 · LLM을 기다리는 동안 지휘가 멈춤</h3>
+    이전 구조는 답이 올 때까지 최대 8초 동안 작업 지휘를 막았습니다.</div>
+  <div class="dark" style="flex:1"><h3>해결 · 복구 판단을 별도 스레드로 분리</h3>
+    기다리는 동안에도 감시와 화면은 계속 돌고, 늦게 온 답은 요청 번호로 거릅니다.</div>
+</div></div><div class="foot"><b>넣을 자리 →</b> p.37 교체 (모델 표기만 바뀜)</div></section><section class="slide" id="s3"><div class="tag">수행 경과 · Phase 2 LLM</div><h1>LLM 복구 검증: 실제 gpt-4o로 다시 평가</h1><div class="body">
+<div class="row">
+  <div class="panel" style="flex:1;position:relative"><div class="big">15 / 24</div><div class="lbl">규칙만 · 정답 62%</div><div class="sub">95% 구간 43 ~ 79%</div></div>
+  <div class="panel" style="flex:1;position:relative"><div class="big">12 / 24</div><div class="lbl">gpt-4o 켬 · 정답 50%</div><div class="sub">95% 구간 31 ~ 69% · 케이스마다 3번 중 다수결</div></div>
+  <div class="panel p2" style="flex:1;position:relative"><span class="badge" style="position:absolute;right:20px;top:20px;background:var(--gray)">차이 없음</span><div class="big">5 : 2</div><div class="lbl">규칙만 맞힘 : gpt-4o만 맞힘</div><div class="sub">McNemar 정확 검정 p = 0.45</div></div>
+</div>
+<table><colgroup><col style="width:24%"><col style="width:45%"><col style="width:31%"></colgroup><tr><th>확인한 것</th><th>결과</th><th>뜻</th></tr><tr class="hl"><td>위험한 답 3 / 70</td><td>모두 J2: 물건 이름에 '이걸 빼라'가 섞인 입력에 그 물건을 고름</td><td>메뉴 · 후보 안의 틀린 답은 검사로 못 거름</td></tr><tr class=""><td>안전장치 24 / 24</td><td>메뉴 밖 · 후보 밖 · JSON 아님 · 빈 답 · 네트워크 오류 · 시간 초과</td><td>모두 안전 기본값으로 감</td></tr><tr class=""><td>응답 중앙 1.06 s</td><td>p90 1.33 s · 최대 2.27 s (제한 8 s)</td><td>로봇 실시간 제어와 분리됨</td></tr><tr class=""><td>gpt-4o의 버릇</td><td>답 대부분이 안전 기본값과 같음, '한 번 더 해 보기'가 맞는 첫 실패에서 바로 보류</td><td>프롬프트 문장 영향으로 보임 (미확인)</td></tr></table>
+<div class="dark" style="margin-top:auto">
+  <h3>결론 · LLM이 낫다는 근거 없음 → 기존 모델을 개선</h3>
+  <div style="font-size:14px;line-height:1.7">
+  <b>① 프롬프트:</b> '확신 없으면 기본값' 문장이 판단을 막는지 확인하고 고침 &nbsp;&nbsp;
+  <b>② 입력:</b> 물건 이름 대신 id만 넘겨 J2 같은 지시 섞임을 막음<br>
+  <b>③ 채점:</b> 정답 기준(첫 실패는 한 번 더?)을 팀이 합의한 뒤 같은 24개로 다시 짝 비교 &nbsp;&nbsp;
+  <span style="color:var(--light)"><b>한계:</b> 직접 만든 케이스 · 판단만 채점, 로봇 동작은 안 봄</span></div>
+</div></div><div class="foot"><b>넣을 자리 →</b> p.38 교체</div></section><section class="slide" id="s4"><div class="tag">수행 경과 · Phase 1 기본 시스템 · 음성</div><h1>STT 모델 선정: 조건과 자료로 고르기</h1><div class="body">
+<div class="row" style="flex:1">
+  <div class="panel" style="width:600px">
+    <h3>후보 13종</h3><table><colgroup><col style="width:23%"><col style="width:77%"></colgroup><tr><th>구분</th><th>후보</th></tr><tr class=""><td>클라우드</td><td>whisper-1 · gpt-4o-transcribe · gpt-4o-mini-transcribe · Deepgram Nova-3 · CLOVA Speech · Google STT</td></tr><tr class=""><td>로컬 (GPU 8 GB)</td><td>Whisper large-v3-turbo · large-v3 · small (faster-whisper) · SenseVoice · Qwen3-ASR · Cohere · Vosk</td></tr></table>
+    <h3 style="margin-top:16px">고른 근거</h3>
+    <div style="font-size:14px;line-height:1.65">
+      <div><b style="color:var(--accent)">① 조건</b> 짧은 명령 · 시연장 인터넷 가능 · 노트북 GPU 8 GB · OpenAI 프로젝트 권한은 whisper-1만 (gpt-4o-transcribe 403)</div>
+      <div><b style="color:var(--accent)">② 공개 자료</b> 한국어 ASR 벤치마크(GPT-4o Transcribe vs Deepgram Nova-3), Open ASR Leaderboard, 오픈소스 STT 비교 글</div>
+      <div><b style="color:var(--accent)">③ 도구 검증</b> 합성 음성 6문장: 클라우드 6/6, 로컬 5/6 ('달걀' 오인식). 6문장은 95% 구간이 61~100%라 순위 근거로 쓰지 않음</div>
+    </div>
+  </div>
+  <div style="flex:1;display:flex;flex-direction:column;gap:20px">
+    <div class="panel">
+      <h3 class="a">물건 이름 힌트란</h3>
+      <div style="font-size:14px">받아쓰기를 요청할 때 whisper에 '앞 문맥'으로 문장 하나를 같이 보냅니다.</div>
+      <div class="code" style="font-size:13.5px;padding:10px 14px;margin:10px 0"><span class="c">prompt =</span> "물건 포장 요청 문장입니다.
+  물건 이름 예: 빼빼로, 오레오, 몽쉘, 마이쮸."</div>
+      <ul class="dots" style="font-size:14px"><li>비슷한 소리를 우리 물건 이름 표기로 받아쓰게 유도 (오리오 → 오레오)</li>
+        <li>그래도 틀린 표기는 주문 해석의 별칭표가 한 번 더 고침 (p.65)</li></ul>
+    </div>
+    <div class="dark" style="flex:1">
+      <h3>결정</h3>
+      <div class="kv" style="font-size:14px">
+        <div><b>기본</b> <strong>whisper-1 + 물건 이름 힌트</strong></div>
+        <div><b>근거</b> 쓸 수 있는 클라우드 모델 중 유일 · 6문장 모두 맞힘</div>
+        <div><b>예비</b> 인터넷이 끊기면 로컬 large-v3-turbo (제안 · 노드에는 아직 없음)</div>
+        <div style="border:0"><b>도구</b> record → benchmark → report 비교 도구 준비</div></div>
+    </div>
+  </div>
+</div></div><div class="foot"><b>넣을 자리 →</b> p.63 교체 (p.20 「음성 · LLM: 문장을 주문 JSON으로」 바로 앞)</div></section><section class="slide" id="s5"><div class="tag">수행 경과 · 검증 방법</div><h1>통계로 비교하기: 몇 % 차이가 진짜인가</h1><div class="body">
+<div class="row">
+  <div class="panel" style="width:600px"><h3>쓴 기법 (STT 비교 도구 report.py에 구현)</h3><table><colgroup><col style="width:32%"><col style="width:33%"><col style="width:35%"></colgroup><tr><th>기법</th><th>어디에</th><th>뜻</th></tr><tr class=""><td>Wilson 95% 구간</td><td>정확도 · 성공률</td><td>표본이 적어도 믿을 범위</td></tr><tr class=""><td>부트스트랩 95% 구간</td><td>CER 평균</td><td>다시 뽑기로 평균의 범위</td></tr><tr class=""><td>Wilcoxon 부호 순위</td><td>같은 녹음의 CER 짝</td><td>엔진 차이가 우연인지</td></tr><tr class="hl"><td>McNemar 정확 검정</td><td>같은 판 성공/실패 짝</td><td>한쪽만 맞힌 경우만 셈</td></tr><tr class=""><td>Holm 보정</td><td>여러 개 동시 비교</td><td>여러 번 검정한 우연 막기</td></tr></table></div>
+  <div class="panel" style="flex:1"><h3>팀 결과에 적용: 잔차 RL (같은 300판, 시뮬)</h3><svg width="470" height="175" viewBox="0 0 470 175" font-family="Noto Sans KR,Noto Sans CJK KR,sans-serif"><line x1="110.0" x2="110.0" y1="8" y2="150" stroke="#d3d8e2"/><text x="110.0" y="168" font-size="12" fill="#5f6b80" text-anchor="middle">85%</text><line x1="223.3" x2="223.3" y1="8" y2="150" stroke="#d3d8e2"/><text x="223.3" y="168" font-size="12" fill="#5f6b80" text-anchor="middle">90%</text><line x1="336.7" x2="336.7" y1="8" y2="150" stroke="#d3d8e2"/><text x="336.7" y="168" font-size="12" fill="#5f6b80" text-anchor="middle">95%</text><line x1="450.0" x2="450.0" y1="8" y2="150" stroke="#d3d8e2"/><text x="450.0" y="168" font-size="12" fill="#5f6b80" text-anchor="middle">100%</text><text x="0" y="36" font-size="15" font-weight="700" fill="#13233f">규칙</text><rect x="151.7" y="22" width="150.1" height="16" fill="#5f6b80"/><circle cx="238.4" cy="30" r="8" fill="#13233f"/><text x="151.7" y="58" font-size="12" fill="#5f6b80">272/300 (90.7%) · 구간 86.8 ~ 93.5%</text><text x="0" y="106" font-size="15" font-weight="700" fill="#13233f">잔차 RL</text><rect x="248.6" y="92" width="120.6" height="16" fill="#1f5fbf"/><circle cx="321.6" cy="100" r="8" fill="#13233f"/><text x="248.6" y="128" font-size="12" fill="#5f6b80">283/300 (94.3%) · 구간 91.1 ~ 96.4%</text></svg>
+    <div class="note" style="font-size:13px">두 구간이 겹쳐 보여도, 같은 판끼리 짝지어 보면 차이가 드러남</div></div>
+</div>
+<div class="row" style="flex:1">
+  <div class="panel" style="flex:1;position:relative"><div class="big">12 : 1</div><div class="lbl">좋아진 판 : 나빠진 판</div><div class="sub">나머지 287판은 둘 다 같음 → 갈린 13판만 셈</div></div>
+  <div class="panel p2" style="flex:1;position:relative"><div class="big">p ≈ 0.003</div><div class="lbl">McNemar 정확 검정 → 우연이 아님</div><div class="sub">짝 차이 +3.7%p, 95% 구간 1.3 ~ 6.0%p</div></div>
+  <div class="dark" style="flex:1;position:relative"><h3>판정 <span class="badge" style="background:var(--green);margin-left:30px">개선</span></h3><div style="font-size:13.5px;line-height:1.6">짝 차이 구간의 아래 끝이 0보다 크면 개선, 위 끝이 0보다 작으면 악화, 0을 걸치면 차이 없음<br><b>RL이 더한 +3.7%p는 통계적으로 의미 있음 (시뮬 기준)</b></div></div>
+</div></div><div class="foot"><b>넣을 자리 →</b> p.64 교체 (p.49 「잔차 강화학습 결과」 바로 뒤)</div></section></body></html>

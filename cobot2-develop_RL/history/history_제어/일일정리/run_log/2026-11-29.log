@@ -1,0 +1,23 @@
+2026-11-29 11:03:40 | pick_test | source=camera target=box item=oreo dry_run=true vision='' gripper_mode=modbus place_force='' tcp='' scan_pose=config | 계획만 (통과 1 · 거절 0) | 52.4 s
+2026-11-29 11:05:06 | pick_test | source=camera target=box item=oreo dry_run=false vision='' gripper_mode=modbus place_force='' tcp='' scan_pose=config | 성공 1/1 | 77.0 s
+2026-11-29 11:22:06 | pick_test | source=camera target=box item=oreo dry_run=false vision='' gripper_mode=modbus place_force='' tcp='' scan_pose=config | 성공 1/1 | 75.7 s
+2026-11-29 11:24:37 | pick_test | source=camera target=box item=all dry_run=false vision='' gripper_mode=modbus place_force='' tcp='' scan_pose=config | 중단: VISION_FAILED: 3 초 동안 컬러 · 깊이 · camera_info 를 다 못 받음 (토픽 ('/camera/camera/aligned_depth_to_color/image_raw', '/camera/camera/color/camera_info', '/camera/camera/color/image_raw')) | 16.8 s
+2026-11-29 11:25:49 | pick_test | source=camera target=box item=all dry_run=false vision='' gripper_mode=modbus place_force='' tcp='' scan_pose=config | 성공 2/2 | 109.2 s
+2026-11-29 11:34:28 | pick_test | source=camera target=box item=all dry_run=false vision='' gripper_mode=modbus place_force='' tcp='' scan_pose=config | 성공 2/2 | 108.3 s
+2026-11-29 11:51:13 | pick_test | source=camera target=box item=pepero dry_run=false vision='' gripper_mode=modbus place_force='' tcp='' scan_pose=config | 성공 1/1 | 79.2 s
+2026-11-29 11:55:45 | pick_test | source=camera target=box item=pepero dry_run=false vision='' gripper_mode=modbus place_force='' tcp='' scan_pose=config | 성공 1/1 | 76.3 s
+2026-11-29 12:00:55 | pick_test | source=camera target=box item=pepero dry_run=false vision='' gripper_mode=modbus place_force='' tcp='' scan_pose=config | 중단: VISION_FAILED: 3 초 동안 컬러 · 깊이 · camera_info 를 다 못 받음 (토픽 ('/camera/camera/aligned_depth_to_color/image_raw', '/camera/camera/color/camera_info', '/camera/camera/color/image_raw')) | 34.1 s
+2026-11-29 12:01:54 | pick_test | source=camera target=box item=pepero dry_run=false vision='' gripper_mode=modbus place_force='' tcp='' scan_pose=config | 성공 1/1 | 85.4 s
+2026-11-29 12:08:43 | pick_test | source=camera target=box item=pepero dry_run=false vision='' gripper_mode=modbus place_force='' tcp='' scan_pose=config | 성공 1/1 | 79.5 s
+2026-11-29 12:12:09 | pick_test | source=camera target=box item=pepero dry_run=false vision='' gripper_mode=modbus place_force='' tcp='' scan_pose=config | 성공 1/1 | 75.4 s
+2026-11-29 12:15:20 | pick_test | source=camera target=box item=pepero dry_run=false vision='' gripper_mode=modbus place_force='' tcp='' scan_pose=config | 성공 1/1 | 69.6 s
+2026-11-29 12:25:39 | pick_test | source=camera target=box item=pepero dry_run=false vision='' gripper_mode=modbus place_force='' tcp='' scan_pose=config | 성공 1/1 | 69.6 s
+2026-11-29 12:46:41 | pack_server | order_id=SIM-20261129-124602 replan=0 items=1 dry_run=true vision=false | 성공 1/1 | 0.1 s
+2026-11-29 12:46:42 | pack_server | order_id=SIM-20261129-124602 replan=0 items=1 dry_run=true vision=false | 성공 1/1 | 0.1 s
+2026-11-29 13:53:25 | pick_test | source=camera target=box item=oreo dry_run=false vision='' gripper_mode=modbus place_force='' tcp='' scan_pose=config | 성공 1/1 | 81.6 s
+2026-11-29 15:16:18 | pack_server | order_id=SIM-20261129-151601 replan=0 items=1 dry_run=true vision=false | 성공 1/1 | 0.1 s
+2026-11-29 15:16:18 | pack_server | order_id=SIM-20261129-151601 replan=0 items=1 dry_run=true vision=false | 성공 1/1 | 0.0 s
+2026-11-29 16:29:10 | pack_server | order_id=SIM-20261129-162905 replan=0 items=1 dry_run=true vision=false | 성공 1/1 | 0.0 s
+2026-11-29 16:29:10 | pack_server | order_id=SIM-20261129-162905 replan=0 items=1 dry_run=true vision=false | 성공 1/1 | 0.0 s
+2026-11-29 16:35:28 | pack_server | order_id=SIM-20261129-163522 replan=0 items=1 dry_run=false vision=false | 성공 1/1 | 31.9 s
+2026-11-29 16:36:02 | pack_server | order_id=SIM-20261129-163522 replan=0 items=1 dry_run=false vision=false | 성공 1/1 | 38.6 s

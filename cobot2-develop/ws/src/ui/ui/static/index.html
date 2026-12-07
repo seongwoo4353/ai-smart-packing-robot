@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cobot2 · Phase 1 포장 UI</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --line:#e3e6ea; --ink:#1c2430; --mute:#6b7480;
+          --blue:#2563eb; --green:#059669; --red:#dc2626; --amber:#d97706;
+          /* 상태 (아이콘 + 글자와 같이 씀, 색만으로 뜻을 전하지 않음) */
+          --st-ok:#0aac23; --st-warn:#fbb315; --st-err:#dc3c3d;
+          /* 그래프: 차트 면 · 글자 · 격자 · 계열 1~3 */
+          --surface-1:#ffffff; --text-primary:#191919; --text-secondary:#666666; --grid:#e7e7e7;
+          --series-1:#257de0; --series-2:#f47230; --series-3:#00b894; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, "Noto Sans KR", sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:12px 22px; background:var(--ink); color:#fff; display:flex; gap:16px; justify-content:space-between; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; font-weight:600; }
+  .tabs button { background:transparent; color:#cbd5e1; border:1px solid #3b4656; padding:6px 14px; border-radius:6px; cursor:pointer; font-size:14px; }
+  .tabs button.on { background:#fff; color:var(--ink); border-color:#fff; }
+  .statusbar { display:flex; flex-wrap:wrap; gap:8px; padding:10px 22px; background:#fff; border-bottom:1px solid var(--line); font-size:14px; }
+  .chip { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:14px; background:#f1f3f5; }
+  .ico { display:inline-flex; width:18px; height:18px; border-radius:50%; align-items:center; justify-content:center; font-size:11px; font-weight:700; color:#fff; flex:none; }
+  .ico.ok { background:var(--st-ok); } .ico.warn { background:var(--st-warn); color:#0b0b0b; } .ico.error { background:var(--st-err); } .ico.none { background:#9aa3ad; }
+  main { padding:16px 22px; }
+  .grid2 { display:grid; grid-template-columns: 380px 1fr; gap:16px; }
+  @media (max-width: 960px) { .grid2 { grid-template-columns: 1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
+  .card h2 { font-size:14px; margin:0 0 12px; color:var(--mute); font-weight:600; display:flex; justify-content:space-between; align-items:center; }
+  .ready { display:flex; gap:14px; align-items:center; padding:16px; border-radius:10px; margin-bottom:16px; border:1px solid var(--line); background:#fff; }
+  .ready .big { font-size:22px; font-weight:700; }
+  .ready.ok { border-color:#9fe3ab; background:#effbf1; } .ready.no { border-color:#f3b4b4; background:#fff5f5; }
+  .ready ul { margin:4px 0 0; padding-left:18px; color:var(--mute); font-size:13px; }
+  .tiles { display:grid; grid-template-columns: repeat(4, 1fr); gap:12px; margin-bottom:16px; }
+  @media (max-width: 700px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+  .tile { background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .tile .n { font-size:28px; font-weight:700; } .tile .l { color:var(--mute); font-size:13px; }
+  button.main { width:100%; padding:14px; font-size:16px; border:0; border-radius:8px; background:var(--blue); color:#fff; cursor:pointer; }
+  button.main:disabled { background:#9db4ee; cursor:not-allowed; }
+  .row { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
+  .row button, button.sm { flex:1; padding:9px 10px; border-radius:8px; border:1px solid var(--line); background:#fff; cursor:pointer; font-size:14px; }
+  button.sm { flex:none; padding:5px 10px; font-size:13px; }
+  button:disabled { opacity:.55; cursor:not-allowed; }
+  .stop { color:var(--red); border-color:#f3b4b4 !important; }
+  button.estop { background:var(--red); color:#fff; border:0; font-weight:700; }
+  .msg { margin-top:10px; font-size:13px; color:var(--mute); min-height:18px; }
+  textarea, input[type=text], input[type=password], select { font-family: ui-monospace, monospace; font-size:13px; border:1px solid var(--line); border-radius:6px; padding:6px; }
+  textarea { width:100%; height:56px; }
+  .say { font-size:22px; font-weight:600; padding:6px 0 2px; min-height:34px; }
+  .stt { color:var(--mute); font-size:14px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td, th { padding:6px 4px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+  th { color:var(--mute); font-weight:600; font-size:13px; }
+  .tag { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; background:#eef0f3; }
+  .k-start, .k-done { background:#d1fae5; color:var(--green); } .k-wake { background:#dbeafe; color:var(--blue); }
+  .k-clarify, .k-count_mismatch, .k-not_order, .k-reset { background:#fef3c7; color:#92400e; }
+  .k-alert, .k-error, .k-stop, .k-cancel { background:#fee2e2; color:var(--red); }
+  .log { max-height:360px; overflow:auto; }
+  /* 적재 계획 확인 (표 + 네/아니오). 그림은 3D 화면 */
+  .plan.ask { border-color:var(--blue); box-shadow:0 0 0 2px #dbe7ff; }
+  /* 3D 화면 (scene3d.js): 인식 장면 + 적재 계획 + 개략 경로 */
+  .v3dwrap { position:relative; }
+  #view3d { width:100%; height:440px; border:1px solid var(--line); border-radius:6px; overflow:hidden; background:#f4f6f8; }
+  .v3dbar { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin:8px 0 0; font-size:13px; }
+  .v3dbar label { display:flex; gap:4px; align-items:center; }
+  .v3dbar input[type=range] { width:140px; }
+  #v3dImg { position:absolute; right:8px; top:8px; width:200px; border:2px solid #fff; border-radius:6px;
+            box-shadow:0 1px 6px rgba(0,0,0,.25); cursor:zoom-in; background:#000; }
+  #v3dImg.big { width:min(720px, 92%); cursor:zoom-out; }
+  .plan .q { font-size:16px; font-weight:600; margin:10px 0 4px; }
+  .plan .yes { background:var(--blue); color:#fff; border:0; } .plan .no { color:var(--red); }
+  .log div { padding:6px 0; border-bottom:1px dashed var(--line); font-size:14px; }
+  .log time { color:var(--mute); font-size:12px; margin-right:6px; }
+  .hint { color:var(--mute); font-size:12px; }
+  .banner { padding:10px 14px; border-radius:8px; margin-bottom:12px; font-size:14px; }
+  .banner.warn { background:#fff7e0; border:1px solid #f5d27a; } .banner.err { background:#fff5f5; border:1px solid #f3b4b4; }
+  .confirm label { display:flex; gap:8px; align-items:center; padding:8px 0; border-bottom:1px dashed var(--line); font-size:15px; }
+  .confirm input { width:18px; height:18px; }
+  .nodes { display:flex; flex-wrap:wrap; gap:6px; }
+  .nodes button { font-family: ui-monospace, monospace; font-size:12px; padding:3px 8px; border:1px solid var(--line); border-radius:12px; background:#fff; cursor:pointer; }
+  .pval { width:100%; }
+  .hidden { display:none !important; }
+  /* 그래프 */
+  .viz-root { color-scheme: light; background:var(--surface-1); position:relative; }
+  .legend { display:flex; gap:14px; font-size:13px; color:var(--text-secondary); margin-bottom:4px; }
+  .legend i { display:inline-block; width:14px; height:2px; vertical-align:middle; margin-right:5px; border-radius:2px; }
+  .chart svg { display:block; width:100%; height:190px; overflow:visible; }
+  .chart .axis { fill:var(--text-secondary); font-size:11px; }
+  .chart .gl { stroke:var(--grid); stroke-width:1; }
+  .chart .endl { fill:var(--text-primary); font-size:11px; }
+  .tip { position:absolute; pointer-events:none; background:#fff; border:1px solid var(--line); border-radius:6px; padding:6px 8px; font-size:12px; box-shadow:0 2px 8px rgba(0,0,0,.08); color:var(--text-primary); white-space:nowrap; }
+  .tip b { font-weight:700; } .tip .sw { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px; }
+  .charts { display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+  @media (max-width: 960px) { .charts { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>음성 포장 시스템 · Phase 1</h1>
+  <div class="tabs"><button id="tabUser" class="on">사용자 모드</button> <button id="tabDev">개발자 모드</button></div>
+</header>
+<div class="statusbar" id="statusbar"></div>
+
+<!-- ================= 사용자 모드 ================= -->
+<main id="user">
+  <div class="ready" id="ready"></div>
+  <div class="tiles">
+    <div class="tile"><div class="n" id="tOrders">0</div><div class="l">오늘 주문</div></div>
+    <div class="tile"><div class="n" id="tDone">0</div><div class="l">적재 완료</div></div>
+    <div class="tile"><div class="n" id="tFailed">0</div><div class="l">실패 · 취소</div></div>
+    <div class="tile"><div class="n" id="tBox">-</div><div class="l">마지막 상자</div></div>
+  </div>
+  <div class="card">
+    <h2>3D 보기 · 인식 · 적재 계획 · 이동 경로 <span class="tag" id="v3dSrc">인식 장면 없음</span></h2>
+    <div class="v3dwrap">
+      <div id="view3d" role="img" aria-label="로봇 기준 3D 화면: 포인트클라우드, 인식한 물건, 상자와 적재 계획, 이동 경로"></div>
+      <img id="v3dImg" class="hidden" alt="YOLO 인식 사진 (누르면 크게)" onclick="this.classList.toggle('big')">
+    </div>
+    <div class="v3dbar">
+      <label><input type="checkbox" id="v3d_points" checked> 포인트클라우드</label>
+      <label><input type="checkbox" id="v3d_objects" checked> 인식 상자</label>
+      <label><input type="checkbox" id="v3d_plan" checked> 상자 · 적재 계획</label>
+      <label><input type="checkbox" id="v3d_path" checked> 이동 경로</label>
+      <label>순서 <input type="range" id="v3dStep" min="0" max="0" value="0"> <span id="v3dStepTxt">-</span></label>
+      <button id="v3dPlay">경로 재생</button>
+      <button id="v3dFit">화면 맞춤</button>
+    </div>
+    <div class="hint">마우스: 왼쪽 끌기 = 돌리기 · 오른쪽 끌기 = 옮기기 · 휠 = 확대. 초록 = 집을 물건, 빨강 = 제외한 인식. 좌표는 로봇 베이스 기준 (빨강 x · 초록 y · 파랑 z 축). <span id="v3dPath"></span></div>
+  </div>
+  <div class="card plan" id="planCard">
+    <h2>적재 계획 <span class="tag" id="planTag">-</span></h2>
+    <div id="planBody">아직 계획이 없습니다.</div>
+    <div id="planAsk" class="hidden">
+      <div class="q">이대로 작업을 수행할까요?</div>
+      <div class="row">
+        <button class="yes" onclick="planConfirm(true)">네, 시작</button>
+        <button class="no" onclick="planConfirm(false)">아니오, 취소</button>
+      </div>
+    </div>
+    <div class="msg" id="planMsg"></div>
+  </div>
+  <div class="grid2">
+    <section>
+      <div class="card">
+        <h2>음성 주문</h2>
+        <button class="main" id="listen">음성 주문 시작 (호출어 대기)</button>
+        <div class="row">
+          <button class="stop" onclick="cmd('stop')">정지</button>
+          <button onclick="cmd('cancel')">취소</button>
+        </div>
+        <div class="msg" id="msg"></div>
+      </div>
+      <div class="card">
+        <h2>주문 내용</h2>
+        <div id="order">아직 주문이 없습니다.</div>
+      </div>
+    </section>
+    <section>
+      <div class="card">
+        <h2>로봇 응답</h2>
+        <div class="say" id="say">-</div>
+        <div class="stt">들은 말: <span id="stt">-</span></div>
+      </div>
+      <div class="card">
+        <h2>기록</h2>
+        <div class="log" id="log"></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- ================= 개발자 모드 ================= -->
+<main id="dev" class="hidden">
+  <div class="card" id="login">
+    <h2>개발자 모드 PIN</h2>
+    <div class="row"><input type="password" id="pin" placeholder="PIN" style="flex:1"><button class="sm" id="loginBtn">들어가기</button></div>
+    <div class="msg" id="loginMsg"></div>
+  </div>
+  <div id="devBody" class="hidden">
+    <div id="devBanners"></div>
+    <div class="grid2">
+      <section>
+        <div class="card">
+          <h2>준비 상태 <span class="hint" id="healthAge"></span></h2>
+          <div id="devReady"></div>
+          <label class="hint" style="display:flex;gap:6px;align-items:center;margin-top:10px">
+            <input type="checkbox" id="override"> 점검 무시 (준비 안 돼도 주문 시작 허용 · 개발용)</label>
+        </div>
+        <div class="card confirm">
+          <h2>사람 확인 <button class="sm" id="resetConfirm">모두 해제</button></h2>
+          <div id="confirms"></div>
+          <div class="hint">주문 하나가 끝나거나 점검 오류가 생기면 자동으로 풀립니다. 실제 안전은 팬던트 · 비상정지 버튼이 맡습니다.</div>
+        </div>
+        <div class="card">
+          <h2>수동 조작</h2>
+          <div class="row">
+            <button class="estop" id="estop">멈춤</button>
+            <button onclick="devCmd('home')">홈으로</button>
+            <button onclick="devCmd('teach')">직접 교시</button>
+            <button onclick="devCmd('cancel')">적재 취소</button>
+          </div>
+          <div id="manualState" class="hint" style="margin-top:8px"></div>
+          <div class="msg" id="opMsg"></div>
+          <details style="margin-top:8px"><summary class="hint">다각도 촬영 · 영상 (터미널에서 실행)</summary>
+<pre style="font-size:12px;white-space:pre-wrap">cd ws/src/test/다각도촬영
+python3 multiview_capture.py      # 사진
+python3 multiview_video.py        # 영상</pre></details>
+          <div class="hint">음성으로도 됩니다: "멈춰" · "홈으로" · "직접 교시" · "취소". 버튼과 음성 모두 <code>/voice/command</code> → <code>manual_control</code> 노드가 실행합니다. 적재 중에는 홈으로 가지 않으니 먼저 멈추세요.</div>
+        </div>
+        <div class="card">
+          <h2>테스트용: 선반 위 수량 (인지 노드 대신)</h2>
+          <textarea id="inv">{"빼빼로": 2, "오레오": 1}</textarea>
+          <div class="row"><button onclick="setInv()">수량 적용</button></div>
+        </div>
+      </section>
+      <section>
+        <div class="card">
+          <h2>자동 점검</h2>
+          <table><thead><tr><th></th><th>항목</th><th>상태</th><th>내용</th></tr></thead><tbody id="checks"></tbody></table>
+        </div>
+        <div class="card">
+          <h2>그래프 (최근 5분) <button class="sm" id="tableToggle">표로 보기</button></h2>
+          <div class="charts">
+            <div><div class="hint" style="margin-bottom:4px">토픽 주기 (Hz)</div><div class="viz-root chart" id="chartHz"></div></div>
+            <div><div class="hint" style="margin-bottom:4px">CPU · 메모리 (%)</div><div class="viz-root chart" id="chartSys"></div></div>
+          </div>
+          <div id="metricTable" class="hidden" style="max-height:260px;overflow:auto;margin-top:10px"></div>
+        </div>
+      </section>
+    </div>
+    <div class="grid2">
+      <section>
+        <div class="card">
+          <h2>노드 상태</h2>
+          <table><tbody id="expNodes"></tbody></table>
+          <div class="hint" style="margin:10px 0 6px">실행 중인 노드 전체 (누르면 파라미터를 엽니다)</div>
+          <div class="nodes" id="allNodes"></div>
+        </div>
+        <div class="card">
+          <h2>시스템 이벤트</h2>
+          <div class="log" id="sysEvents"></div>
+        </div>
+      </section>
+      <section>
+        <div class="card">
+          <h2>노드 파라미터</h2>
+          <div class="row" style="margin-top:0">
+            <select id="paramNode" style="flex:1"></select>
+            <input type="text" id="paramFilter" placeholder="이름 거르기" style="flex:1">
+            <button class="sm" id="paramLoad">불러오기</button>
+          </div>
+          <div class="msg" id="paramMsg"></div>
+          <div style="max-height:420px;overflow:auto"><table><thead><tr><th>이름</th><th>타입</th><th>값</th><th></th></tr></thead><tbody id="params"></tbody></table></div>
+          <div class="hint">배열은 JSON 리스트로 입력 (예: <code>["db", "planner"]</code>). 바꾼 값은 노드를 다시 켜면 설정 파일 값으로 돌아갑니다.</div>
+        </div>
+        <div class="card">
+          <h2>UI 기록</h2>
+          <div class="log" id="devLog"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script type="importmap">{ "imports": { "three": "/static/three.module.min.js" } }</script>
+<script type="module" src="/static/scene3d.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const MODE = { simple: "그냥 적재", group: "같은 물체끼리" };
+const ICON = { ok: "✔", warn: "!", error: "✘", none: "?" };
+const LEVEL = { ok: "정상", warn: "주의", error: "오류", none: "모름" };
+const BAR = [["robot", "로봇 연결"], ["camera", "카메라"], ["db", "DB"], ["voice", "음성"], ["llm", "LLM"], ["mic", "마이크"]];
+let mode = "user", pin = sessionStorage.getItem("devPin") || "", devOk = false, showTable = false, paramsCache = [];
+
+async function post(url, body, dev) {
+  const h = { "Content-Type": "application/json" };
+  if (dev) h["X-Dev-Pin"] = pin;
+  const r = await fetch(url, { method: "POST", headers: h, body: JSON.stringify(body || {}) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.detail || r.statusText);
+  return j;
+}
+async function devGet(url) {
+  const r = await fetch(url, { headers: { "X-Dev-Pin": pin } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.detail || r.statusText); e.status = r.status; throw e; }
+  return j;
+}
+const ico = (lv) => `<span class="ico ${lv}" aria-hidden="true">${ICON[lv]}</span>`;
+
+// ---------- 공통: 상태 표시줄 ----------
+function drawStatusbar(s) {
+  const by = Object.fromEntries((s.checks || []).map(c => [c.key, c]));
+  $("statusbar").innerHTML = BAR.map(([k, label]) => {
+    const c = by[k], lv = c ? c.level : "none";
+    return `<span class="chip" title="${esc(c ? c.detail : "점검 노드 없음")}">${ico(lv)}${esc(label)} <span class="hint">${LEVEL[lv]}</span></span>`;
+  }).join("") + (s.check_alive ? "" : `<span class="chip">${ico("error")}시스템 점검 노드 없음</span>`);
+}
+
+// ---------- 사용자 모드 ----------
+async function cmd(c) { await post("/api/command", { cmd: c }); refresh(); }
+$("listen").onclick = async () => { const r = await post("/api/listen"); $("msg").textContent = r.message; refresh(); };
+
+function drawOrder(o) {
+  if (!o) return;
+  const items = o.items.length ? o.items.map(i => `<tr><td>${esc(i.name)}</td><td>${esc(i.count)}개</td></tr>`).join("")
+                               : `<tr><td colspan="2">선반 위 물건 전부</td></tr>`;
+  $("order").innerHTML = `<table><tr><th>물건</th><th>수량</th></tr>${items}</table>
+    <p>적재 방식: <b>${esc(MODE[o.mode] || o.mode)}</b> · 주문 ID: ${esc(o.order_id ?? "-")}</p>`;
+}
+function drawReady(el, s) {
+  const ok = s.ready;
+  const extra = !ok && s.can_start ? `<div class="hint">점검 무시 · 게이트 꺼짐 상태라 주문은 시작할 수 있습니다</div>` : "";
+  el.className = "ready " + (ok ? "ok" : "no");
+  el.innerHTML = `${ico(ok ? "ok" : "error")}<div><div class="big">${ok ? "준비 완료" : "준비 안 됨"}</div>
+    ${ok ? `<div class="hint">음성 주문을 시작할 수 있습니다</div>` :
+      `<ul>${s.reasons.slice(0, 4).map(r => `<li>${esc(r)}</li>`).join("")}</ul><div class="hint">개발자 모드에서 점검 · 사람 확인을 하세요</div>`}${extra}</div>`;
+}
+function drawLog(el, events) {
+  el.innerHTML = events.map(e =>
+    `<div><time>${esc(e.t)}</time><span class="tag k-${esc(e.kind)}">${esc(e.kind)}</span> ${esc(e.text)}</div>`).join("");
+}
+function drawPlan(s) {
+  const p = s.plan, card = $("planCard");
+  card.classList.toggle("ask", !!s.plan_pending);
+  $("planAsk").classList.toggle("hidden", !s.plan_pending);
+  if (!p) { $("planTag").textContent = "-"; $("planBody").textContent = "아직 계획이 없습니다."; return; }
+  $("planTag").textContent = `${p.box_label} 상자${p.is_replan ? " · 재계획" : ""}`;
+  const rows = p.items.map(i => `<tr><td>${i.seq}</td><td>${esc(i.name)}</td><td>${esc(i.orient)}${i.method ? " · " + esc(i.method) : ""}</td>
+    <td>${i.corner[2] > 0 ? `${i.corner[2]} mm 위` : "바닥"}</td></tr>`).join("");
+  $("planBody").innerHTML = `<table><tr><th>순서</th><th>물건</th><th>놓는 방향</th><th>높이</th></tr>${rows}</table>
+    <div class="hint">상자 안쪽 ${p.inner.map(v => Math.round(v)).join(" × ")} mm · 공간 활용 ${(p.util * 100).toFixed(0)}% · 배치 모습은 위 3D 보기</div>`;
+}
+async function planConfirm(ok) {
+  const r = await post("/api/plan/confirm", { confirm: ok });
+  $("planMsg").textContent = r.message; refresh();
+}
+function drawUser(s) {
+  drawReady($("ready"), s);
+  $("tOrders").textContent = s.stats.orders;
+  $("tDone").textContent = s.stats.orders_done ?? s.stats.done;   // 끝난 주문 수 (물건마다 goal 이라 done 은 물건 수)
+  $("tFailed").textContent = s.stats.failed + s.stats.canceled;
+  $("tBox").textContent = s.stats.last_box ?? "-";
+  $("listen").disabled = s.listening || !s.can_start;
+  $("listen").textContent = s.listening ? "듣는 중…" : (s.can_start ? "음성 주문 시작 (호출어 대기)" : "준비가 안 돼 시작할 수 없음");
+  $("stt").textContent = s.last_stt || "-";
+  const lastSay = s.events.find(e => e.kind !== "ui" && e.kind !== "voice_result");
+  $("say").textContent = lastSay ? lastSay.text : "-";
+  drawOrder(s.last_order);
+  drawPlan(s);
+  drawLog($("log"), s.events);
+}
+
+// ---------- 그래프 (SVG 선 그래프, 십자선 + 툴팁) ----------
+const WINDOW_S = 300;
+function niceMax(v) { if (!(v > 0)) return 10; const p = Math.pow(10, Math.floor(Math.log10(v))); for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= v) return m * p; return 10 * p; }
+function lineChart(el, data, series, opt = {}) {
+  const W = Math.max(el.clientWidth, 280), H = 190, L = 36, R = 64, T = 8, B = 22;
+  const now = Date.now() / 1000, x0 = now - WINDOW_S;
+  const pts = data.filter(d => d.t >= x0);
+  let ymax = opt.ymax || niceMax(Math.max(1, ...pts.flatMap(d => series.map(s => d[s.key] ?? 0))) * 1.1);
+  const X = t => L + (t - x0) / WINDOW_S * (W - L - R), Y = v => T + (1 - v / ymax) * (H - T - B);
+  let g = "";
+  for (let i = 0; i <= 4; i++) { const v = ymax * i / 4, y = Y(v);
+    g += `<line class="gl" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"/><text class="axis" x="${L - 6}" y="${y + 4}" text-anchor="end">${+v.toFixed(1)}</text>`; }
+  for (let m = 0; m <= 5; m++) { const x = X(x0 + m * 60);
+    g += `<text class="axis" x="${x}" y="${H - 6}" text-anchor="middle">${m === 5 ? "지금" : `-${5 - m}분`}</text>`; }
+  let paths = "", ends = [];
+  series.forEach(s => {
+    let d = "", pen = false;
+    pts.forEach(p => { const v = p[s.key];
+      if (v === null || v === undefined) { pen = false; return; }
+      d += `${pen ? "L" : "M"}${X(p.t).toFixed(1)},${Y(Math.min(v, ymax)).toFixed(1)}`; pen = true; });
+    paths += `<path d="${d}" fill="none" stroke="var(${s.color})" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const last = [...pts].reverse().find(p => p[s.key] !== null && p[s.key] !== undefined);
+    if (last) ends.push({ y: Y(Math.min(last[s.key], ymax)), text: `${s.label} ${(+last[s.key]).toFixed(0)}` });
+  });
+  ends.sort((a, b) => a.y - b.y); for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 13) ends[i].y = ends[i - 1].y + 13;
+  const endT = ends.map(e => `<text class="endl" x="${W - R + 6}" y="${e.y + 4}">${esc(e.text)}</text>`).join("");
+  const empty = pts.length ? "" : `<text class="axis" x="${(L + W - R) / 2}" y="${H / 2}" text-anchor="middle">아직 기록 없음</text>`;
+  el.innerHTML = `<div class="legend">${series.map(s => `<span><i style="background:var(${s.color})"></i>${esc(s.label)}</span>`).join("")}</div>
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(opt.title || "")}">${g}${paths}${endT}${empty}
+    <line class="xh" y1="${T}" y2="${H - B}" stroke="var(--text-secondary)" stroke-width="1" visibility="hidden"/>
+    <g class="dots"></g><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/></svg><div class="tip hidden"></div>`;
+  const svg = el.querySelector("svg"), tip = el.querySelector(".tip"), xh = el.querySelector(".xh"), dots = el.querySelector(".dots");
+  const hide = () => { xh.setAttribute("visibility", "hidden"); tip.classList.add("hidden"); dots.innerHTML = ""; };
+  svg.onpointerleave = hide;
+  svg.onpointermove = (ev) => {
+    if (!pts.length) return;
+    const r = svg.getBoundingClientRect(), sx = (ev.clientX - r.left) * W / r.width;
+    let best = pts[0]; for (const p of pts) if (Math.abs(X(p.t) - sx) < Math.abs(X(best.t) - sx)) best = p;
+    const x = X(best.t); xh.setAttribute("x1", x); xh.setAttribute("x2", x); xh.setAttribute("visibility", "visible");
+    dots.innerHTML = series.filter(s => best[s.key] != null).map(s =>
+      `<circle cx="${x}" cy="${Y(Math.min(best[s.key], ymax))}" r="4" fill="var(${s.color})" stroke="var(--surface-1)" stroke-width="2"/>`).join("");
+    tip.textContent = "";
+    const head = document.createElement("div"); head.textContent = new Date(best.t * 1000).toLocaleTimeString("ko-KR"); tip.appendChild(head);
+    series.forEach(s => { const row = document.createElement("div"); const sw = document.createElement("span"); sw.className = "sw"; sw.style.background = `var(${s.color})`;
+      const b = document.createElement("b"); b.textContent = best[s.key] == null ? "없음" : (+best[s.key]).toFixed(1) + (opt.unit || "");
+      row.append(sw, b, document.createTextNode(" " + s.label)); tip.appendChild(row); });
+    tip.classList.remove("hidden");
+    const px = x * r.width / W; tip.style.left = Math.min(px + 12, r.width - tip.offsetWidth) + "px"; tip.style.top = "24px";
+  };
+}
+function metricTable(rows) {
+  const last = rows.slice(-30).reverse(), f = v => v == null ? "-" : (+v).toFixed(1);
+  return `<table><thead><tr><th>시각</th><th>컬러 Hz</th><th>깊이 Hz</th><th>관절값 Hz</th><th>CPU %</th><th>메모리 %</th></tr></thead><tbody>${
+    last.map(r => `<tr><td>${new Date(r.t * 1000).toLocaleTimeString("ko-KR")}</td><td>${f(r.camera_color)}</td><td>${f(r.camera_depth)}</td><td>${f(r.joint_states)}</td><td>${f(r.cpu)}</td><td>${f(r.mem)}</td></tr>`).join("")}</tbody></table>`;
+}
+
+// ---------- 개발자 모드 ----------
+async function login() {
+  pin = $("pin").value || pin;
+  try { await devGet("/api/dev/login"); devOk = true; sessionStorage.setItem("devPin", pin);
+        $("login").classList.add("hidden"); $("devBody").classList.remove("hidden"); refreshDev(); }
+  catch (e) { devOk = false; $("loginMsg").textContent = e.message; }
+}
+$("loginBtn").onclick = login;
+$("pin").onkeydown = (e) => { if (e.key === "Enter") login(); };
+$("override").onchange = async (e) => { await post("/api/dev/gate", { override: e.target.checked }, true); refreshDev(); };
+$("resetConfirm").onclick = async () => { await post("/api/dev/confirm", { reset: true }, true); refreshDev(); };
+$("estop").onclick = () => devCmd("stop");
+async function devCmd(c) {
+  if (c === "home" && !confirm("로봇이 홈 자세로 움직입니다. 주변에 사람 · 장애물이 없나요?")) return;
+  try { const r = await post("/api/dev/command", { cmd: c }, true); $("opMsg").textContent = r.message; } catch (e) { $("opMsg").textContent = e.message; }
+  setTimeout(refreshDev, 400);
+}
+const MODE_KO = { auto: "자동", teach: "직접 교시 (수동)" };
+$("tableToggle").onclick = () => { showTable = !showTable; $("metricTable").classList.toggle("hidden", !showTable); $("tableToggle").textContent = showTable ? "표 닫기" : "표로 보기"; };
+async function setInv() {
+  try { const inv = JSON.parse($("inv").value); await post("/api/inventory", { inventory: inv }, true); $("opMsg").textContent = "선반 위 수량을 보냈습니다."; }
+  catch (e) { $("opMsg").textContent = e instanceof SyntaxError ? 'JSON 형식으로 입력해 주세요. 예: {"빼빼로": 2}' : e.message; }
+}
+async function toggleConfirm(key, checked) { await post("/api/dev/confirm", { key, checked }, true); setTimeout(refreshDev, 300); }
+
+function drawDev(s) {
+  const h = s.health || {};
+  let b = "";
+  if (!s.pin_set) b += `<div class="banner warn">${ico("warn")} UI_DEV_PIN 이 설정되지 않아 개발자 모드가 PIN 없이 열립니다. 시연 전에 <code>UI_DEV_PIN=...</code> 으로 실행하세요.</div>`;
+  if (s.gate_override) b += `<div class="banner err">${ico("error")} 점검 무시가 켜져 있습니다. 준비가 안 돼도 주문을 시작할 수 있습니다.</div>`;
+  if (!s.gate) b += `<div class="banner warn">${ico("warn")} web_ui 를 --no-gate 로 실행해 점검과 상관없이 주문을 시작할 수 있습니다.</div>`;
+  if (!s.check_alive) b += `<div class="banner err">${ico("error")} /system/health 가 없습니다. <code>ros2 launch system_check system_check.launch.py</code> (가짜 노드면 <code>profile:=mock</code>)</div>`;
+  $("devBanners").innerHTML = b;
+  drawReady($("devReady"), s);
+  $("healthAge").textContent = s.health_age_s != null ? `profile ${h.profile || "-"} · ${s.health_age_s}초 전` : "";
+  $("override").checked = s.gate_override;
+  $("checks").innerHTML = (h.checks || []).map(c =>
+    `<tr><td>${ico(c.level)}</td><td><b>${esc(c.label)}</b><div class="hint">${c.required ? "필수" : "선택"}</div></td><td>${LEVEL[c.level]}</td>
+     <td>${esc(c.detail)}${c.hint ? `<div class="hint">→ ${esc(c.hint)}</div>` : ""}</td></tr>`).join("") || `<tr><td colspan="4" class="hint">점검 결과 없음</td></tr>`;
+  $("confirms").innerHTML = (h.confirms || []).map(c =>
+    `<label><input type="checkbox" ${c.checked ? "checked" : ""} onchange="toggleConfirm('${esc(c.key)}', this.checked)"> ${esc(c.label)}
+     <span class="hint">${c.at ? `(${esc(c.at)} 확인)` : ""}</span></label>`).join("") || `<div class="hint">점검 노드가 없어 표시할 항목이 없습니다</div>`;
+  lineChart($("chartHz"), s.metrics, [
+    { key: "camera_color", label: "컬러", color: "--series-1" },
+    { key: "camera_depth", label: "깊이", color: "--series-2" },
+    { key: "joint_states", label: "관절값", color: "--series-3" }], { unit: " Hz", title: "토픽 주기" });
+  lineChart($("chartSys"), s.metrics, [
+    { key: "cpu", label: "CPU", color: "--series-1" },
+    { key: "mem", label: "메모리", color: "--series-2" }], { unit: " %", ymax: 100, title: "CPU 메모리" });
+  if (showTable) $("metricTable").innerHTML = metricTable(s.metrics);
+  $("expNodes").innerHTML = (h.nodes || []).map(n =>
+    `<tr><td style="width:26px">${ico(n.running ? "ok" : "error")}</td><td><code>${esc(n.name)}</code></td><td>${n.running ? "실행 중" : "없음"}</td></tr>`).join("");
+  const all = h.all_nodes || [];
+  $("allNodes").innerHTML = all.map(n => `<button onclick="openParams('${esc(n)}')">${esc(n)}</button>`).join("");
+  const sel = $("paramNode"), cur = sel.value;
+  if (sel.dataset.list !== all.join(",")) {
+    sel.innerHTML = all.map(n => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("");
+    sel.dataset.list = all.join(",");
+  }
+  const m = s.manual;
+  $("manualState").innerHTML = m ? `${ico(m.ok ? "ok" : "warn")} 조작 노드: <b>${esc(MODE_KO[m.mode] || m.mode)}</b>${m.packing ? " · 적재 중" : ""}${m.robot ? "" : " · 로봇 서비스 없음"} — ${esc(m.at)} ${esc(m.last_result)}`
+                                 : `${ico("error")} manual_control 노드가 없습니다 (버튼 · 음성 명령이 실행되지 않음)`;
+  drawLog($("sysEvents"), h.events || []);
+  drawLog($("devLog"), s.events);
+}
+function openParams(n) { $("paramNode").value = n; loadParams(); }
+async function loadParams() {
+  const node = $("paramNode").value; if (!node) return;
+  $("paramMsg").textContent = `${node} 불러오는 중…`;
+  try { const r = await devGet("/api/dev/params?node=" + encodeURIComponent(node)); paramsCache = r.params; drawParams(); $("paramMsg").textContent = `${node}: ${r.params.length}개`; }
+  catch (e) { paramsCache = []; drawParams(); $("paramMsg").textContent = e.message; }
+}
+function drawParams() {
+  const f = $("paramFilter").value.trim().toLowerCase();
+  const show = paramsCache.filter(p => !f || p.name.toLowerCase().includes(f));
+  $("params").innerHTML = show.map((p, i) => {
+    const txt = typeof p.value === "object" ? JSON.stringify(p.value) : String(p.value);
+    const ro = p.type === "byte[]" || p.type === "unset";
+    return `<tr><td><code>${esc(p.name)}</code></td><td class="hint">${esc(p.type)}</td>
+      <td><input type="text" class="pval" data-name="${esc(p.name)}" value="${esc(txt)}" ${ro ? "disabled" : ""}></td>
+      <td><button class="sm" onclick="setParam(this)" ${ro ? "disabled" : ""}>적용</button></td></tr>`; }).join("");
+}
+async function setParam(btn) {
+  const input = btn.closest("tr").querySelector("input"), node = $("paramNode").value;
+  try { const r = await post("/api/dev/params", { node, name: input.dataset.name, value: input.value }, true);
+        $("paramMsg").textContent = `적용됨: ${input.dataset.name} = ${JSON.stringify(r.value)}`; loadParams(); }
+  catch (e) { $("paramMsg").textContent = "실패: " + e.message; }
+}
+$("paramLoad").onclick = loadParams;
+$("paramFilter").oninput = drawParams;
+
+// ---------- 새로고침 ----------
+async function refresh() {
+  try {
+    const s = await (await fetch("/api/state")).json(); drawStatusbar(s);
+    if (mode === "user") { drawUser(s); window.scene3d?.update(s); }
+  } catch (e) { /* 서버 재시작 중 */ }
+}
+async function refreshDev() {
+  if (mode !== "dev" || !devOk) return;
+  try { const s = await devGet("/api/dev/state"); drawStatusbar(s); drawDev(s); }
+  catch (e) { if (e.status === 401) { devOk = false; $("login").classList.remove("hidden"); $("devBody").classList.add("hidden"); $("loginMsg").textContent = e.message; } }
+}
+function setMode(m) {
+  mode = m;
+  $("tabUser").classList.toggle("on", m === "user"); $("tabDev").classList.toggle("on", m === "dev");
+  $("user").classList.toggle("hidden", m !== "user"); $("dev").classList.toggle("hidden", m !== "dev");
+  if (m === "dev" && !devOk) login(); else refreshDev();
+  refresh();
+}
+$("tabUser").onclick = () => setMode("user");
+$("tabDev").onclick = () => setMode("dev");
+refresh(); setInterval(refresh, 700); setInterval(refreshDev, 1000);
+if (location.hash === "#dev") setMode("dev");   // 주소 끝에 #dev 를 붙이면 개발자 모드로 바로 열림
+</script>
+</body>
+</html>

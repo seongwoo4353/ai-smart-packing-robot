@@ -1,0 +1,648 @@
+{
+ "box_id": "2",
+ "finished": true,
+ "round": 1,
+ "left_on_table": [],
+ "route": {
+  "before_s": 65.7,
+  "after_s": 65.5,
+  "before_path_mm": 6557,
+  "after_path_mm": 6523,
+  "old_order": [
+   "drink_can#1",
+   "drink_can#2",
+   "pringles_can#1",
+   "pepero_almond#1"
+  ],
+  "new_order": [
+   "drink_can#1",
+   "pringles_can#1",
+   "pepero_almond#1",
+   "drink_can#2"
+  ]
+ },
+ "motion": {
+  "est_seconds": 65.5,
+  "path_mm": 6523,
+  "wrist_deg": 0,
+  "tips": 1,
+  "per_step": [
+   {
+    "step": 1,
+    "instance_id": "drink_can#1",
+    "path_mm": 1292,
+    "wrist_deg": 0,
+    "tipped": false
+   },
+   {
+    "step": 2,
+    "instance_id": "pringles_can#1",
+    "path_mm": 1471,
+    "wrist_deg": 0,
+    "tipped": false
+   },
+   {
+    "step": 3,
+    "instance_id": "pepero_almond#1",
+    "path_mm": 2140,
+    "wrist_deg": 0,
+    "tipped": true
+   },
+   {
+    "step": 4,
+    "instance_id": "drink_can#2",
+    "path_mm": 1372,
+    "wrist_deg": 0,
+    "tipped": false
+   }
+  ],
+  "floor_fill": 0.327,
+  "route_saving_s": 0.2
+ },
+ "workspace": {
+  "home_mm": [
+   367.4,
+   3.1,
+   219.3
+  ],
+  "box_origin_mm": [
+   450.0,
+   -300.0,
+   0.0
+  ],
+  "box_yaw_deg": 0.0,
+  "stopper_mm": [
+   400.0,
+   -50.0
+  ],
+  "picks": [
+   {
+    "instance_id": "drink_can#1",
+    "product_id": "drink_can",
+    "xy": [
+     320.0,
+     120.0
+    ],
+    "yaw_deg": 0.0,
+    "dims_mm": [
+     66.0,
+     66.0,
+     122.0
+    ]
+   },
+   {
+    "instance_id": "drink_can#2",
+    "product_id": "drink_can",
+    "xy": [
+     430.0,
+     120.0
+    ],
+    "yaw_deg": 90.0,
+    "dims_mm": [
+     66.0,
+     66.0,
+     122.0
+    ]
+   },
+   {
+    "instance_id": "pringles_can#1",
+    "product_id": "pringles_can",
+    "xy": [
+     540.0,
+     120.0
+    ],
+    "yaw_deg": 0.0,
+    "dims_mm": [
+     75.0,
+     75.0,
+     125.0
+    ]
+   },
+   {
+    "instance_id": "pepero_almond#1",
+    "product_id": "pepero_almond",
+    "xy": [
+     650.0,
+     120.0
+    ],
+    "yaw_deg": 90.0,
+    "dims_mm": [
+     160.0,
+     90.0,
+     20.0
+    ]
+   }
+  ],
+  "waypoints": [
+   [
+    367.4,
+    3.1,
+    219.3,
+    0
+   ],
+   [
+    320.0,
+    120.0,
+    302.0,
+    1
+   ],
+   [
+    320.0,
+    120.0,
+    122.0,
+    1
+   ],
+   [
+    320.0,
+    120.0,
+    302.0,
+    1
+   ],
+   [
+    499.0,
+    -261.0,
+    302.0,
+    1
+   ],
+   [
+    499.0,
+    -261.0,
+    122.0,
+    1
+   ],
+   [
+    499.0,
+    -261.0,
+    302.0,
+    1
+   ],
+   [
+    540.0,
+    120.0,
+    305.0,
+    2
+   ],
+   [
+    540.0,
+    120.0,
+    125.0,
+    2
+   ],
+   [
+    540.0,
+    120.0,
+    305.0,
+    2
+   ],
+   [
+    575.5,
+    -246.5,
+    305.0,
+    2
+   ],
+   [
+    575.5,
+    -246.5,
+    125.0,
+    2
+   ],
+   [
+    575.5,
+    -246.5,
+    305.0,
+    2
+   ],
+   [
+    650.0,
+    120.0,
+    270.0,
+    3
+   ],
+   [
+    650.0,
+    120.0,
+    20.0,
+    3
+   ],
+   [
+    650.0,
+    120.0,
+    270.0,
+    3
+   ],
+   [
+    400.0,
+    -50.0,
+    270.0,
+    3
+   ],
+   [
+    400.0,
+    -50.0,
+    90.0,
+    3
+   ],
+   [
+    400.0,
+    -50.0,
+    270.0,
+    3
+   ],
+   [
+    618.0,
+    -156.0,
+    270.0,
+    3
+   ],
+   [
+    618.0,
+    -156.0,
+    90.0,
+    3
+   ],
+   [
+    618.0,
+    -156.0,
+    270.0,
+    3
+   ],
+   [
+    430.0,
+    120.0,
+    302.0,
+    4
+   ],
+   [
+    430.0,
+    120.0,
+    122.0,
+    4
+   ],
+   [
+    430.0,
+    120.0,
+    302.0,
+    4
+   ],
+   [
+    499.0,
+    -189.0,
+    302.0,
+    4
+   ],
+   [
+    499.0,
+    -189.0,
+    122.0,
+    4
+   ],
+   [
+    499.0,
+    -189.0,
+    302.0,
+    4
+   ],
+   [
+    367.4,
+    3.1,
+    219.3,
+    5
+   ]
+  ]
+ },
+ "rules": [
+  "same_temperature",
+  "cold_bottom",
+  "heavy_bottom",
+  "valuable_top",
+  "same_attributes"
+ ],
+ "rule_violations_actual": [],
+ "items_info": {
+  "drink_can#1": {
+   "temperature": "cold",
+   "weight_g": 370.0,
+   "valuable": false,
+   "shape": "cylinder",
+   "grip_width_mm": 66.0
+  },
+  "drink_can#2": {
+   "temperature": "cold",
+   "weight_g": 370.0,
+   "valuable": false,
+   "shape": "cylinder",
+   "grip_width_mm": 66.0
+  },
+  "pringles_can#1": {
+   "temperature": "room",
+   "weight_g": 110.0,
+   "valuable": false,
+   "shape": "cylinder",
+   "grip_width_mm": 75.0
+  },
+  "pepero_almond#1": {
+   "temperature": "room",
+   "weight_g": 45.0,
+   "valuable": false,
+   "shape": "box",
+   "grip_width_mm": 0.0
+  }
+ },
+ "box_name": "중(2호)",
+ "box_inner_mm": [
+  260.0,
+  170.0,
+  150.0
+ ],
+ "steps": [
+  {
+   "step": 1,
+   "instance_id": "drink_can#1",
+   "product_id": "drink_can",
+   "pos_mm": [
+    16.0,
+    6.0,
+    0.0
+   ],
+   "size_mm": [
+    66.0,
+    66.0,
+    122.0
+   ],
+   "center_mm": [
+    49.0,
+    39.0,
+    61.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 66.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    18.7,
+    5.3,
+    0.0
+   ],
+   "actual_size_mm": [
+    66.0,
+    66.0,
+    122.0
+   ]
+  },
+  {
+   "step": 2,
+   "instance_id": "pringles_can#1",
+   "product_id": "pringles_can",
+   "pos_mm": [
+    88.0,
+    16.0,
+    0.0
+   ],
+   "size_mm": [
+    75.0,
+    75.0,
+    125.0
+   ],
+   "center_mm": [
+    125.5,
+    53.5,
+    62.5
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "grip_width_mm": 75.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    87.1,
+    15.8,
+    0.0
+   ],
+   "actual_size_mm": [
+    75.0,
+    75.0,
+    125.0
+   ]
+  },
+  {
+   "step": 3,
+   "instance_id": "pepero_almond#1",
+   "product_id": "pepero_almond",
+   "pos_mm": [
+    88.0,
+    134.0,
+    0.0
+   ],
+   "size_mm": [
+    160.0,
+    20.0,
+    90.0
+   ],
+   "center_mm": [
+    168.0,
+    144.0,
+    45.0
+   ],
+   "yaw_in_box_deg": null,
+   "tipped": true,
+   "grip_width_mm": 20.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    85.4,
+    133.9,
+    0.0
+   ],
+   "actual_size_mm": [
+    160.0,
+    20.0,
+    90.0
+   ]
+  },
+  {
+   "step": 4,
+   "instance_id": "drink_can#2",
+   "product_id": "drink_can",
+   "pos_mm": [
+    16.0,
+    78.0,
+    0.0
+   ],
+   "size_mm": [
+    66.0,
+    66.0,
+    122.0
+   ],
+   "center_mm": [
+    49.0,
+    111.0,
+    61.0
+   ],
+   "yaw_in_box_deg": 90.0,
+   "tipped": false,
+   "grip_width_mm": 66.0,
+   "layer_z_mm": 0.0,
+   "state": "verified",
+   "actual_pos_mm": [
+    15.3,
+    75.4,
+    0.0
+   ],
+   "actual_size_mm": [
+    66.0,
+    66.0,
+    122.0
+   ]
+  }
+ ],
+ "tried": {
+  "1": false,
+  "2": true
+ },
+ "events": [
+  {
+   "t": 1795919502.93,
+   "kind": "observe_table",
+   "n": 4,
+   "unknown": []
+  },
+  {
+   "t": 1795919502.93,
+   "kind": "try_pack",
+   "box_id": "1",
+   "complete": false,
+   "order": null,
+   "group": false,
+   "plan_id": null
+  },
+  {
+   "t": 1795919504.47,
+   "kind": "try_pack",
+   "box_id": "2",
+   "complete": true,
+   "order": null,
+   "group": false,
+   "plan_id": "P1"
+  },
+  {
+   "t": 1795919504.5,
+   "kind": "optimize_motion",
+   "box_id": "2",
+   "candidates": 40,
+   "best": 65.7,
+   "default": 69.1
+  },
+  {
+   "t": 1795919504.5,
+   "kind": "commit",
+   "plan_id": "P2",
+   "box_id": "2",
+   "reason": "baseline: 첫 성공 상자 + 움직임 최소 계획",
+   "params": {
+    "motion_optimized": true,
+    "used_tipping": true
+   }
+  },
+  {
+   "t": 1795919504.5,
+   "kind": "optimize_route",
+   "before_s": 65.7,
+   "after_s": 65.5,
+   "before_path_mm": 6557,
+   "after_path_mm": 6523
+  },
+  {
+   "t": 1795919504.5,
+   "kind": "execute",
+   "step": 1,
+   "instance": "drink_can#1",
+   "tipped": false
+  },
+  {
+   "t": 1795919504.5,
+   "kind": "verify",
+   "step": 1,
+   "status": "ok",
+   "error_mm": 2.8
+  },
+  {
+   "t": 1795919504.5,
+   "kind": "execute",
+   "step": 2,
+   "instance": "pringles_can#1",
+   "tipped": false
+  },
+  {
+   "t": 1795919504.5,
+   "kind": "verify",
+   "step": 2,
+   "status": "ok",
+   "error_mm": 0.9
+  },
+  {
+   "t": 1795919504.5,
+   "kind": "execute",
+   "step": 3,
+   "instance": "pepero_almond#1",
+   "tipped": true
+  },
+  {
+   "t": 1795919504.5,
+   "kind": "verify",
+   "step": 3,
+   "status": "ok",
+   "error_mm": 2.6
+  },
+  {
+   "t": 1795919504.5,
+   "kind": "execute",
+   "step": 4,
+   "instance": "drink_can#2",
+   "tipped": false
+  },
+  {
+   "t": 1795919504.5,
+   "kind": "verify",
+   "step": 4,
+   "status": "ok",
+   "error_mm": 2.7
+  },
+  {
+   "t": 1795919504.5,
+   "kind": "final_check",
+   "ok": true,
+   "pending": [],
+   "left": 0
+  }
+ ],
+ "mode": "baseline",
+ "faults": [],
+ "judge": {
+  "box": "2",
+  "gt": "2",
+  "box_ok": true,
+  "boxes": "2",
+  "finished": true,
+  "aborted": false,
+  "verify_problems": 0,
+  "retries": 0,
+  "replans": 0,
+  "try_packs": 2,
+  "rule_viol_actual": 0,
+  "unverified_exec": 0,
+  "gt_no_rules": "2",
+  "est_s": 65.5,
+  "case": 17,
+  "scene": "s11_cylinders",
+  "faults": "-",
+  "mode": "baseline",
+  "route_saving_s": 0.2,
+  "sec": 1.6,
+  "tool_calls": "",
+  "tokens": "",
+  "error": "",
+  "method": ""
+ },
+ "llm": {}
+}

@@ -1,0 +1,10 @@
+# [제안] 계획 파트 초안. /db/save_run  ④ 계획 → ③ DB (적재 완료·실패 시)
+# packing_result_json: MongoDB PackingResult 문서
+#   {packing_result_id, order_id, box_id, packing_status, placements[{instance_id, position{x,y,z}, rotation{x,y,z}}]}
+# order_json: MongoDB Order 문서. items[].product_id 를 계획이 이름 매칭으로 채운 값 (FK). DB 는 order_id 로 찾아 갱신
+string order_id
+string packing_result_json
+string order_json
+---
+bool success
+string message

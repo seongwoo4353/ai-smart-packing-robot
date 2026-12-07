@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>새 구조 설계 | 인지 · 상황판단 · 계획 · 동작</title>
+<style>
+:root{color-scheme:light;--bg:#f5f7fa;--paper:#fff;--ink:#17212b;--muted:#526170;--line:#d8e0e8;--blue:#1769aa;--bluebg:#e8f2fb;--green:#15735b;--greenbg:#e8f5ef;--orange:#9a5200;--orangebg:#fff2dc;--red:#a62828;--redbg:#fdeaea;--purple:#6742a0;--purplebg:#f1ebfa}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 system-ui,"Noto Sans KR",sans-serif}main{max-width:1100px;margin:auto;padding:32px 20px 80px}h1{font-size:clamp(25px,4vw,38px);line-height:1.25;margin:0 0 10px}h2{font-size:24px;margin:46px 0 12px;padding-top:16px;border-top:1px solid var(--line)}h3{font-size:18px;margin:24px 0 8px}p{margin:8px 0}.lead,.muted{color:var(--muted)}.tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:13px;font-weight:700;background:var(--orangebg);color:var(--orange)}.card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:18px;margin:14px 0}.callout{border-left:5px solid var(--blue);background:var(--bluebg);padding:12px 16px;border-radius:8px;margin:16px 0}.danger{border-color:var(--red);background:var(--redbg)}nav{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0}nav a{padding:6px 12px;background:var(--paper);border:1px solid var(--line);border-radius:999px;color:var(--ink);text-decoration:none}.flow{display:grid;gap:10px}.row{display:flex;align-items:stretch;justify-content:center;gap:10px;flex-wrap:wrap}.node{min-width:150px;max-width:240px;flex:1;background:var(--paper);border:2px solid var(--line);border-radius:12px;padding:12px;text-align:center}.node b{display:block}.node small{display:block;color:var(--muted);margin-top:4px}.per{border-color:var(--blue);background:var(--bluebg)}.judge{border-color:var(--orange);background:var(--orangebg)}.plan{border-color:var(--green);background:var(--greenbg)}.move{border-color:#bb6c26;background:#fff0e2}.ui{border-color:var(--purple);background:var(--purplebg)}.stop{border-color:var(--red);background:var(--redbg)}.arrow{text-align:center;color:var(--muted);font-size:22px;line-height:1}.loop{border:1px dashed var(--blue);border-radius:14px;padding:12px;background:#f8fbff}.loop-label{text-align:center;color:var(--blue);font-weight:700;margin-bottom:8px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}table{width:100%;border-collapse:collapse;background:var(--paper);font-size:15px}th,td{text-align:left;vertical-align:top;padding:10px 12px;border:1px solid var(--line)}th{background:#edf1f5}code{background:#edf1f5;padding:1px 5px;border-radius:4px;font-size:.92em}.state{display:flex;flex-wrap:wrap;gap:7px;align-items:center}.pill{border:1px solid var(--line);background:var(--paper);border-radius:999px;padding:5px 10px}.pill.red{border-color:var(--red);color:var(--red)}.pill.blue{border-color:var(--blue);color:var(--blue)}ol,ul{padding-left:22px}.small{font-size:14px}.pending{color:var(--orange);font-weight:700}@media(max-width:650px){main{padding:22px 14px 54px}.node{min-width:130px}}
+</style>
+</head>
+<body><main>
+<header>
+<span class="tag">설계 초안 · 팀 결정 전</span>
+<h1>새 구조 설계<br>인지 · 상황판단 · 계획 · 동작</h1>
+<p class="lead">범위: UI 주문부터 작업 완료까지. 손목 카메라와 로봇 상태를 사용하며 고정 카메라는 쓰지 않는다. 정상 작업은 감시 루프와 동작을 병행하고, 예외가 생기면 안전하게 멈추거나 속도를 낮춘 뒤 필요한 범위만 재계획한다.</p>
+</header>
+<nav><a href="#principles">핵심 원칙</a><a href="#normal">정상 흐름</a><a href="#exception">예외 흐름</a><a href="#modules">모듈 책임</a><a href="#signals">정지·속도 신호</a><a href="#experiments">LLM·π₀.₅ 실험</a><a href="#open">결정 필요</a></nav>
+
+<section id="principles">
+<h2>1. 핵심 원칙</h2>
+<div class="grid">
+<div class="card"><b>감시는 동작과 병행</b><p>인지와 상황판단은 작업 중 반복 실행한다. 정상일 때 계획을 계속 다시 계산하지 않고, 현재 계획의 유효성을 감시한다.</p></div>
+<div class="card"><b>예외가 계획을 무효화할 때 재계획</b><p>작은 위치 보정은 동작 목표만 수정할 수 있다. 배치 순서·놓을 위치·물체 목록이 달라지면 남은 작업을 다시 계획한다.</p></div>
+<div class="card"><b>정지는 의미별로 분리</b><p>일반 일시 정지, 작업 취소, 사람의 안전 정지는 서로 다른 명령과 복구 절차를 갖는다.</p></div>
+</div>
+<div class="callout danger"><b>카메라 범위의 한계</b><p>손목 카메라만으로는 로봇 시야 밖의 사람을 감지할 수 없다. 사람 안전 정지는 손목 영상 인식에 의존하지 않는 별도 신호 경로가 필요하다. 이 문서의 시야 인식은 안전 인증 기능을 뜻하지 않는다.</p></div>
+</section>
+
+<section id="normal">
+<h2>2. 정상 흐름</h2>
+<p>파란 테두리의 감시 루프는 로봇 동작 중 계속 돈다. 동작이 관측을 기다리며 매번 멈추는 순차 흐름이 아니다.</p>
+<div class="flow card">
+<div class="row"><div class="node ui"><b>사용자 음성·UI</b><small>주문 입력 · 확인</small></div></div><div class="arrow">↓</div>
+<div class="row"><div class="node"><b>작업 지휘</b><small>order_id · 작업 상태 초기화</small></div></div><div class="arrow">↓</div>
+<div class="row"><div class="node per"><b>인지</b><small>손목 RGB-D · 관절 상태<br>물체 ID · BASE 위치 · 신뢰도</small></div></div><div class="arrow">↓</div>
+<div class="row"><div class="node plan"><b>계획</b><small>상자 · 순서 · 목표 위치</small></div></div><div class="arrow">↓</div>
+<div class="row"><div class="node ui"><b>UI 계획 미리 보기</b><small>확인하면 실행 · 취소하면 주문 종료</small></div></div><div class="arrow">↓</div>
+<div class="row"><div class="node move"><b>동작 실행</b><small>접근 → 집기 → 운반 → 놓기</small></div></div>
+<div class="loop">
+<div class="loop-label">동작 실행 중 계속 반복하는 감시 루프</div>
+<div class="row"><div class="node per"><b>인지</b><small>현재 장면과 TCP 갱신</small></div><div class="node judge"><b>상황판단</b><small>현재 작업 단계와 비교<br>정상 / 변화 / 위험</small></div><div class="node move"><b>동작 제어</b><small>현재 계획을 실행<br>속도·목표 갱신</small></div></div>
+<p class="small muted">정상: 상황판단은 “계속”을 내고 동작은 이어진다. 집기·놓기 단계가 끝나면 결과를 확인하고 작업 상태를 갱신한다.</p>
+</div><div class="arrow">↓</div>
+<div class="row"><div class="node judge"><b>단계별 확인</b><small>집기 직후 확인<br>직전 놓임은 다음 물체 접근 중 확인</small></div></div><div class="arrow">↓</div>
+<div class="row"><div class="node"><b>남은 물건?</b><small>있음: 다음 물건 · 없음: 완료</small></div></div><div class="arrow">↓</div>
+<div class="row"><div class="node ui"><b>완료 기록·알림</b><small>DB 결과 · UI · 음성</small></div></div>
+</div>
+<div class="callout"><b>감시 주기</b><p>10 Hz는 대화에서 나온 시작 예시일 뿐 확정값이 아니다. 영상 인식 주기와 로봇 속도 명령 갱신 주기는 별도 설정·측정 대상으로 둔다. 이상 감지 시 관측 주기를 올리고, 관측 공백 동안의 동작 속도 상한은 별도로 제한한다.</p></div>
+</section>
+
+<section id="exception">
+<h2>3. 예외 흐름</h2>
+<div class="flow card">
+<div class="row"><div class="node move"><b>동작 중</b><small>접근 · 집기 · 운반 · 놓기</small></div><div class="node per"><b>인지에서 변화 감지</b><small>새 트랙 또는 기존 트랙 변화</small></div></div><div class="arrow">↓</div>
+<div class="row"><div class="node judge"><b>상황판단</b><small>작업 단계 · 변화량 · 신뢰도 · 위험 여부</small></div></div><div class="arrow">↓</div>
+<div class="row"><div class="node move"><b>작은 변화·확실</b><small>저속 · 목표 보정</small></div><div class="node judge"><b>판단 필요·불확실</b><small>0 속도 일시 정지 · 재관측</small></div><div class="node stop"><b>사람 안전 위험</b><small>별도 안전 정지 신호</small></div></div><div class="arrow">↓</div>
+<div class="row"><div class="node plan"><b>계획 유효성 확인</b><small>유효: 재개 · 무효: 남은 작업 재계획</small></div><div class="node ui"><b>작업자 확인</b><small>안전 정지 해제·재개 승인</small></div></div>
+</div>
+<h3>예외 사례별 처리</h3>
+<table><thead><tr><th>예외</th><th>상황판단·즉시 동작</th><th>다음 단계</th></tr></thead><tbody>
+<tr><td>잡으러 가는 중 물체 위치 변화</td><td>작은 이동이고 추정이 안정적이면 저속으로 낮춰 접근 목표를 보정. 크게 움직였거나 추정이 흔들리면 0 속도로 일시 정지.</td><td>재관측. 접근 목표만 바뀌고 배치 계획은 유효하면 계속. 계획 제약을 깨면 남은 작업 재계획.</td></tr>
+<tr><td>사람 진입</td><td>위험 신호를 받으면 별도 안전 정지 경로로 보냄. 0 속도 일시 정지와 구분.</td><td>사람이 안전을 확인한 뒤 재관측·계획 검증. 자동 재개 금지. 감지 입력의 실제 센서/버튼은 결정 필요.</td></tr>
+<tr><td>이미 놓은 물체 위치 변화</td><td>작업을 일시 정지하고 손목 카메라로 위치·자세를 재관측.</td><td>실제 위치를 고정 물체로 반영해 남은 물건만 재계획. 안전한 배치가 없으면 사용자 확인.</td></tr>
+<tr><td>물체를 놓침</td><td>집기 전 위치와 그리퍼 상태가 맞지 않으면 동작 정지. 이전 위치를 믿고 이어 가지 않음.</td><td>재관측으로 위치 확인. 작업대에서 회수 가능하면 재계획, 낙하·파손·시야 밖이면 사람 확인.</td></tr>
+<tr><td>새 물체 발견</td><td>현재 경로에 간섭하면 저속 또는 일시 정지. 주문 대상인지, 장애물인지 분류.</td><td>주문 대상이면 주문 잔량에 반영해 재계획. 비대상은 장애물로 두며 경로가 없으면 사람 확인.</td></tr>
+</tbody></table>
+<p class="small muted">놓은 물체의 확인은 다음 물체에 접근하는 동안 손목 카메라로 함께 수행한다. 직전 물체가 밀린 것이 보이면 접근을 저속 또는 일시 정지하고 새 위치를 반영해 남은 작업을 재계획한다. 재계획은 이미 상자 안에 안정적으로 놓인 물체를 잠금 상태로 보존한다. 마지막 물체 뒤에는 다음 접근이 없으므로 작업 완료 전에 최종 놓임 확인을 수행한다.</p>
+</section>
+
+<section id="modules">
+<h2>4. 모듈 책임과 최소 동작</h2>
+<table><thead><tr><th>모듈</th><th>입력</th><th>출력·책임</th></tr></thead><tbody>
+<tr><td>UI</td><td>주문 · 계획 · 작업 상태</td><td>주문 제출, 계획 확인/취소, 진행·예외 표시, 일반 정지 요청, 안전 정지 입력 표시</td></tr>
+<tr><td>작업 지휘</td><td>주문 · 확인 · 모듈 이벤트</td><td>현재 order/item/stage 관리, 다음 단계 선택, 결과 기록. 기본은 규칙 기반으로 실행하며 LLM은 별도 실험 모드에서만 허용 도구를 고른다.</td></tr>
+<tr><td>인지</td><td>손목 카메라 RGB-D · 촬영 시각의 관절 상태</td><td>트랙 ID, BASE 위치·자세, 상태, 신뢰도, 관측 시각. 고정 카메라 미사용.</td></tr>
+<tr><td>상황판단</td><td>인지 트랙 · 작업 단계 · 동작 결과</td><td>CONTINUE / SLOW / PAUSE_AND_OBSERVE / REPLAN / SAFETY_STOP 중 결정. 불확실한 추정은 정상으로 간주하지 않음.</td></tr>
+<tr><td>계획</td><td>주문 잔량 · 장면 · 이미 놓인 물체</td><td>상자, 순서, 목표 위치, 스킬. 장면 변화가 계획을 무효화하면 새 plan_version 생성.</td></tr>
+<tr><td>동작</td><td>목표·스킬·운전 모드</td><td>속도·가속도 제한 적용, 이동·집기·놓기 수행, 실행 단계·결과 보고. 기준 구현은 결정론적 스킬 실행기이며 π₀.₅는 대체 가능한 실험 실행기.</td></tr>
+<tr><td>DB·완료</td><td>주문 ID · 계획 버전 · 이벤트·결과</td><td>작업 요약과 결과 저장, 완료·취소·실패 UI/음성 알림.</td></tr>
+</tbody></table>
+<h3>작업 상태</h3><div class="state"><span class="pill">READY</span>→<span class="pill">PERCEIVE</span>→<span class="pill">PLAN</span>→<span class="pill">WAIT_CONFIRM</span>→<span class="pill">EXECUTE</span>→<span class="pill">VERIFY</span>→<span class="pill">DONE</span></div>
+<p>예외가 생기면 <code>EXECUTE</code>에서 <code>PAUSED</code>, <code>REOBSERVE</code>, <code>REPLAN</code> 또는 <code>SAFETY_STOP</code>으로 전이한 뒤 조건을 충족해야 재개한다. 취소·실패는 별도 종료 상태로 기록한다.</p>
+</section>
+
+<section id="signals">
+<h2>5. 정지·속도 신호</h2>
+<table><thead><tr><th>명령</th><th>의미</th><th>재개 규칙</th></tr></thead><tbody>
+<tr><td><code>CONTINUE</code></td><td>현재 계획대로, 설정된 속도 상한 안에서 진행</td><td>감시 정상</td></tr>
+<tr><td><code>SLOW(max_speed)</code></td><td>같은 목표 방향으로 속도 상한을 낮춤. 방향·속도 벡터는 동작 제어가 계산</td><td>관측이 안정되면 정상 속도 범위로 복귀</td></tr>
+<tr><td><code>PAUSE_AND_OBSERVE</code></td><td>동작 제어가 정상 감속 정지하고 속도 0을 유지. 상황판단·재관측 대기</td><td>계획 유효성 확인 후 자동 또는 사용자 승인 재개</td></tr>
+<tr><td><code>SAFETY_STOP</code></td><td>사람/안전 입력에서 오는 독립 정지 경로. 작업 일시 정지와 구분</td><td>원인 제거와 명시적 안전 확인·해제 절차 후에만 재개</td></tr>
+<tr><td><code>CANCEL</code></td><td>현재 주문 취소. 가능한 정지 동작 뒤 주문을 취소 상태로 종료</td><td>새 주문부터 시작</td></tr>
+</tbody></table>
+<div class="callout"><b>속도 벡터 정의</b><p>상황판단은 직접 임의의 TCP 속도 벡터를 내기보다 운전 모드와 최대 속도, 대상 트랙 ID, 계획 버전을 전달한다. 동작 제어가 현재 TCP와 접근 목표로 방향을 계산하고 속도·가속도·작업영역 제한을 적용한다. 모든 명령에는 타임스탬프와 짧은 유효 시간이 필요하다.</p></div>
+</section>
+
+<section id="experiments">
+<h2>6. 실험 구조: 규칙 기반 · LLM · π₀.₅</h2>
+<p>실험은 네 모듈 구조를 바꾸지 않고 작업 지휘와 동작에 대체 가능한 정책 어댑터를 둔다. 같은 주문·장면·고장 시나리오를 재생해 기준 방식과 학습형 방식을 비교한다.</p>
+<div class="flow card">
+<div class="row"><div class="node per"><b>인지·세계 상태</b><small>트랙 · 신뢰도 · 작업 단계 · 사건</small></div></div><div class="arrow">↓</div>
+<div class="row"><div class="node judge"><b>상황판단·하네스</b><small>정지 우선 · 입력 검증 · 허용 동작 목록<br>정책 실패 시 규칙 기반 안전 기본값</small></div></div><div class="arrow">↓</div>
+<div class="row"><div class="node plan"><b>계획</b><small>물리 제약을 만족하는 목표·배치</small></div><div class="node ui"><b>LLM 실험</b><small>사건 상태 요약 → 허용된 도구 1개 선택</small></div><div class="node move"><b>π₀.₅ 실험</b><small>이미지·스킬 지시 → 조작 동작 묶음</small></div></div><div class="arrow">↓</div>
+<div class="row"><div class="node move"><b>동작 어댑터·검증기</b><small>좌표·단위 변환 · 속도 제한 · 만료 검사<br>통과한 명령만 로봇에 전달</small></div></div>
+<div class="callout danger"><b>항상 기준 제어가 소유하는 권한</b><p>사람 안전 정지, 일시 정지, 작업영역 제한, 속도·가속도 제한, 명령 시간 초과 처리는 학습 모델 바깥의 검증된 코드/안전 입력이 맡는다. LLM과 π₀.₅는 안전 정지를 해제하거나 우회할 수 없다.</p></div>
+</div>
+<h3>실험에서 각 모델에 맡기는 일</h3>
+<table><thead><tr><th>구성</th><th>입력</th><th>출력</th><th>금지 범위</th></tr></thead><tbody>
+<tr><td>기준선: 코드 정책</td><td>사건 코드 · 상태 · 규칙</td><td>정해진 대응, 허용 스킬, 재계획 요청</td><td>없음 — 비교 기준이며, 안전 제한은 별도 계층에서 항상 적용</td></tr>
+<tr><td>LLM 예외 지휘</td><td>짧은 구조화 상태: 사건, item_id, 작업 단계, 시도 횟수, 허용 도구</td><td>허용 목록 중 도구 1개와 짧은 사유 (예: 재관측, 남은 작업 재계획, 사람 확인)</td><td>좌표·속도·토크 생성, 안전 정지 해제, 허용 목록 밖 도구 호출, 실시간 제어 루프 참여</td></tr>
+<tr><td>π₀.₅ 조작 정책</td><td>손목 카메라 이미지, 스킬 이름/자연어 지시, 로봇 관절·TCP 상태</td><td>짧은 동작 구간(action chunk) 후보</td><td>주문 배치 최적화, 물성·상자 제약 결정, 안전 승인·정지 권한</td></tr>
+<tr><td>결합 실험</td><td>상태·예외는 LLM, 선택된 pick/place 스킬은 π₀.₅</td><td>LLM이 스킬/복구 도구 선택 → π₀.₅가 해당 스킬 동작 후보 생성</td><td>모델 출력을 직접 로봇에 연결하지 않음. 검증기·상황판단 통과 필요</td></tr>
+</tbody></table>
+<div class="grid">
+<div class="card"><b>LLM은 느린 작업 층</b><p>예외가 생겼을 때 비동기로 한 번 호출한다. 접근 중 매 프레임이나 속도 제어 주기마다 부르지 않는다. 시간 초과·잘못된 JSON·도구 불일치는 코드 정책의 안전 기본값으로 전환한다.</p></div>
+<div class="card"><b>π₀.₅는 동작 후보 생성기</b><p>첫 실험은 단일 스킬(예: 한 종류 물체 집기)로 제한한다. 모델의 행동 묶음은 제한된 구간만 실행하고, 다음 구간 전에 새 관측과 안전 검증을 거친다.</p></div>
+</div>
+<h3>비교 실험 순서</h3>
+<ol>
+<li><b>기준선 고정:</b> 기존 인지·명시적 계획·결정론적 동작으로 정상 주문과 다섯 예외를 가상 실행한다.</li>
+<li><b>LLM만 추가:</b> 같은 상황에서 규칙 기준선과 LLM 예외 도구 선택을 비교한다. LLM 미응답·잘못된 응답도 별도 실패 조건으로 넣는다.</li>
+<li><b>π₀.₅만 추가:</b> 같은 목표를 유지하고 하나의 조작 스킬만 π₀.₅ 어댑터로 교체한다. 시뮬레이션과 Doosan 데이터 적응 전에는 실물 실행하지 않는다.</li>
+<li><b>결합:</b> LLM이 예외 도구/스킬을 선택하고 π₀.₅가 조작 구간을 생성한다. 두 모델 각각의 효과와 결합 효과를 분리해 측정한다.</li>
+<li><b>실물 진입 조건:</b> 팀 승인, 명령 검증·독립 정지 경로, 반복 시나리오 평가를 통과한 경우에만 저속·감독 환경에서 별도 검토한다.</li>
+</ol>
+<h3>평가표</h3>
+<table><thead><tr><th>지표</th><th>측정 내용</th></tr></thead><tbody>
+<tr><td>작업 성공률</td><td>주문 완료 및 올바른 물체·상자 배치 비율</td></tr>
+<tr><td>예외 복구율</td><td>위치 변화 · 사람 진입 신호 · 놓인 물체 이동 · 물체 놓침 · 새 물체 발견별 정상 복구 비율</td></tr>
+<tr><td>안전 관련</td><td>위험 조건에서 정지 요청 누락 수, 잘못된 자동 재개 수 (허용 목표는 별도 확정)</td></tr>
+<tr><td>운영 비용</td><td>작업 시간, 재시도 횟수, 사람 개입 횟수</td></tr>
+<tr><td>모델 비용·지연</td><td>LLM 호출 수·응답 시간·토큰, π₀.₅ 추론 지연·동작 구간 길이</td></tr>
+</tbody></table>
+<p class="small muted">출처·배경: <a href="https://arxiv.org/abs/2504.16054">π₀.₅ 논문</a>은 언어·이미지·객체 검출·하위 작업 예측·저수준 동작을 함께 다루는 VLA를 설명한다. <a href="https://github.com/Physical-Intelligence/openpi">공식 OpenPI</a>는 π₀.₅ 기반 체크포인트와 자체 데이터 파인튜닝 방법을 제공하지만, 공개된 전문 체크포인트는 DROID/LIBERO 등이며 M0609+RG2 적합성을 보장하지 않는다. 따라서 로봇별 동작 형식과 시연 데이터 적응을 실험 선행 조건으로 둔다.</p>
+</section>
+
+<section id="open">
+<h2>7. 결정이 필요한 항목</h2>
+<ol>
+<li><b>사람 안전 정지 입력:</b> 손목 카메라 시야 밖 감지는 보장할 수 없다. 별도 안전 장치/버튼 또는 작업자 정지 입력을 어떤 장치와 인터페이스로 받을지 정해야 한다.</li>
+<li><b>센서 없는 집기·놓침 판정:</b> 그리퍼 폭/전류/힘 피드백을 사용할 수 있는지, 불가능하면 카메라 관측 자세에서 확인할지 결정해야 한다.</li>
+<li><b>주기·속도 기준:</b> 10 Hz 기본 관측, 이상 시 상향 주기, SLOW 속도, 정지 거리와 재개 안정 조건은 실측 전까지 미정이다.</li>
+<li><b>놓기 확인:</b> 다음 물체 접근 중 직전 물체의 놓임 상태를 함께 확인한다. 마지막 물체는 완료 전에 최종 확인한다. 다음 접근 경로에서 직전 물체가 카메라 시야에 들어오지 않을 때 사용할 안전 관측 위치와 정지 여부는 구현 단계에서 정한다.</li>
+<li><b>UI 확인 정책:</b> 최초 계획만 확인받을지, 새 물체 추가·배치 변경·예외 복구 계획도 확인받을지 결정해야 한다.</li>
+<li><b>ROS 인터페이스:</b> 기존 <code>/order</code>, <code>/plan/preview</code>, <code>/plan/confirm</code>, <code>/pack</code>, <code>/alert</code>와 호환할 범위 및 관측·상황판단 이벤트 메시지를 통합 파트에서 확정해야 한다.</li>
+<li><b>실험 환경:</b> π₀.₅의 Doosan용 동작 표현·시연 데이터·추론 장비와, LLM 실험 모델·호출 예산을 정해야 한다. 기본 실험안은 시뮬레이션에서 정책별 비교 후 실물 적용을 별도로 승인하는 것이다.</li>
+</ol>
+<p class="pending">이 항목들은 설계 제안이며, 팀 합의 전에는 구현 계약이나 확정 안전 기능으로 취급하지 않는다.</p>
+</section>
+<footer class="card small"><b>참고</b><ul><li><a href="새구조_설계.html">기존 새 구조 설계(v2)</a> — 폐루프·예외 케이스 아이디어 참고</li><li><a href="결정사항.md">팀 결정사항</a> — 기존 제품·ROS·상자 기준</li><li><a href="../규약/인터페이스.md">파트 간 인터페이스</a> — 현 ROS 이름과 메시지 기준</li><li><a href="https://arxiv.org/abs/2504.16054">π₀.₅ 논문</a> · <a href="https://github.com/Physical-Intelligence/openpi">공식 OpenPI</a></li></ul><p class="muted">이 문서는 구조 초안이다. 사람 안전 정지 장치, 주기·속도 수치, 새 ROS 인터페이스, LLM·π₀.₅ 실물 적용은 아직 확정하지 않았다.</p></footer>
+</main></body></html>

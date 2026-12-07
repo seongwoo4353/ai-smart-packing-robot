@@ -1,0 +1,1719 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>새 구조 설계: LLM 지휘 + 예측 깊이 잔차 폐루프 (DB · 적재 계획 · 동작 계획 교체)</title>
+<!-- 수식: KaTeX CDN. 인터넷이 없으면 TeX 글자 그대로 보인다 -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}],strict:false,throwOnError:false})"></script>
+<style>
+  :root{
+    --bg:#fbfaf7; --fg:#1d232b; --muted:#5b6672; --line:#dcd8cf; --card:#ffffff; --code:#f1efe9;
+    --keep:#4b5560;  --keep-bg:#eef0f2;
+    --orch:#a2361f;  --orch-bg:#fbebe6;
+    --plan:#1f6f5c;  --plan-bg:#e7f3ef;
+    --mot:#9a4a17;   --mot-bg:#fbeee4;
+    --world:#2d5aa8; --world-bg:#e8eefa;
+    --db:#6b4aa0;    --db-bg:#f1ecf8;
+    --warn:#8a6d00;  --warn-bg:#fff6d6;
+    --arrow:#3b444e;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#14181d; --fg:#e4e7eb; --muted:#9aa5b1; --line:#2c333b; --card:#1b2026; --code:#232a31;
+      --keep:#aab4bf;  --keep-bg:#22282f;
+      --orch:#f19a82;  --orch-bg:#35201b;
+      --plan:#6cc9ae;  --plan-bg:#16302a;
+      --mot:#f0a370;   --mot-bg:#33241a;
+      --world:#8fb2f0; --world-bg:#1a2438;
+      --db:#c3a6f0;    --db-bg:#271f36;
+      --warn:#e6c65a;  --warn-bg:#2f2a14;
+      --arrow:#b9c2cc;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+    font:15px/1.7 "Pretendard","Noto Sans KR","Apple SD Gothic Neo",system-ui,sans-serif}
+  main{max-width:1240px;margin:0 auto;padding:32px 20px 90px}
+  h1{font-size:26px;margin:0 0 6px;letter-spacing:-.01em}
+  h2{font-size:20px;margin:52px 0 12px;padding-top:14px;border-top:1px solid var(--line)}
+  h3{font-size:16px;margin:26px 0 8px}
+  p.lead{color:var(--muted);margin:0 0 10px}
+  code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.88em;
+    font-family:"JetBrains Mono","D2Coding",ui-monospace,monospace}
+  .meta{color:var(--muted);font-size:13px}
+  nav.toc{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 0}
+  nav.toc a{color:var(--fg);text-decoration:none;border:1px solid var(--line);
+    background:var(--card);padding:4px 10px;border-radius:999px;font-size:13px}
+  nav.toc a:hover{border-color:var(--orch)}
+  .status{display:inline-block;background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn);
+    border-radius:6px;padding:0 8px;font-size:12px;font-weight:700;margin-left:6px;vertical-align:middle}
+
+  .diagram{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;overflow-x:auto}
+  .diagram svg{display:block;min-width:1120px;width:100%;height:auto}
+  svg text{fill:var(--fg);font-family:inherit}
+  svg .t-title{font-size:15px;font-weight:700}
+  svg .t-sub{font-size:12px;fill:var(--muted)}
+  svg .t-body{font-size:12.5px}
+  svg .t-lbl{font-size:11.5px;font-weight:600}
+  svg .lbl-bg{fill:var(--card)}
+  svg .edge{stroke:var(--arrow);stroke-width:1.6;fill:none}
+  svg .dash{stroke-dasharray:5 4}
+  svg .box{stroke-width:1.6}
+  .b-keep{fill:var(--keep-bg);stroke:var(--keep)}  .c-keep{fill:var(--keep)!important}
+  .b-orch{fill:var(--orch-bg);stroke:var(--orch)}  .c-orch{fill:var(--orch)!important}
+  .b-plan{fill:var(--plan-bg);stroke:var(--plan)}  .c-plan{fill:var(--plan)!important}
+  .b-mot{fill:var(--mot-bg);stroke:var(--mot)}     .c-mot{fill:var(--mot)!important}
+  .b-world{fill:var(--world-bg);stroke:var(--world)} .c-world{fill:var(--world)!important}
+  .b-db{fill:var(--db-bg);stroke:var(--db)}        .c-db{fill:var(--db)!important}
+  .b-hw{fill:var(--card);stroke:var(--arrow);stroke-dasharray:4 3}
+  .b-inner{fill:var(--card);stroke:var(--line)}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;margin:10px 2px 0;font-size:13px;color:var(--muted)}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .sw{display:inline-block;width:12px;height:12px;border-radius:3px;border:1.5px solid}
+
+  table{border-collapse:collapse;width:100%;background:var(--card);border:1px solid var(--line);font-size:14px}
+  th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:var(--code);font-weight:700;font-size:13px}
+  tr:last-child td{border-bottom:none}
+  .tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;white-space:nowrap}
+  .t-keep{background:var(--keep-bg);color:var(--keep)}
+  .t-new{background:var(--orch-bg);color:var(--orch)}
+  .t-reuse{background:var(--plan-bg);color:var(--plan)}
+  .t-mod{background:var(--warn-bg);color:var(--warn)}
+  .t-ref{background:var(--world-bg);color:var(--world)}
+
+  .note{background:var(--warn-bg);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:14px;margin:12px 0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media (max-width:860px){.grid2{grid-template-columns:1fr}}
+
+  /* 한 물건 타임라인 */
+  .tl{display:grid;grid-template-columns:130px repeat(8,1fr);border:1px solid var(--line);border-radius:10px;
+    overflow:hidden;background:var(--card);font-size:13px;min-width:1040px}
+  .tl-wrap{overflow-x:auto}
+  .tl div{padding:7px 8px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .tl .h{background:var(--code);font-weight:700}
+  .tl .r{background:var(--code);font-weight:700;color:var(--muted)}
+  .on-mot{background:var(--mot-bg)} .on-world{background:var(--world-bg)} .on-orch{background:var(--orch-bg)}
+  .on-plan{background:var(--plan-bg)} .on-db{background:var(--db-bg)} .on-off{color:var(--muted)}
+
+  /* 사다리 */
+  .ladder{display:grid;gap:6px}
+  .rung{display:grid;grid-template-columns:62px 1fr 190px;gap:12px;align-items:center;background:var(--card);
+    border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+  .rung b.lv{font-size:18px}
+  .rung .cost{font-size:12.5px;color:var(--muted);text-align:right}
+  .bar{height:8px;border-radius:4px;background:var(--world);opacity:.75;margin-top:4px}
+
+  .math{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 16px;margin:10px 0;overflow-x:auto}
+  .sym td:first-child{white-space:nowrap}
+</style>
+</head>
+<body>
+<main>
+
+<h1>새 구조 설계: 폐루프 (추적 · 계속 계획 · 스킬) + LLM 오케스트라 <span class="status" style="background:var(--plan-bg);color:var(--plan);border-color:var(--plan)">구조 확정 · 2026-12-01</span></h1>
+<p class="lead">인식 · 계획은 <b>계속 돌고</b> 동작은 그 <b>결과만</b> 받는 폐루프다. 인식은 <b>BASE 좌표 객체 추적</b>(예측 깊이 잔차 + 검출), 계획은 <b>속성 중력 배치 + 스킬 순서</b>, 동작은 <b>speedl 스킬 실행기</b>(구간마다 설정 값), LLM 은 계산하지 않고 <b>작업 층에서 도구로 흐름을 지휘</b>한다. 최종 목표는 <b>손목 카메라만으로 작업</b>.</p>
+<p class="meta">작성 2026-11-30 · 구조 확정 2026-12-01 (통합 · HOTEASIK) · 기준 <code>hoteasik_LLM_1 4ceb994</code> · 근거: <code>docs/설계/결정사항.md</code> · <code>docs/설계/Phase2_수학계획.html</code> · <code>ws/src/pack_core</code> · <code>ws/src/plan-agents/test</code>. 표시: <b>[제안]</b> = 팀 공용(인터페이스 · DB) 확인 필요, <b>[확인 필요]</b> = 실물 · 코드로 아직 확인 안 함, 값 · 속성 중 정하지 않은 것은 7장 "미정". 코드는 아직 이 구조로 바꾸지 않았다 (6장 순서).</p>
+<nav class="toc">
+  <a href="#v2">1. 전체 흐름</a>
+  <a href="#impl">1-2. 구현 구조</a>
+  <a href="#cases">1-3. 케이스별 흐름도</a>
+  <a href="#scope">2. 범위 · 호환 약속</a>
+  <a href="#ladder">3. 예외 사다리 · LLM 지휘</a>
+  <a href="#reuse">4. 패키지 · 기존 코드 재사용</a>
+  <a href="#iface">5. 인터페이스 · DB</a>
+  <a href="#steps">6. 만드는 순서 · 평가</a>
+  <a href="#open">7. 미정 · 확인 필요</a>
+  <a href="#ref">참고</a>
+  <a href="#appendix">부록 A. 11-30 판 흐름도</a>
+</nav>
+
+<!-- v2:start (2026-12-01 결정 반영. pack_ui/flow_spec.py --doc 는 이 구간을 건드리지 않는다) -->
+<style>
+  .v2-wrap{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;overflow-x:auto}
+  .v2-wrap svg{display:block;width:100%;height:auto}
+  .v2-node{cursor:pointer}
+  .v2-node:focus{outline:none}
+  .v2-node:hover .v2-shape,.v2-node:focus .v2-shape{stroke-width:3}
+  .v2-node.has-sub .v2-shape{stroke-width:2.2}
+  .v2-band{stroke-width:1.2;stroke-dasharray:6 4}
+  .v2-band-t{font-size:13px;font-weight:700}
+  .v2-n-t{font-size:13px;font-weight:700}
+  .v2-n-s{font-size:11.5px;fill:var(--muted)}
+  .v2-e{stroke:var(--arrow);stroke-width:1.5;fill:none}
+  .v2-e.dash{stroke-dasharray:5 4}
+  .v2-e-l{font-size:11px;font-weight:600}
+  .v2-e-bg{fill:var(--card)}
+  .v2-badge{font-size:10.5px;font-weight:700}
+  .v2-st{display:inline-block;font-size:11.5px;font-weight:700;padding:1px 8px;border-radius:999px;margin-left:6px;vertical-align:middle}
+  .st-있음{background:var(--plan-bg);color:var(--plan)}
+  .st-고침{background:var(--warn-bg);color:var(--warn)}
+  .st-새로{background:var(--orch-bg);color:var(--orch)}
+  .st-제안{background:var(--world-bg);color:var(--world)}
+  dialog.v2-dlg{border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--fg);padding:0;
+    width:min(1180px,96vw);max-height:92vh}
+  dialog.v2-dlg::backdrop{background:rgba(10,14,18,.55)}
+  dialog.v2-dlg header{display:flex;align-items:flex-start;gap:12px;padding:14px 18px 8px;border-bottom:1px solid var(--line);
+    position:sticky;top:0;background:var(--bg);z-index:1}
+  dialog.v2-dlg header h3{margin:0;font-size:18px}
+  dialog.v2-dlg header p{margin:2px 0 0;color:var(--muted);font-size:13.5px}
+  dialog.v2-dlg .x{margin-left:auto;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:8px;
+    font-size:15px;padding:2px 10px;cursor:pointer;white-space:nowrap}
+  dialog.v2-dlg .body{padding:12px 18px 18px;overflow:auto}
+  dialog#v2-node{width:min(760px,94vw)}
+  .v2-io{display:grid;grid-template-columns:1fr;gap:10px}
+  .v2-io section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+  .v2-io h5{margin:0 0 4px;font-size:12.5px;color:var(--muted);font-weight:700;letter-spacing:.02em}
+  .v2-io ul{margin:0;padding-left:18px} .v2-io li{margin:2px 0}
+  .v2-io .eq div{margin:4px 0;overflow-x:auto}
+  .v2-io .code{font-size:13px;color:var(--muted)}
+  .v2-chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+  .v2-chips button{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:999px;padding:5px 12px;
+    font:inherit;font-size:13px;cursor:pointer}
+  .v2-chips button:hover{border-color:var(--orch)}
+  .v2-chips button[aria-pressed="true"]{border-color:var(--orch);background:var(--orch-bg);font-weight:600}
+</style>
+
+<h2 id="v2">1. 전체 흐름 <span class="status" style="background:var(--plan-bg);color:var(--plan);border-color:var(--plan)">구조 확정</span></h2>
+<p class="lead">인식 · 계획은 <b>계속 돌고</b>, 동작은 그 <b>결과만</b> 받는다. LLM 은 계산하지 않고 <b>작업 층에서 도구로 흐름을 지휘</b>한다 (오케스트라). 아래 그림의 큰 칸을 누르면 그 층의 작은 흐름도가 창으로 뜨고, 작은 흐름도의 칸을 누르면 <b>입력 · 수식 · 출력</b>이 나온다.</p>
+<div class="card">
+  <b>확정한 구조 (2026-12-01)</b> — 숫자(속도 · 문턱 · 가중치)와 정하지 않은 속성은 7장
+  <ul style="margin:6px 0 0">
+    <li><b>층 3개</b>: 작업 층(LLM 오케스트라 + 하네스) · 연속 층(인식 · 추적 → 세계 모델 → 계획 → 동작, 코드) · 현장(센서 · 로봇).</li>
+    <li><b>추적</b>: 물건마다 트랙(BASE 좌표). 손목 카메라 움직임은 <b>찍은 순간 자세</b>로 보정하고, 속도는 미분 대신 <b>joint_states 관절 속도(100 Hz) · 명령 속도</b>를 쓴다.</li>
+    <li><b>손목 카메라만으로도 작업</b> (D435i 필수, 고정 카메라는 있으면 측정 추가). 그래서 트랙 상태에 <b>시야 밖</b>(존재 확률 그대로)을 둔다.</li>
+    <li><b>보러 가기</b>는 물건 수령 촬영(<code>scan_runner.move_to_observe</code>)에 넣는다.</li>
+    <li><b>임시 자리</b> = 물건이 놓인 <b>수령 공간의 빈 곳</b>을 그때그때 찾음 (상자 공간은 안 씀).</li>
+    <li>놓기 잔차가 크면 <b>들고 있던 물건을 임시 자리에 두고 밀기 · 다시 들기</b>로 고친다. 숨은 물건이 의심되면 <b>위 물건을 임시 자리로 치우고 다시 계획</b>한다.</li>
+    <li><b>적재 알고리즘</b>: 온톨로지 <b>온도 = x축 · 무게 = z축</b> (y축 미정), 원점 (0,0,0) 쪽 <b>중력</b>으로 모으고 <b>귀중품은 맨 위</b>. 가장 큰 상자에서 쌓은 더미 크기로 <b>가장 작은 상자</b>를 고른 뒤 더 작은 상자에서 다시 확인 (④ 계획 → L4).</li>
+    <li>동작 명령은 <b>speedl</b>(20 ms 마다 짧은 time 으로 다시 보냄), 속도는 <b>구간마다 설정 값</b> × 라이다 배율 × UI 배율. LLM 은 <b>지금 키(gpt-4o)</b>.</li>
+    <li><b>속도 보정</b>: 위치는 찍은 순간 자세로, 속도는 위치를 미분하지 않고 <b>joint_states 관절 속도(100 Hz) · 명령 속도</b> (시각 차이 Δt · 보간 외삽 · 측정 잡음 R(v)).</li>
+    <li><b>트랙 상태</b>: 새로 · 보임 · 가려짐 · 시야 밖(존재 확률 그대로) · 비어 보임 · 잃음 · 손에 듦 · 상자 안 · 임시. 라이다는 사람 거리 → 속도 배율 전용.</li>
+    <li><b>스킬 6개</b>(pick · place · stash · push · repick_place · look). 계획 버전은 <b>스킬 경계에서 갈아탐</b> (지금 스킬이 무효가 되면 바로 대기 자세). 접근 중 목표 변화는 버전 없이 트랙에서 바로 읽어 방향만 고침.</li>
+    <li><b>놓기 허용치</b>는 계획이 물건마다 냄 (이웃 틈 · 벽 · 속성 · 위에 받칠 물건) → 받아들임 / 고침 / 다시 3단계.</li>
+  </ul>
+</div>
+<div class="v2-wrap" id="v2-main"></div>
+<div class="legend">
+  <span><i class="sw" style="background:var(--keep-bg);border-color:var(--keep)"></i>사람 · 음성 · 화면</span>
+  <span><i class="sw" style="background:var(--orch-bg);border-color:var(--orch)"></i>오케스트라 · 예외</span>
+  <span><i class="sw" style="background:var(--world-bg);border-color:var(--world)"></i>인식 · 세계 모델</span>
+  <span><i class="sw" style="background:var(--plan-bg);border-color:var(--plan)"></i>계획</span>
+  <span><i class="sw" style="background:var(--mot-bg);border-color:var(--mot)"></i>동작</span>
+  <span>굵은 테두리 = 누르면 작은 흐름도 · 칸 오른쪽 위 글자 = 구현 상태</span>
+</div>
+<div class="legend">
+  <span><span class="v2-st st-있음">있음</span> 코드 있음 (pack_core · robot_control 등)</span>
+  <span><span class="v2-st st-고침">고침</span> 있는 코드를 고쳐 씀</span>
+  <span><span class="v2-st st-새로">새로</span> 새로 만들 것</span>
+  <span><span class="v2-st st-제안">제안</span> 팀 공용 인터페이스 · DB 확인 필요</span>
+</div>
+<h3 id="impl">1-2. 구현 구조 (패키지 · ROS 노드 · 모듈)</h3>
+<p class="meta">위 흐름을 무엇으로 만드나. 노드(pack_ros)는 통신과 스레드만 갖고, 계산은 전부 pack_core(ROS 무관, pytest)에 둔다. 실물 · 가상은 <code>world_api</code> 같은 함수로 바뀐다. 칸을 누르면 그 노드 · 모듈의 입력 · 규칙 · 출력 · 파일 위치. 점선 = 불러 씀.</p>
+<div class="v2-wrap" id="v2-impl"></div>
+
+<h3 id="cases">1-3. 케이스별 흐름도</h3>
+<p class="meta">정상 1개 + 사건 12개. 3장 사건 표와 같은 이름. 위 버튼으로 바꿔 보고, 칸을 누르면 입력 · 수식 · 출력, ⧉ 칸은 이어지는 흐름도가 창으로 열린다.</p>
+<div class="v2-chips" id="v2-cases"></div>
+<h4 id="v2-case-t" style="margin:14px 0 4px"></h4>
+<p class="meta" id="v2-case-d" style="margin:0 0 8px"></p>
+<div class="v2-wrap" id="v2-case"></div>
+
+<dialog class="v2-dlg" id="v2-modal" aria-labelledby="v2-modal-t">
+  <header><button class="x" type="button" id="v2-back" hidden style="margin-left:0">← 이전</button><div><h3 id="v2-modal-t"></h3><p id="v2-modal-d"></p></div><button class="x" type="button" data-close>닫기 ✕</button></header>
+  <div class="body"><div class="v2-wrap" id="v2-sub"></div><p class="meta" id="v2-modal-h">칸을 누르면 입력 · 수식 · 출력이 나온다. Esc 로 닫는다.</p></div>
+</dialog>
+<dialog class="v2-dlg" id="v2-node" aria-labelledby="v2-node-t">
+  <header><div><h3 id="v2-node-t"></h3><p id="v2-node-d"></p></div><button class="x" type="button" data-close>닫기 ✕</button></header>
+  <div class="body v2-io">
+    <section><h5>입력</h5><ul id="v2-in"></ul></section>
+    <section class="eq"><h5>수식 · 규칙</h5><div id="v2-eq"></div></section>
+    <section><h5>출력</h5><ul id="v2-out"></ul></section>
+    <section><h5>코드 · 상태</h5><div class="code" id="v2-code"></div></section>
+  </div>
+</dialog>
+
+<script>
+(() => {
+const M = String.raw;
+/* ───────── 그리기: 노드 {id, c, r | x, y, w, h, t: p(처리) d(판단) s(시작·끝), part, label, sub, st, io, open}
+             연결 {f, t, l(글자), o / i (나가는 · 들어오는 쪽 t b l r), po / pi (쪽 위치 어긋남 px), dash, lane} */
+const GX = 215, GY = 98, PADX = 24, PADY = 20, NW = 184, NH = 58, DW = 170, DH = 76;
+let OX = 0;
+function geom(n) {
+  const w = n.w || (n.t === 'd' ? DW : NW), h = n.h || (n.t === 'd' ? DH : NH);
+  const x = n.x !== undefined ? n.x : OX + PADX + n.c * GX + (GX - 10 - w) / 2;
+  const y = n.y !== undefined ? n.y : PADY + n.r * GY + (GY - 22 - h) / 2;
+  return {x, y, w, h, cx: x + w / 2, cy: y + h / 2};
+}
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function port(g, side, off) {
+  off = off || 0;
+  if (side === 't') return [g.cx + off, g.y];
+  if (side === 'b') return [g.cx + off, g.y + g.h];
+  if (side === 'l') return [g.x, g.cy + off];
+  return [g.x + g.w, g.cy + off];
+}
+function route(a, b, e, lanes) {
+  let o = e.o, i = e.i;
+  if (!o || !i) {
+    if (b.y >= a.y + a.h - 1) { o = o || 'b'; i = i || 't'; }
+    else if (b.y + b.h <= a.y + 1) { o = o || 'r'; i = i || 'r'; }
+    else if (b.x >= a.x + a.w) { o = o || 'r'; i = i || 'l'; }
+    else { o = o || 'l'; i = i || 'r'; }
+  }
+  const P = port(a, o, e.po), Q = port(b, i, e.pi);
+  const V = s => s === 't' || s === 'b';
+  let pts;
+  if (V(o) && V(i)) {
+    if (o === 'b' && i === 't' && Q[1] > P[1]) {
+      const my = e.my !== undefined ? e.my : (P[0] === Q[0] ? P[1] : Q[1] - 16);
+      pts = P[0] === Q[0] ? [P, Q] : [P, [P[0], my], [Q[0], my], Q];
+    } else if (o === 't' && i === 'b' && Q[1] < P[1]) {
+      const my = e.my !== undefined ? e.my : Q[1] + 16;
+      pts = P[0] === Q[0] ? [P, Q] : [P, [P[0], my], [Q[0], my], Q];
+    } else {
+      const ly = (o === 'b' ? Math.max(P[1], Q[1]) + 22 : Math.min(P[1], Q[1]) - 22) + (e.lane || 0);
+      pts = [P, [P[0], ly], [Q[0], ly], Q];
+    }
+  } else if (!V(o) && !V(i)) {
+    if ((o === 'r' && i === 'l' && Q[0] > P[0]) || (o === 'l' && i === 'r' && Q[0] < P[0])) {
+      const mx = e.mx !== undefined ? e.mx : (P[0] + Q[0]) / 2;
+      pts = P[1] === Q[1] ? [P, Q] : [P, [mx, P[1]], [mx, Q[1]], Q];
+    } else {
+      const k = o === 'r' ? 'R' : 'L';
+      lanes[k] = (lanes[k] || 0) + 1;
+      const base = o === 'r' ? Math.max(P[0], Q[0]) + 14 + 12 * lanes[k] : Math.min(P[0], Q[0]) - 14 - 12 * lanes[k];
+      const lx = e.lx !== undefined ? e.lx + OX : base + (e.lane || 0);
+      pts = [P, [lx, P[1]], [lx, Q[1]], Q];
+    }
+  } else if (V(o)) {
+    pts = [P, [P[0], Q[1]], Q];
+  } else {
+    pts = [P, [Q[0], P[1]], Q];
+  }
+  return pts;
+}
+const PART = {keep: 'keep', orch: 'orch', world: 'world', plan: 'plan', mot: 'mot', db: 'db', hw: 'hw'};
+function wrap(txt) { return String(txt).split('\n'); }
+function render(diag, host, onNode) {
+  host.replaceChildren();
+  OX = diag.ox || 0;
+  const gs = {};
+  let W = 0, H = 0;
+  diag.nodes.forEach(n => { const g = geom(n); gs[n.id] = g; W = Math.max(W, g.x + g.w); H = Math.max(H, g.y + g.h); });
+  (diag.bands || []).forEach(b => { W = Math.max(W, b.x + b.w); H = Math.max(H, b.y + b.h); });
+  W += 110; H += 40;
+  const svg = el('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': diag.title || ''}, host);
+  svg.style.minWidth = Math.min(W, 1000) + 'px';
+  svg.style.maxWidth = Math.round(W * 1.12) + 'px';
+  const mid = 'ah' + Math.random().toString(36).slice(2, 8);
+  const defs = el('defs', {}, svg);
+  const mk = el('marker', {id: mid, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse'}, defs);
+  el('path', {d: 'M0,0 L10,5 L0,10 z', fill: 'var(--arrow)'}, mk);
+  (diag.bands || []).forEach(b => {
+    el('rect', {x: b.x, y: b.y, width: b.w, height: b.h, rx: 14, class: 'v2-band b-' + (b.part || 'keep'), 'fill-opacity': .35}, svg);
+    const t = el('text', {x: b.x + 14, y: b.y + 20, class: 'v2-band-t c-' + (b.part || 'keep')}, svg);
+    t.textContent = b.label;
+  });
+  const lanes = {};
+  const labels = [];
+  (diag.edges || []).forEach(e => {
+    const a = gs[e.f], b = gs[e.t];
+    if (!a || !b) { console.warn('연결 오류', e); return; }
+    const pts = route(a, b, e, lanes);
+    el('path', {d: 'M' + pts.map(p => p.join(',')).join(' L'), class: 'v2-e' + (e.dash ? ' dash' : ''), 'marker-end': `url(#${mid})`}, svg);
+    if (e.l) {
+      let best = 0, bi = 0;
+      for (let k = 0; k < pts.length - 1; k++) {
+        const d = Math.abs(pts[k + 1][0] - pts[k][0]) + Math.abs(pts[k + 1][1] - pts[k][1]);
+        if (d > best) { best = d; bi = k; }
+      }
+      const s = e.ls !== undefined ? e.ls : bi;
+      labels.push([(pts[s][0] + pts[s + 1][0]) / 2, (pts[s][1] + pts[s + 1][1]) / 2, e.l]);
+    }
+  });
+  diag.nodes.forEach(n => {
+    const g = gs[n.id];
+    const part = PART[n.part] || 'keep';
+    const grp = el('g', {class: 'v2-node' + (n.open ? ' has-sub' : ''), tabindex: 0, role: 'button',
+      'aria-label': n.label.replace(/\n/g, ' ') + (n.open ? ': 작은 흐름도 열기' : ': 입력 · 수식 · 출력 보기')}, svg);
+    let shape;
+    if (n.t === 'd') {
+      shape = el('polygon', {points: `${g.cx},${g.y} ${g.x + g.w},${g.cy} ${g.cx},${g.y + g.h} ${g.x},${g.cy}`}, grp);
+    } else {
+      shape = el('rect', {x: g.x, y: g.y, width: g.w, height: g.h, rx: n.t === 's' ? g.h / 2 : 10}, grp);
+    }
+    shape.setAttribute('class', 'v2-shape box b-' + part);
+    const lines = wrap(n.label), subs = n.sub ? wrap(n.sub) : [];
+    const total = lines.length * 16 + subs.length * 14;
+    let y = g.cy - total / 2 + 12;
+    lines.forEach(s => { const t = el('text', {x: g.cx, y, 'text-anchor': 'middle', class: 'v2-n-t'}, grp); t.textContent = s; y += 16; });
+    subs.forEach(s => { const t = el('text', {x: g.cx, y: y - 1, 'text-anchor': 'middle', class: 'v2-n-s'}, grp); t.textContent = s; y += 14; });
+    const st = n.st || (n.io && n.io.st);
+    if (st && n.t !== 'd') {
+      const t = el('text', {x: g.x + g.w - 6, y: g.y + 12, 'text-anchor': 'end', class: 'v2-badge c-' +
+        ({'있음': 'plan', '고침': 'keep', '새로': 'orch', '제안': 'world'}[st] || 'keep')}, grp);
+      t.textContent = st;
+    }
+    if (n.open) {
+      const t = el('text', {x: g.x + 8, y: g.y + 13, class: 'v2-badge c-' + part}, grp); t.textContent = '⧉';
+    }
+    const go = () => onNode(n);
+    grp.addEventListener('click', go);
+    grp.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(); } });
+  });
+  labels.forEach(([x, y, s]) => {
+    const t = el('text', {x, y: y + 4, 'text-anchor': 'middle', class: 'v2-e-l'}, svg);
+    t.textContent = s;
+    let bw = 0;
+    try { bw = t.getBBox().width; } catch (err) { bw = 0; }
+    if (!bw) bw = [...s].reduce((a, ch) => a + (ch.charCodeAt(0) > 0x2e80 ? 11 : 6.4), 0);
+    const r = el('rect', {x: x - bw / 2 - 4, y: y - 8, width: bw + 8, height: 16, rx: 4, class: 'v2-e-bg'}, svg);
+    svg.insertBefore(r, t);
+  });
+  return svg;
+}
+
+/* ───────── 노드 팝업 */
+const nodeDlg = document.getElementById('v2-node');
+const STN = {'있음': '코드 있음', '고침': '있는 코드를 고쳐 씀', '새로': '새로 만들 것', '제안': '팀 공용 인터페이스 · DB 확인 필요'};
+function li(ul, xs) { ul.replaceChildren(...(xs || []).map(x => { const e = document.createElement('li'); e.textContent = x; return e; })); }
+function showNode(n) {
+  const io = n.io || {};
+  document.getElementById('v2-node-t').textContent = n.label.replace(/\n/g, ' ');
+  const d = document.getElementById('v2-node-d');
+  d.replaceChildren();
+  if (io.what) d.append(io.what);
+  li(document.getElementById('v2-in'), io.in || ['—']);
+  const eq = document.getElementById('v2-eq');
+  eq.replaceChildren(...(io.eq || ['—']).map(s => { const e = document.createElement('div'); e.textContent = s; return e; }));
+  li(document.getElementById('v2-out'), io.out || ['—']);
+  const code = document.getElementById('v2-code');
+  code.replaceChildren();
+  const st = io.st || n.st;
+  if (st) { const b = document.createElement('span'); b.className = 'v2-st st-' + st; b.textContent = st; b.style.marginLeft = 0;
+    code.append(b, ' ' + (STN[st] || '') + (io.code ? ' · ' : '')); }
+  if (io.code) code.append(io.code);
+  if (window.renderMathInElement) {
+    renderMathInElement(eq, {delimiters: [{left: '\\(', right: '\\)', display: false}, {left: '$$', right: '$$', display: true}], throwOnError: false, strict: false});
+  }
+  nodeDlg.showModal();
+}
+const modal = document.getElementById('v2-modal');
+const back = document.getElementById('v2-back');
+let curSub = null; const subStack = [];
+back.addEventListener('click', () => { const k = subStack.pop(); if (k) openSub(k, false); });
+modal.addEventListener('close', () => { subStack.length = 0; curSub = null; });
+function openSub(key, push = true) {
+  const D = SUB[key]; if (!D) return;
+  if (push && modal.open && curSub && curSub !== key) subStack.push(curSub);
+  curSub = key;
+  back.hidden = subStack.length === 0;
+  document.getElementById('v2-modal-t').textContent = D.title;
+  document.getElementById('v2-modal-d').textContent = D.desc || '';
+  if (!modal.open) modal.showModal();
+  render(D, document.getElementById('v2-sub'), n => n.open ? openSub(n.open) : showNode(n));
+}
+document.querySelectorAll('dialog.v2-dlg [data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
+document.querySelectorAll('dialog.v2-dlg').forEach(d => d.addEventListener('click', ev => { if (ev.target === d) d.close(); }));
+
+/* ───────── 큰 흐름도 */
+const MAIN = {
+  title: '전체 흐름 v2',
+  bands: [
+    {x: 10, y: 10, w: 1190, h: 150, part: 'orch', label: '작업 층 · 사건마다 (초 단위)'},
+    {x: 10, y: 186, w: 1190, h: 230, part: 'world', label: '연속 층 · 코드 (계속 돎)'},
+    {x: 10, y: 442, w: 1190, h: 140, part: 'keep', label: '현장'},
+  ],
+  nodes: [
+    {id: 'order', x: 40, y: 58, w: 170, h: 66, t: 's', part: 'keep', label: '주문', sub: '음성 · 화면 (그대로)', st: '있음',
+     io: {what: '음성(호출어 · STT · 주문 LLM) 또는 화면 글 주문. 바꾸지 않는다.', in: ['음성 STT 문장 · 화면 주문'], eq: ['기존 voice_processing → /order (호환 약속)'],
+          out: ['주문 JSON: 물건 · 수량 · 조건 · order_id'], code: 'voice_processing · ui/web_ui.py /api/order/text'}},
+    {id: 'orch', x: 290, y: 46, w: 270, h: 90, part: 'orch', label: 'LLM 오케스트라', sub: 'gpt-4o · 도구로 흐름 지휘\n좌표는 만들지 않음', open: 'orch', st: '새로'},
+    {id: 'harness', x: 640, y: 46, w: 230, h: 90, part: 'orch', label: '하네스', sub: '허용 도구 · 순서 · 예산 · 시간\n막히면 안전 기본값', open: 'orch', st: '고침'},
+    {id: 'ui', x: 960, y: 58, w: 200, h: 66, t: 's', part: 'keep', label: 'UI · 안내 방송', sub: '확인 · 알림 (그대로)', st: '있음',
+     io: {what: '계획 확인 카드, 진행 · 예외 알림, LLM 지휘 탭.', in: ['/plan/preview', '/alert', '/orchestrator/decision [제안]'], eq: ['사용자 확인 → /plan/confirm (네 · 아니오)'],
+          out: ['확인 · 취소', '정지 /voice/command'], code: 'ui/web_ui.py · pack_ui (/flow)'}},
+    {id: 'sense', x: 40, y: 250, w: 190, h: 90, part: 'world', label: '① 센서 · 시각 맞춤', sub: '찍은 순간 자세 · 속도 보정\n라이다 → 속도 배율', open: 'sense', st: '고침'},
+    {id: 'perc', x: 275, y: 250, w: 200, h: 90, part: 'world', label: '② 인식 · 추적', sub: '잔차(가벼움) + 검출(무거움)\n→ 칼만 · 존재 확률', open: 'perc', st: '새로'},
+    {id: 'wm', x: 520, y: 250, w: 190, h: 90, part: 'world', label: '③ 세계 모델', sub: '트랙 목록 · 상태\n수령 공간 빈 곳 격자', open: 'wm', st: '새로'},
+    {id: 'plan', x: 755, y: 250, w: 190, h: 90, part: 'plan', label: '④ 계획 (알고리즘)', sub: '배치 · 순서 · 임시 자리\n→ 스킬 순서 v(n)', open: 'plan', st: '고침'},
+    {id: 'mot', x: 990, y: 250, w: 190, h: 90, part: 'mot', label: '⑤ 동작', sub: '스킬 실행 · 구간 속도\nspeedl 50 Hz', open: 'mot', st: '새로'},
+    {id: 'cams', x: 40, y: 478, w: 190, h: 76, part: 'hw', label: '카메라 2 · 라이다', sub: '손목 D435i (필수)\n고정 카메라 (선택)', st: '고침',
+     io: {what: '최종 목표는 손목 카메라만으로 작업. 고정 카메라는 있으면 측정을 더한다.', in: ['—'], eq: ['손목 D435i: 깊이 글로벌 셔터 · RGB 롤링 셔터', '라이다: 사람 거리 전용 (물건 인식에는 안 씀)'],
+          out: ['깊이 · RGB (+ 찍은 시각)', '고정 카메라 영상 (선택)', '라이다 거리'], code: 'robot_control/wrist_camera.py · realsense2_camera'}},
+    {id: 'robot', x: 990, y: 478, w: 190, h: 76, part: 'hw', label: '로봇 M0609 · RG2', sub: 'joint_states 100 Hz\n힘 센서 · 잡힘 비트', st: '있음',
+     io: {in: ['speedl(v, a, t)', '그리퍼 폭 · 힘'], eq: ['dsr_controller2 update_rate 100 Hz (joint_states 에 관절 속도 포함)', 'RG2 레지스터 268 비트 1 = 잡힘'],
+          out: ['joint_states q · q̇ · 시각', '힘 Fz', '잡힘 비트 · 폭'], code: 'robot_control/robot.py · gripper.py'}},
+  ],
+  edges: [
+    {f: 'order', t: 'orch', l: '주문 JSON'},
+    {f: 'orch', t: 'harness', l: '도구 호출 ⇄ 결과'},
+    {f: 'harness', t: 'ui', l: '확인 요청 ⇄ 네/아니오'},
+    {f: 'harness', t: 'plan', o: 'b', i: 't', po: 40, pi: -30, l: '도구: 계획 · 실행 · 재계획'},
+    {f: 'perc', t: 'harness', o: 't', i: 'b', pi: -60, l: '사건 (잃음 · 새 물건 · 손)'},
+    {f: 'mot', t: 'harness', o: 't', i: 'b', pi: 90, l: '스킬 결과 · 사건'},
+    {f: 'sense', t: 'perc', l: 'Observation'},
+    {f: 'perc', t: 'wm', l: '측정 갱신'},
+    {f: 'wm', t: 'plan', l: '트랙'},
+    {f: 'plan', t: 'mot', l: '스킬 v(n)'},
+    {f: 'wm', t: 'mot', o: 'b', i: 'b', pi: -40, lane: 18, l: '잡을 물건 최신 자세 (계속)'},
+    {f: 'mot', t: 'robot', o: 'b', i: 't', po: 40, pi: 40, l: 'speedl · 그리퍼'},
+    {f: 'robot', t: 'sense', o: 'l', i: 'b', pi: 55, l: 'joint_states q · q̇ · 힘 · 잡힘'},
+    {f: 'cams', t: 'sense', o: 't', i: 'b', po: -30, pi: -30, l: '깊이 · RGB · 거리'},
+  ],
+};
+
+/* ───────── 작은 흐름도 */
+const SUB = {};
+SUB.sense = {
+  title: '① 센서 · 시각 맞춤',
+  desc: '움직이면서 찍은 영상을 BASE 좌표로 정확히 옮긴다. 위치는 찍은 순간 자세로, 속도는 시각 맞춤 · 측정 믿음 조절에만 쓴다 (미분하지 않음).',
+  nodes: [
+    {id: 'wrist', c: 0, r: 0, t: 's', part: 'world', label: '손목 D435i', sub: '깊이 · RGB · t_img', st: '있음',
+     io: {in: ['RealSense 프레임'], eq: ['깊이: 글로벌 셔터 (한 순간)', M`RGB: 롤링 셔터 — 줄마다 시각 \(t_{row}=t_{img}+row\cdot t_{line}\)`], out: ['깊이 D (mm) · RGB · t_img'], code: 'robot_control/wrist_camera.py'}},
+    {id: 'js', c: 1, r: 0, t: 's', part: 'mot', label: 'joint_states', sub: '100 Hz · q · q̇ · t_k', st: '있음',
+     io: {in: ['두산 컨트롤러'], eq: ['dsr_controller2.yaml update_rate: 100', '관절 속도 q̇ 는 컨트롤러 값 (위치를 미분하지 않음)'], out: [M`\((t_k, q_k, \dot q_k)\) 최근 것들`], code: 'dsr_hardware2 (velocity state interface)'}},
+    {id: 'fixc', c: 2, r: 0, t: 's', part: 'world', label: '고정 카메라', sub: '(선택)', st: '새로',
+     io: {what: '없어도 구조가 돈다. 있으면 같은 트랙을 한 번 더 갱신하는 측정.', in: ['영상'], eq: [M`외부 보정 \(T_{base\_fix}\) (PnP, 한 번)`], out: ['고정 시점 측정 (윤곽 · 높이)'], code: 'pack_core/calib (고정 카메라 PnP 있음)'}},
+    {id: 'lidar', c: 3, r: 0, t: 's', part: 'world', label: '라이다', sub: '사람 거리', st: '새로',
+     io: {in: ['스캔'], eq: ['로봇 주변 구역에서 가장 가까운 점'], out: ['사람까지 거리 d'], code: '기종 · 설치 미정'}},
+    {id: 'lag', c: 0, r: 1, part: 'world', label: '시각 차이 Δt', sub: '카메라 ↔ 로봇 시계', st: '고침',
+     io: {what: '실물에서 가장 큰 오차. 자가 측정에서 한 번 재고 저장한다.', in: ['가만히 있는 작업대를 찍으며 일정 속도로 이동한 기록', '명령 속도 v_cmd'],
+          eq: [M`\(\Delta t^*=\arg\min_{\Delta t}\sum_i \lVert u_i-\pi\big(T_{cam}(t_i-\Delta t)^{-1}X_i\big)\rVert^2\)`, M`\(t=t_{img}-\Delta t^*\)`], out: ['Δt (조정 값 저장소)'], code: 'pack_core/calib/estimators.py (명령 지연 측정 있음 → 카메라 지연 추가)'}},
+    {id: 'qint', c: 1, r: 1, part: 'world', label: '찍은 순간 관절값', sub: '보간 · 외삽', st: '고침',
+     io: {in: [M`\(t\), 앞뒤 샘플 \((t_k,q_k,\dot q_k)\)`],
+          eq: [M`두 샘플 사이: \(q(t)=q_k+\frac{t-t_k}{t_{k+1}-t_k}(q_{k+1}-q_k)\)`, M`최신보다 늦음: \(q(t)=q_k+\dot q_k\,(t-t_k)\) (\(t-t_k\le 20\) ms 일 때만)`],
+          out: ['q(t)'], code: 'pack_core/world/camera.py pose_at_stamp (보간 있음, 외삽 새로)'}},
+    {id: 'pose', c: 1, r: 2, part: 'world', label: '카메라 자세', sub: 'T_base_cam(t)', st: '있음',
+     io: {in: ['q(t)', M`Hand-Eye \(T_{flange\_cam}\)`], eq: [M`\(T_{base\_cam}(t)=\mathrm{FK}(q(t))\;T_{flange\_cam}\)`], out: ['T_base_cam'], code: 'pack_core/world/camera.py'}},
+    {id: 'noise', c: 2, r: 1, part: 'world', label: '측정 잡음 R', sub: '빠를수록 덜 믿음', st: '새로',
+     io: {in: ['q(t) · q̇(t)', '깊이 z'], eq: [M`TCP 속도 \(v=J(q)\,\dot q\)`, M`\(\sigma(z)=\frac{z^2 s}{f\,b}+\sigma_0\)`, M`\(R(v,z)=R_0(z)+k_v\lVert v\rVert^2\)`], out: ['R (추적 칼만에 넘김)'], code: 'pack_core/world/residual.py DepthNoise (σ 있음, R(v) 새로)'}},
+    {id: 'obs', c: 1, r: 3, t: 's', part: 'world', label: 'Observation', sub: '→ ② 인식 · 추적', st: '제안',
+     io: {in: ['위 결과 전부'], eq: ['묶음: {depth, rgb, T_base_cam, stamp, v_tcp, R, 출처(손목 · 고정)}'], out: ['Observation (메시지 추가 제안, 인터페이스 미반영)'], code: 'packing_interfaces 확인 필요'}},
+    {id: 'zone', c: 3, r: 1, part: 'world', label: '속도 배율 s', sub: '사람 거리 구역', st: '새로',
+     io: {in: ['d'], eq: [M`\(s=\begin{cases}1 & d>d_Y\\ 0.5 & d_R<d\le d_Y\\ 0 & d\le d_R\end{cases}\)`], out: ['s → ⑤ 동작 (모든 구간 속도에 곱함)'], code: '새로'}},
+    {id: 'zout', c: 3, r: 3, t: 's', part: 'mot', label: '→ ⑤ 동작', sub: 'v = v_구간 · s · s_ui',
+     io: {in: ['s'], eq: [M`\(v=v_{seg}\cdot s\cdot s_{ui}\)`], out: ['실제 속도 상한']}},
+  ],
+  edges: [
+    {f: 'wrist', t: 'lag', l: 't_img'}, {f: 'lag', t: 'qint', l: 't'}, {f: 'js', t: 'qint'},
+    {f: 'qint', t: 'pose'}, {f: 'pose', t: 'obs'}, {f: 'qint', t: 'noise', l: 'q(t) · q̇(t)'}, {f: 'noise', t: 'obs', o: 'b', i: 'r', pi: -10},
+    {f: 'fixc', t: 'obs', dash: true, l: '있으면 측정 추가', o: 'r', i: 'r', pi: 14, lx: 668}, {f: 'lidar', t: 'zone'}, {f: 'zone', t: 'zout'},
+  ],
+};
+SUB.perc = {
+  title: '② 인식 · 추적',
+  desc: '검출(RF-DETR)은 처음 · 새 물건 · 다시 붙일 때만. 루프 안에서는 예측 깊이 잔차로 트랙을 싸게 확인 · 갱신한다. 모든 좌표는 BASE.',
+  nodes: [
+    {id: 'scan', c: 3, r: 0, t: 's', part: 'world', label: '물건 수령 촬영', sub: '+ 보러 가기 (의심 때)', st: '고침',
+     io: {what: '보러 가기는 여기에 넣는다 (12-01 결정).', in: ['촬영 자세 observe_posx', '의심 표시 (높이 이상 · 그림자)'], eq: ['기본 촬영 자세 1곳 → 의심되면 비스듬한 자세 1~2곳 더', '비스듬한 자세: 의심 물건 옆면이 보이게 기울임'],
+          out: ['전체 검출 → 트랙 만들기'], code: 'robot_control/scan_runner.py move_to_observe (고침)'}},
+    {id: 'obs', c: 1, r: 0, t: 's', part: 'world', label: 'Observation', sub: '손목 (+ 고정)',
+     io: {in: ['① 센서'], eq: ['—'], out: ['depth · T_base_cam · R']}},
+    {id: 'render', c: 1, r: 1, part: 'world', label: '예측 깊이 그리기', sub: '믿음 장면 → 예측 깊이', st: '있음',
+     io: {in: ['트랙 목록 (믿음 S)', 'T_base_cam', '내부값'], eq: [M`\(\hat D(u)=\min_k\ \mathrm{hit}\big(\mathrm{ray}(u),\ \mathrm{box}_k\big)\) , 작업대 평면 포함`, M`라벨 \(L(u)\) = 그 픽셀에 보여야 할 트랙`],
+          out: ['예측 깊이 D_hat', 'L (트랙마다 보여야 할 픽셀 = 시야 판단에 씀)'], code: 'pack_core/world/render.py'}},
+    {id: 'resid', c: 1, r: 2, part: 'world', label: '잔차', sub: 'r = (D − D_hat) / σ', st: '있음',
+     io: {in: ['측정 깊이 D', '예측 깊이 D_hat', 'σ'], eq: [M`\(r(u)=\dfrac{D(u)-\hat D(u)}{\sigma(\hat D(u))}\)`, M`\(G=\{r>\kappa\}\) 비어 보임 · \(I=\{r<-\kappa\}\) 가까움`, M`\(g_k=\frac{|G\cap\Omega_k|}{|\Omega_k|},\ c_k=\frac{|(G\cup I)\cap\Omega_k|+|I\cap \mathrm{ring}_k|}{|\Omega_k|}\)`],
+          out: ['트랙별 g_k · c_k', '설명 안 되는 가까운 덩어리'], code: 'pack_core/world/residual.py analyze'}},
+    {id: 'meas', c: 1, r: 3, part: 'world', label: '트랙별 측정', sub: '변위 δ · 윗면 높이', st: '있음',
+     io: {in: ['잔차', 'D'], eq: [M`\(\delta=(\Delta x,\Delta y,\Delta\psi)=\arg\min \sum\rho(r)\) (기본 minAreaRect, 선택 가우스-뉴턴)`, M`측정 \(z=\hat x\oplus\delta\)`],
+          out: ['z_k (트랙마다)', '윗면 높이 h_meas'], code: 'pack_core/world/displacement.py'}},
+    {id: 'assoc', c: 1, r: 4, part: 'world', label: '트랙 연관', sub: '같은 상품끼리', st: '새로',
+     io: {in: ['측정 z_j', M`트랙 예측 \(\hat x_i, P_i\)`], eq: [M`\(\nu=z_j-H\hat x_i,\ S=HPH^\top+R,\ d_{ij}^2=\nu^\top S^{-1}\nu\)`, M`게이트 \(d^2<\chi^2_{3,0.99}\), 헝가리안 \(\min\sum d_{ij}^2x_{ij}\)`],
+          out: ['짝', '짝 없는 측정', '측정 없는 트랙'], code: '새로 (packing_planner/recheck.py 가까운 것 짝짓기 참고)'}},
+    {id: 'kf', c: 1, r: 5, part: 'world', label: '트랙 갱신', sub: '칼만', st: '새로',
+     io: {in: ['짝 (z, R)'], eq: [M`물건은 가만히: \(\hat x^-=x,\ P^-=P+Q\,\Delta t\)`, M`\(K=P^-H^\top S^{-1},\ x^+=\hat x^-+K\nu,\ P^+=(I-KH)P^-\)`, M`상태 \(x=(x,y,\psi,h)\)`],
+          out: ['갱신된 트랙 자세 · 불확실도'], code: '새로'}},
+    {id: 'exist', c: 1, r: 6, part: 'world', label: '존재 확률', sub: '보임 · 비어 보임 · 시야 밖', st: '새로',
+     io: {what: '손목 카메라만일 때 핵심: 안 보이는 곳에 있는 물건을 사라졌다고 하지 않는다.', in: ['L (보여야 하나)', 'g_k', '가림 여부'],
+          eq: [M`\(\ell\leftarrow\ell+\begin{cases}+\ell_{hit} & \text{보임}\\ -\ell_{miss} & \text{시야 안·안 가림·비어 보임}\\ 0 & \text{가려짐 · 시야 밖 · } z<z_{min}\end{cases}\)`, M`\(p=\frac{1}{1+e^{-\ell}}\), \(p<p_{lost}\) 이면 잃음`],
+          out: ['트랙 상태 → ③'], code: '새로'}},
+    {id: 'height', c: 0, r: 5, part: 'world', label: '높이 이상?', sub: '→ 숨은 물건 의심', st: '새로',
+     io: {what: '11-29 실물: 오레오 측정 65 mm, DB 50 mm → 아래에 마이쮸.', in: ['h_meas', 'DB 높이 h_db'], eq: [M`\(\Delta h=h_{meas}-h_{db}>\tau_h\) → '아래 가려진 물건 가능' 표시`],
+          out: ['사건 SUSPECT_HIDDEN → 계획 (먼저 치우기 · 보러 가기)'], code: '새로'}},
+    {id: 'blob', c: 2, r: 4, t: 'd', part: 'world', label: '남는 덩어리?', st: '새로',
+     io: {in: ['트랙으로 설명 안 되는 I 덩어리'], eq: [M`넓이 \(>A_{min}\)`, M`가만히: 2~3 프레임 위치 차 \(<\epsilon\) → 새 물건 후보`, '움직임 · 높음 · 잠깐 → 손 (침입)'],
+          out: ['새 물건 후보 → 검출', '손 → 사건 INTRUSION'], code: 'residual.py 침입 덩어리 (있음) + 가만히 판정 (새로)'}},
+    {id: 'det', c: 3, r: 4, part: 'world', label: '검출 (그 영역만)', sub: 'RF-DETR', st: '있음',
+     io: {in: ['영상 ROI'], eq: ['RFDETRSegNano (8 클래스, 해상도 312), 1장 0.03 s'], out: ['클래스 · 마스크 · 신뢰도 → 측정'], code: 'robot_control/detector.py'}},
+    {id: 'newt', c: 3, r: 5, part: 'world', label: '새 트랙', sub: '새로 → N 프레임 뒤 확정', st: '새로',
+     io: {in: ['검출', '깊이'], eq: ['N 프레임 연속 보이면 확정'], out: ['사건 NEW_OBJECT {상품, 주문에 있나, 위치, 어디 밑에서}'], code: '새로'}},
+    {id: 'out', c: 1, r: 7, t: 's', part: 'world', label: '→ ③ 세계 모델 · 사건',
+     io: {in: ['트랙 · 사건'], eq: ['사건: TRACK_LOST · NEW_OBJECT · SUSPECT_HIDDEN · INTRUSION · TARGET_MOVED'], out: ['③ 세계 모델', '하네스 (사건)']}},
+  ],
+  edges: [
+    {f: 'obs', t: 'render'}, {f: 'render', t: 'resid'}, {f: 'resid', t: 'meas'}, {f: 'meas', t: 'assoc'},
+    {f: 'assoc', t: 'kf', l: '짝 있음'}, {f: 'kf', t: 'exist'}, {f: 'exist', t: 'out'},
+    {f: 'assoc', t: 'blob', l: '짝 없음'}, {f: 'blob', t: 'det', l: '가만히'}, {f: 'det', t: 'newt'},
+    {f: 'newt', t: 'out', o: 'b', i: 'r'}, {f: 'kf', t: 'height', l: 'h'}, {f: 'height', t: 'out', o: 'b', i: 'l'},
+    {f: 'scan', t: 'det', l: '처음 · 전체'},
+  ],
+};
+SUB.wm = {
+  title: '③ 세계 모델 · 트랙 상태',
+  desc: '물건마다 트랙 하나. 계획은 이 상태만 보고 정한다. 임시 자리에 둔 물건도 트랙으로 계속 따라간다.',
+  nodes: [
+    {id: 'new', c: 1, r: 0, t: 's', part: 'world', label: '새로', st: '새로',
+     io: {in: ['검출 · 남는 덩어리'], eq: ['N 프레임 연속 보이면 → 보임'], out: ['계획은 아직 안 씀']}},
+    {id: 'conf', c: 1, r: 1, part: 'world', label: '보임 (확정)', st: '새로',
+     io: {in: ['짝 있는 측정'], eq: [M`\(\ell\) 올라감, 자세 칼만 갱신`], out: ['계획: 집을 수 있음', '동작: 잡을 물건이면 최신 자세를 계속 읽음']}},
+    {id: 'occ', c: 0, r: 1, part: 'world', label: '가려짐', st: '새로',
+     io: {in: ['보여야 할 픽셀 앞에 가까운 것 (손 · 그리퍼 · 다른 물건)'], eq: [M`\(\ell\) 그대로, \(P\leftarrow P+Q\Delta t\)`], out: ['계획: 기다림 · 다른 물건 먼저']}},
+    {id: 'outv', c: 0, r: 2, part: 'world', label: '시야 밖', st: '새로',
+     io: {what: '손목 카메라만일 때 꼭 필요한 상태.', in: [M`렌더 라벨에 없음 또는 \(z<z_{min}\)`], eq: [M`\(\ell\) 그대로, 불확실도만 커짐`, M`\(\mathrm{tr}(P)>P_{max}\) 이면 계획이 '보러 가기' 넣음`], out: ['계획: 집기 전 look 필요 여부']}},
+    {id: 'empty', c: 1, r: 2, w: 116, part: 'world', label: '비어 보임', st: '새로',
+     io: {in: ['시야 안 · 안 가림 · g_k > gone'], eq: [M`\(\ell\leftarrow\ell-\ell_{miss}\)`, '변위 추정(고리 안)을 먼저 시도'], out: ['찾으면 보임 (밀림)', '계속 못 찾으면 잃음']}},
+    {id: 'lost', c: 1, r: 3, t: 's', part: 'orch', label: '잃음', st: '새로',
+     io: {in: [M`\(p<p_{lost}\)`], eq: ['사건 TRACK_LOST'], out: ['계획: 그 물건 스킬 무효 → 다시 짝짓기', '동작: 대기 자세']}},
+    {id: 'held', c: 2, r: 1, part: 'mot', label: '손에 듦', st: '새로',
+     io: {in: ['잡힘 비트 1 · 폭 정상'], eq: ['트랙 자세 = TCP ⊕ 잡은 오프셋'], out: ['다음: 놓기 · 임시로 두기']}},
+    {id: 'placed', c: 3, r: 2, part: 'plan', label: '상자 안 (놓임)', st: '새로',
+     io: {in: ['놓기 확인 받아들임'], eq: ['실제 자리(잔차 반영)로 고정'], out: ['계획: 고정 물건 (잠금)', '다음 물건 놓기 접근 때 다시 확인 (밀림)']}},
+    {id: 'stash', c: 2, r: 2, part: 'plan', label: '임시 자리', st: '새로',
+     io: {what: '수령 공간 빈 곳에 잠시 둔 물건. 주문 끝 전에 꼭 상자로 (또는 원래대로).', in: ['stash 스킬 결과'], eq: ['표시: 임시 · 원래 할 일 (상자 넣기 대기)'], out: ['계획: 다시 집기 대상', '주문 끝 조건: 임시 트랙 0개']}},
+    {id: 'grid', c: 3, r: 0, part: 'world', label: '수령 공간 격자', sub: '있음 · 비어 있음 · 모름', st: '새로',
+     io: {what: '임시 자리 찾기에 쓴다.', in: ['트랙', '칸마다 마지막으로 본 시각 · 높이'], eq: [M`비어 있음 ⇔ \(t-t_{seen}<T_{fresh}\) 그리고 \(|h-h_{table}|<\epsilon_h\)`, '트랙 자리 = 있음, 그 밖 = 모름 (비었다고 보지 않음)'],
+          out: ['격자 → ④ 임시 자리 찾기'], code: '새로 (workbench.py 홈 좌표 · table_z_at 참고)'}},
+  ],
+  edges: [
+    {f: 'new', t: 'conf', l: 'N 프레임'},
+    {f: 'conf', t: 'occ', o: 'l', i: 'r', po: -12, pi: -12, l: '앞에 무엇'}, {f: 'occ', t: 'conf', o: 'r', i: 'l', po: 12, pi: 12, l: '다시 보임'},
+    {f: 'conf', t: 'outv', o: 'b', i: 'r', po: -78, pi: 12, l: '시야 밖'}, {f: 'outv', t: 'conf', o: 'r', i: 'b', po: -12, pi: -62, l: '시야 안'},
+    {f: 'conf', t: 'empty', o: 'b', i: 't', po: -22, pi: -22}, {f: 'empty', t: 'conf', o: 't', i: 'b', po: 22, pi: 22, l: '찾음'},
+    {f: 'empty', t: 'lost', l: 'p < p_lost'}, {f: 'conf', t: 'held', l: '잡힘'},
+    {f: 'held', t: 'placed', o: 'r', i: 't', l: '놓기 OK'},
+    {f: 'held', t: 'stash', o: 'b', i: 't', po: -34, pi: -34, l: 'stash'}, {f: 'stash', t: 'held', o: 't', i: 'b', po: 34, pi: 34, l: '다시 집기'},
+  ],
+};
+SUB.plan = {
+  title: '④ 계획 (알고리즘)',
+  desc: '세계 모델이 바뀔 때마다 돈다. 놓인 것 · 커밋 중 · 손에 든 것은 잠금. 출력은 스킬 순서와 물건마다 허용치. LLM 은 후보 선택 · 규칙 충돌 · 실패 때만 (오케스트라 도구로).',
+  nodes: [
+    {id: 'trig', c: 1, r: 0, t: 's', part: 'plan', label: '바뀐 것 들어옴', sub: '트랙 · 사건 · 오케스트라 도구',
+     io: {in: ['트랙 상태 변화', '사건', '오케스트라 replan · choose_plan'], eq: ['—'], out: ['다시 계획 시작']}},
+    {id: 'lock', c: 0, r: 1, part: 'plan', label: '잠금', sub: '놓임 · 커밋 중 · 손에 듦', st: '새로',
+     io: {in: ['트랙 상태'], eq: ['잠긴 물건은 자리 · 순서를 바꾸지 않음 (고정 입력)'], out: ['고정 물건 목록'], code: 'planner.replan_remaining (상자 안 고정, 있음) 확장'}},
+    {id: 'match', c: 1, r: 1, part: 'plan', label: 'L1 주문 ↔ 트랙', st: '고침',
+     io: {in: ['주문 수량', '트랙 (상품 · 존재 확률)'], eq: [M`\(\min\sum_{ij}c_{ij}x_{ij},\ c_{ij}=\lVert p_j-p_{tcp}\rVert+\lambda(1-p^{exist}_j)\)`, '같은 상품끼리만, 모자라면 QTY_SHORT'],
+          out: ['주문 물건 ↔ 트랙 짝'], code: 'recheck.check_remaining 참고'}},
+    {id: 'box', c: 1, r: 2, part: 'plan', label: 'L2 상자 후보', sub: '부피 하한으로 거르기', st: '고침', open: 'packing',
+     io: {in: ['짝지은 물건 크기', '상자 목록 (최소 ~ 최대)', '사용자 선택'], eq: [M`\(\sum V_k\le\eta V_b\) 그리고 최대 변 ≤ 상자 변 인 상자만 후보`, '최종 상자는 L4 의 더미 크기로 정함 (적재 알고리즘 흐름도)'], out: ['상자 후보 (작은 것 → 큰 것)'], code: 'packing_planner/box_selector.py (고침)'}},
+    {id: 'rules', c: 1, r: 3, part: 'plan', label: 'L3 규칙 → 제약', st: '있음',
+     io: {in: ['온톨로지 (무게 · 파손 · 온도 · 귀중품)'], eq: [M`꼭: \(m_i>m_j\Rightarrow z_i\le z_j\) (무거운 것 아래), 파손 위에 안 쌓음`, '점수: 같은 것끼리 · 아이스팩 옆 · 귀중품 포장'], out: ['제약 · 점수 함수'], code: 'packing_planner/ontology.py · plan-agents rules.py'}},
+    {id: 'pack', c: 1, r: 4, part: 'plan', label: 'L4 속성 중력 배치', sub: 'x 온도 · z 무게 · y 미정', st: '새로', open: 'packing',
+     io: {what: '12-01 확정: 온톨로지가 자리를 정하고 원점 쪽 중력이 모은다. 누르면 적재 알고리즘 흐름도.', in: ['물건 · 상자 후보 · 제약', '고정 물건 (놓인 것)'],
+          eq: [M`\(U_i(p)=m_i g z+k_T(x-x^*(T_i))^2+k_y(y-y^*_i)^2+\epsilon(x+y+z)\)`, '실패하거나 채움률이 낮으면 fastpack (EMS + 분기 한정) 으로'], out: ['놓을 자리 T_k', '상자 b*'], code: '새로 (pack_core/planning) · ems_packing.py 후보 점 재사용'}},
+    {id: 'order', c: 1, r: 5, part: 'plan', label: 'L5 순서 · 선후', sub: '받침 · 가림 · 치우기', st: '고침',
+     io: {in: ['T_k', '트랙 (위 · 아래 관계 · 의심 표시)'], eq: [M`받침 \(i\prec j\) (i 가 j 를 받침)`, M`가림 \(a\prec b\) (a 가 b 위/앞) → 치울 물건은 stash`, '의심 물건은 먼저 집기'], out: ['선후 DAG · 순서'], code: 'bin_packing.supporters 참고'}},
+    {id: 'grasp', c: 1, r: 6, part: 'plan', label: 'L6 파지 · 놓기 · 허용치', st: '고침',
+     io: {what: '놓기 잔차 판정 기준을 물건마다 계획이 낸다 (12-01).', in: ['물건 형태 · 크기', 'T_k · 이웃 · 벽', '온톨로지'],
+          eq: [M`파지 폭 \(w_g=w_{obj}-2\), 접근 축, 놓는 자세`, M`\(\tau_{xy}=\min(g_{nb},g_{wall})-m\)`, M`\(\tau_\psi\), \(\tau_z\): 위에 받칠 물건 있으면 엄하게, 파손 · 귀중품 \(\times c_{frag}\)`],
+          out: ['파지점 · 놓는 자세', '허용치 τ (xy · ψ · z)'], code: 'packing_planner/grasp.py (파지 있음, 허용치 새로)'}},
+    {id: 'stashf', c: 2, r: 6, part: 'plan', label: '임시 자리 찾기', sub: '수령 공간 빈 곳', st: '새로',
+     io: {what: '상자 공간은 안 씀. 물건이 놓인 수령 공간 안에서 그때그때.', in: ['③ 격자', '물건 크기', '남은 계획 경로 · 볼 자리'],
+          eq: [M`넓히기 \(r=\tfrac12\max(l,w)+g_{finger}+m\)`, '조건: 수령 공간 안 · 도달 715 · 작업 공간 · 경로/시야 안 막음 · 원래 자리 근처 제외', M`\(\min J=w_1d_{now}+w_2d_{next}+\frac{w_3}{\mathrm{clear}}+w_4|\Delta z|\)`],
+          out: ['임시 자리 1곳', '없으면 사건 NO_STASH_SPACE'], code: '새로'}},
+    {id: 'skills', c: 1, r: 7, part: 'plan', label: 'L7 스킬 순서', sub: 'pick · place · stash · push …', st: '새로',
+     io: {in: ['순서', '파지 · 놓기', '임시 자리'], eq: ['스킬: pick · place · stash · push · repick_place · look', '예: stash(B) → push(A) → look(box) → pick(B) → place(B)', '스킬마다 구간 목록 + 구간 설정 이름'],
+          out: ['스킬 목록'], code: '새로 (motion_tasks.py 참고)'}},
+    {id: 'check', c: 1, r: 8, part: 'plan', label: 'L8 유효성 검사', st: '있음',
+     io: {in: ['스킬 목록'], eq: ['check_*: 충돌 · 지지 · 도달 · 작업 공간 · /pack 약속'], out: ['통과 · 실패 이유'], code: 'packing_planner/validator.py · motion_tasks.check_tasks'}},
+    {id: 'fail', c: 0, r: 8, t: 's', part: 'orch', label: '사건 PLAN_FAIL', sub: '→ 오케스트라',
+     io: {in: ['실패 이유'], eq: ['하네스 사다리'], out: ['다음 상자 · 한도 늘리기 · 사람에게']}},
+    {id: 'hyst', c: 1, r: 9, t: 'd', part: 'plan', label: '바뀔 만한가?', st: '새로',
+     io: {what: '계획이 매 프레임 바뀌어 로봇이 흔들리지 않게.', in: ['새 계획', '지금 계획'],
+          eq: [M`새 버전 ⇔ 짝 바뀜 \(\lor\ \lVert\Delta p_{goal}\rVert>\tau_p\ \lor\) 트랙 잃음 \(\lor\) 새 물건 \(\lor\) 스킬 실패`, '목표만 조금 바뀜 → 버전 안 올림 (⑤ 가 트랙에서 바로 읽음)'],
+          out: ['예 → 새 버전', '아니오 → 지금 계획 유지']}},
+    {id: 'keep', c: 2, r: 9, t: 's', part: 'plan', label: '지금 계획 유지'},
+    {id: 'out', c: 1, r: 10, t: 's', part: 'mot', label: '계획 v(n+1) → ⑤', st: '제안',
+     io: {in: ['스킬 목록'], eq: ['Plan {version, skills[], tolerances, based_on_tracks}'], out: ['/plan/preview (UI) · ⑤ 동작'], code: '메시지 칸 추가 제안 (인터페이스 미반영)'}},
+  ],
+  edges: [
+    {f: 'trig', t: 'match'}, {f: 'lock', t: 'pack', o: 'b', i: 'l'}, {f: 'match', t: 'box'}, {f: 'box', t: 'rules'}, {f: 'rules', t: 'pack'},
+    {f: 'pack', t: 'order'}, {f: 'order', t: 'grasp'}, {f: 'grasp', t: 'skills'}, {f: 'stashf', t: 'skills', o: 'b', i: 'r'},
+    {f: 'order', t: 'stashf', o: 'r', i: 't', l: '치우기 · 임시'},
+    {f: 'skills', t: 'check'}, {f: 'check', t: 'fail', l: '실패'}, {f: 'check', t: 'hyst', l: '통과'},
+    {f: 'hyst', t: 'keep', l: '아니오'}, {f: 'hyst', t: 'out', l: '예'},
+  ],
+};
+SUB.packing = {
+  title: '④ 계획 안 · 적재 알고리즘 (속성 중력 배치)',
+  desc: '온톨로지 온도 → x, 무게 → z, (y 미정). 원점 (0,0,0) 쪽 중력으로 모으고 귀중품은 맨 위. 가장 큰 상자에서 쌓은 더미 크기로 가장 작은 상자를 고르고, 더 작은 상자에서 다시 쌓아 확인한다.',
+  nodes: [
+    {id: 'in', c: 1, r: 0, t: 's', part: 'plan', label: '물건 · 온톨로지 · 상자', sub: '상자: 최소 ~ 최대',
+     io: {in: ['짝지은 물건 (크기 · 무게 · 온도 · 파손 · 귀중품 · 형태)', '상자 목록 (최소 상자 ~ 최대 상자)', '고정 물건 (이미 놓인 것)'], eq: ['—'], out: ['배치 시작']}},
+    {id: 'lb', c: 1, r: 1, part: 'plan', label: '부피 하한', sub: '안 되는 상자 버림', st: '있음',
+     io: {in: ['물건 부피 · 최대 변'], eq: [M`\(\sum_i V_i\le\eta\,V_b\), \(\max_i \ell_i\le\max(L_b,W_b,H_b)\)`], out: ['상자 후보'], code: 'box_selector.py'}},
+    {id: 'axes', c: 1, r: 2, part: 'plan', label: '속성 → 목표 자리', sub: 'x 온도 · z 무게 · y ?', st: '새로',
+     io: {what: '차가운 것은 x = 0 벽(아이스팩 자리), 무거운 것은 아래.', in: ['온톨로지 온도 · 무게 · (y 속성)'],
+          eq: [M`\(x^*(T)=\begin{cases}0 & \text{냉동}\\ \tfrac13 L & \text{냉장}\\ L & \text{실온}\end{cases}\)`, M`z: 무게 순서로 아래부터 (항 \(m_i g z\))`,
+               'y: 미정 — 후보 ① 로봇 접근 순서(먼 쪽 먼저, 추천) ② 파손 위험도 ③ 같은 상품끼리 ④ 형태',
+               M`같은 상품 끼리: \(k_s\sum_{j\in same(i)}\lVert p-p_j\rVert\)`, '규칙이 부딪치면 (예: 무겁고 차가움 · 가볍고 실온) 가중치 k 로, 크게 부딪치면 오케스트라가 우선순위 고름'],
+          out: [M`물건마다 \(x^*, y^*\) · 무게 \(m\)`], code: '새로'}},
+    {id: 'order', c: 1, r: 3, part: 'plan', label: '놓는 순서', sub: '무거운 것 먼저 (귀중품 뺌)', st: '새로',
+     io: {in: ['무게 · 온도 · 귀중품 · 파손'], eq: ['무게 내림차순 → 같으면 차가운 것 먼저', '귀중품은 이 순서에서 빼고 맨 끝 "귀중품 맨 위" 에서 놓음 (파손 위험도 같은 위층 묶음으로 볼지 미정)'], out: ['순서 목록']}},
+    {id: 'cand', c: 1, r: 4, part: 'plan', label: '후보 자리', sub: 'EMS 모서리 점', st: '있음',
+     io: {in: ['지금까지 놓은 것 (+ 고정 물건)', '물건 크기 · 돌림 (yaw 0 · 90)'], eq: ['빈 직육면체(EMS)의 원점 쪽 모서리 점들'], out: ['후보 점 p'], code: 'packing_planner/ems_packing.py'}},
+    {id: 'feas', c: 1, r: 5, t: 'd', part: 'plan', label: '놓을 수 있나?', st: '있음',
+     io: {in: ['후보 p'], eq: ['안 겹침 · 상자 안', M`받침 비율 \(\ge\rho_{min}\)`, '손가락 틈 또는 밀기 경로 있음 (tool_push 검사)', '도달 715 · 작업 공간'], out: ['예 · 아니오'], code: 'bin_packing.py · tool_push.py · validator.py'}},
+    {id: 'next', c: 2, r: 5, part: 'plan', label: '다음 후보'},
+    {id: 'fail', c: 3, r: 5, t: 's', part: 'orch', label: '후보 다 안 됨', sub: 'fastpack → 상자 나누기\n→ 오케스트라', w: 200, h: 66,
+     io: {in: ['물건 i'], eq: ['① 같은 상자에서 fastpack 으로 다시 ② 더 큰 상자 ③ 가장 큰 상자에도 안 되면 상자 나누기 → 오케스트라'], out: ['사건 PLAN_FAIL']}},
+    {id: 'energy', c: 1, r: 6, part: 'plan', label: '에너지 가장 낮은 곳', sub: '중력 · 온도 · y', st: '새로',
+     io: {what: '물리 시뮬레이션으로 떨어뜨리지 않고, 후보 점 중 에너지가 가장 낮은 곳에 바로 놓는다 (같은 입력 → 같은 결과, 재계획에 좋음).', in: ['놓을 수 있는 후보들'],
+          eq: [M`\(U_i(p)=\underbrace{m_i g z}_{\text{무거울수록 아래}}+k_T\,(x-x^*(T_i))^2+k_y\,(y-y^*_i)^2+\epsilon\,(x+y+z)\)`, M`\(p_i^*=\arg\min_{p\in\text{후보}}U_i(p)\)`],
+          out: ['물건 i 자리 · 돌림'], code: 'pack_core/planning (만들 곳)'}},
+    {id: 'robot', c: 2, r: 6, part: 'mot', label: '로봇: 틈 두고 놓고', sub: '원점 쪽으로 밀기', st: '있음',
+     io: {what: '꽉 붙이면 손가락이 못 들어간다. 중력 방향 = 미는 방향.', in: ['자리 p*', '손가락 틈'], eq: ['놓는 자리 = p* + 손가락 틈 (원점 반대쪽)', '그 뒤 (0,0) 쪽으로 push_until_contact'], out: ['스킬 place → push'], code: 'robot_control/robot.py push_until_contact · packing_planner/tool_push.py'}},
+    {id: 'more', c: 1, r: 7, t: 'd', part: 'plan', label: '남은 물건?'},
+    {id: 'top', c: 1, r: 8, part: 'plan', label: '귀중품 맨 위', sub: '(+ 파손 위험, 미정)', st: '새로',
+     io: {in: ['귀중품'], eq: [M`\(U\) 에 \(-k_{top}z\) (위로 갈수록 낮음), 받침 비율은 그대로`, '완충재 · 귀중품 포장 계획 자리'], out: ['위층 자리']}},
+    {id: 'bb', c: 1, r: 9, part: 'plan', label: '더미 크기 → 가장 작은 상자', sub: 'b*', st: '새로',
+     io: {what: '원점 쪽으로 모았으니 더미 바깥 크기가 들어가는 상자에는 그대로 옮겨 놓을 수 있다.', in: ['놓은 자리 전부'],
+          eq: [M`더미 \(B=(\max_i(x_i+l_i),\ \max_i(y_i+w_i),\ \max_i(z_i+h_i))\)`, M`\(b^*=\arg\min_{b:\,B\le \text{inner}(b)}V_b\)`], out: ['b*']}},
+    {id: 'smaller', c: 1, r: 10, t: 'd', part: 'plan', label: 'b* 보다 작은\n상자 남았나?',
+     io: {what: '큰 상자에서는 더미가 넓고 낮게 쌓일 수 있다. 작은 상자 모양에 맞춰 다시 쌓으면 들어가는 경우를 놓치지 않게.', in: ['b*', '상자 후보'], eq: ['남았으면 그 상자 안에서 같은 순서 · 같은 에너지로 다시 배치'], out: ['예 → 다시 배치', '아니오 → 확정']}},
+    {id: 'retry', c: 2, r: 10, part: 'plan', label: '그 상자에서 다시 배치', sub: '들어가면 b* 갱신',
+     io: {in: ['작은 상자'], eq: ['상자 3개라 몇 ms', '상자 크기가 연속이면 (미정) 더미 + 여유 = 상자 크기'], out: ['들어감 → b* = 그 상자', '안 들어감 → 지금 b* 확정']}},
+    {id: 'done', c: 1, r: 11, t: 's', part: 'mot', label: '상자 · 배치 확정', sub: '→ L5 순서 · L6 파지 · 허용치',
+     io: {in: ['b* · 자리'], eq: ['폐루프: 놓은 뒤 실제 자리를 넣고 남은 물건만 같은 방식으로 다시 (빠름)'], out: ['상자 b* · 자리 T_k']}},
+  ],
+  edges: [
+    {f: 'in', t: 'lb'}, {f: 'lb', t: 'axes'}, {f: 'axes', t: 'order'}, {f: 'order', t: 'cand', l: '물건 하나씩'}, {f: 'cand', t: 'feas'},
+    {f: 'feas', t: 'energy', l: '예'}, {f: 'feas', t: 'next', l: '아니오'}, {f: 'next', t: 'cand', o: 't', i: 'r', l: '있음'}, {f: 'next', t: 'fail', l: '없음'},
+    {f: 'energy', t: 'robot', dash: true, l: '실제로는'}, {f: 'energy', t: 'more'},
+    {f: 'more', t: 'cand', o: 'l', i: 'l', l: '예 (다음 물건)'}, {f: 'more', t: 'top', l: '아니오'},
+    {f: 'top', t: 'bb'}, {f: 'bb', t: 'smaller'}, {f: 'smaller', t: 'retry', l: '예'}, {f: 'smaller', t: 'done', l: '아니오'},
+    {f: 'retry', t: 'bb', o: 't', i: 'r', l: '들어감'},
+  ],
+};
+SUB.mot = {
+  title: '⑤ 동작 (스킬 실행기 · speedl)',
+  ox: 90,
+  desc: '스킬을 구간으로 풀어 50 Hz 로 speedl 을 보낸다. 접근 중 목표는 트랙에서 바로 읽어 방향만 고치고 (멈춤 없음), 계획 버전은 스킬 경계에서 갈아탄다.',
+  nodes: [
+    {id: 'recv', c: 1, r: 0, t: 's', part: 'mot', label: '계획 v(n) 받기',
+     io: {in: ['Plan {version, skills}'], eq: ['최신 버전만 보관 (덮어씀)'], out: ['스킬 대기열']}},
+    {id: 'skill', c: 1, r: 1, part: 'mot', label: '지금 스킬 꺼내기', sub: 'pick · place · stash · push · look', st: '새로',
+     io: {in: ['스킬 대기열'], eq: ['스킬 → 구간 목록 (아래 표)', 'pick = 이동 → 접근 → 커밋 → 접촉 → 쥐기 → 들기', 'place · stash = 이동 → 놓기 접근 → 접촉 → 놓기 · 빼기 → 확인', 'push = 이동 → 손가락 닫기 → 옆으로 힘 밀기 → 확인'],
+          out: ['구간 목록'], code: '새로 (robot_control/executor.py 순서 참고)'}},
+    {id: 'seg', c: 1, r: 2, part: 'mot', label: '다음 구간', sub: '구간 설정 읽기', st: '새로',
+     io: {in: ['구간 이름'], eq: ['구간 설정 {v, a, 보는 것, 끝 조건, 새 계획 오면 할 일} — 구간마다 설정 값 (12-01)'], out: ['구간'], code: '조정 값 저장소 pack_core/store.py 에 둠'}},
+    {id: 'kind', c: 1, r: 3, t: 'd', part: 'mot', label: '구간 종류?'},
+    {id: 'move', c: 0, r: 4, part: 'mot', label: '이동', sub: '빠르게 · 라이다', st: '새로',
+     io: {in: ['목표 자리', 's'], eq: [M`\(v=\min\big(v_{move},\sqrt{2a\,d}\big)\,s\,\hat e\)`, '지나가며 보기: 경로를 다음 물건 · 상자가 보이게'], out: ['v']}},
+    {id: 'appr', c: 1, r: 4, part: 'mot', label: '접근 (폐루프)', sub: '일정 속도 · 방향만 고침', st: '고침',
+     io: {what: '계획이 오면 동작 수정: 목표가 바뀌어도 속도 크기는 그대로, 방향만 돌린다.', in: ['TCP p', '잡을 트랙 최신 자세 → 목표 p_g', '접근 축 a'],
+          eq: [M`\(e=p_g-p,\ \hat e=e/\lVert e\rVert\)`, M`\(\hat a\leftarrow \mathrm{rot}\big(\hat a\to\hat e,\ \le\omega_{max}\Delta t\big)\)`, M`\(v=v_{appr}\,s\,s_{ui}\,\hat a\)`, M`커밋 거리 \(d_c=z_{min}-\ell_{cam}+m+(h_{top}-h_{grasp})\)`],
+          out: ['v', '커밋 들어갈지'], code: 'pack_core/motion/approach.py (감속 곡선 → 일정 속도 + 방향 회전 제한으로 고침)'}},
+    {id: 'commit', c: 2, r: 4, part: 'mot', label: '커밋', sub: '손목이 못 봄 · 옆 고정', st: '있음',
+     io: {in: ['접근 축', '힘 Fz', '(고정 카메라 변화)'], eq: [M`\(v=v_{commit}\,\hat a\), 옆 오차 무시`, M`일찍 닿음 \(F_z>F_{early}\) → 멈추고 위로`, '고정 카메라 있으면 목표 자리 변화 비율 감시'], out: ['v'], code: 'approach.py COMMIT · pack_sim/episode.py'}},
+    {id: 'contact', c: 3, r: 4, part: 'mot', label: '접촉 · 쥐기 · 놓기', sub: '힘 · 잡힘 비트', st: '있음',
+     io: {in: ['Fz', '잡힘 비트 · 폭'], eq: [M`하강: \(F_z\ge F_c\) 멈춤`, '쥐기: 잡힘 비트 = 1 그리고 폭 정상 (아니면 GRASP_FAILED)', '놓기 뒤: look (상자 안 잔차)'], out: ['구간 결과'], code: 'robot_control/robot.py lower_until_contact · gripper.py'}},
+    {id: 'cmd', c: 1, r: 5, part: 'mot', label: 'speedl 보내기', sub: '20 ms 마다', st: '새로',
+     io: {in: ['v', '구간 a'], eq: [M`\(\mathtt{speedl}(v,\ a,\ t=0.1)\) 매 20 ms — 끊기면 0.1 s 뒤 스스로 멈춤`, '보내기 전: 작업 공간 상자 · 관절 한도 · 속도 상한'], out: ['로봇 움직임'], code: '새로 (DSR_ROBOT2.speedl, robot_control/dsr_safe.py 참고)'}},
+    {id: 'abort', c: 3, r: 5, part: 'orch', label: '지금 스킬 무효?', sub: '→ 대기 자세', st: '새로',
+     io: {in: ['트랙 잃음 · 새 계획이 대상 바꿈 · 사건'], eq: ['커밋 중이면 위로 빼기', '들고 있으면 든 채로 안전 높이 대기', '그 밖: 그 자리 위 안전 높이'], out: ['사건 → 하네스', '새 계획 기다림']}},
+    {id: 'end', c: 1, r: 6, t: 'd', part: 'mot', label: '구간 끝?',
+     io: {in: ['구간 끝 조건'], eq: ['도착 · 닿음 · 잡힘 · 시간 초과'], out: ['아니오 → 다음 틱', '예 → 다음 구간']}},
+    {id: 'last', c: 1, r: 7, t: 'd', part: 'mot', label: '스킬 마지막 구간?'},
+    {id: 'newv', c: 1, r: 8, t: 'd', part: 'mot', label: '새 계획 버전?', st: '새로',
+     io: {what: '스킬 경계에서만 갈아탐 (커밋 중 · 들고 있을 때는 안 끊음). 다만 지금 스킬이 무효가 되면 바로 대기 자세.', in: ['보관된 최신 버전'], eq: ['version > 지금 버전'], out: ['예 → 새 스킬 목록', '아니오 → 다음 스킬']}},
+    {id: 'rep', c: 2, r: 7, t: 's', part: 'orch', label: '스킬 결과 보고', sub: '→ 하네스 · 세계 모델',
+     io: {in: ['스킬 결과'], eq: ['{skill, ok, reason, 측정 (잡힘 폭 · 놓기 잔차)}'], out: ['/pack 피드백 · 결과 (기존 형식 유지)']}},
+  ],
+  edges: [
+    {f: 'recv', t: 'skill'}, {f: 'skill', t: 'seg'}, {f: 'seg', t: 'kind'},
+    {f: 'kind', t: 'move', o: 'l', i: 't'}, {f: 'kind', t: 'appr'}, {f: 'kind', t: 'commit', o: 'r', i: 't'}, {f: 'kind', t: 'contact', o: 'r', i: 't', po: 10, my: 0},
+    {f: 'move', t: 'cmd', o: 'b', i: 'l'}, {f: 'appr', t: 'cmd'}, {f: 'commit', t: 'cmd', o: 'b', i: 't', pi: 70},
+    {f: 'contact', t: 'end', o: 'r', i: 'r', l: '힘 제어'}, {f: 'cmd', t: 'end'}, {f: 'cmd', t: 'abort', l: '매 틱 확인', dash: true},
+    {f: 'end', t: 'cmd', o: 'l', i: 'l', po: 0, pi: 12, lx: 214, l: '다음 틱'}, {f: 'end', t: 'last', l: '예'},
+    {f: 'last', t: 'seg', o: 'l', i: 'l', lx: 10, l: '아니오'}, {f: 'last', t: 'rep', l: '예'}, {f: 'last', t: 'newv'},
+    {f: 'newv', t: 'recv', o: 'l', i: 'l', lx: -30, l: '예 → 갈아탐'}, {f: 'newv', t: 'skill', o: 'r', i: 'r', lx: 662, l: '아니오 → 다음 스킬'},
+    {f: 'abort', t: 'recv', o: 'r', i: 'r', l: '새 계획 기다림', dash: true},
+  ],
+};
+SUB.orch = {
+  title: 'LLM 오케스트라 · 하네스 (작업 층)',
+  desc: 'LLM 이 흐름을 지휘한다: 도구를 불러 장면을 보고, 계획 후보를 고르고, 사용자에게 묻고, 스킬 실행을 지시하고, 결과를 본다. 로봇은 LLM 을 기다리지 않는다 (연속 층이 지시받은 일을 끝까지 함). 코드로 되는 건 코드가 먼저.',
+  nodes: [
+    {id: 'in', c: 1, r: 0, t: 's', part: 'orch', label: '주문 · 사건 · 스킬 결과',
+     io: {in: ['/order', '② · ④ · ⑤ 사건', '스킬 결과'], eq: ['—'], out: ['상태 JSON 만들기']}},
+    {id: 'state', c: 1, r: 1, part: 'orch', label: '상태 JSON', sub: '짧게', st: '있음',
+     io: {in: ['주문 남은 것', '트랙 요약', '사건'], eq: [M`토큰 \(\le 1500\) (넘으면 LLM 안 부름)`, '예: {"event":"TARGET_GONE","item":"오레오","attempt":2,"order_left":{...},"allowed":[...]}'], out: ['상태'], code: 'pack_core/orchestrator/harness.py (max_prompt_tokens)'}},
+    {id: 'code', c: 1, r: 2, t: 'd', part: 'orch', label: '코드 규칙으로 되나?', st: '있음',
+     io: {in: ['사건 · 몇 번째'], eq: ['L0~L3: 작은 밀림 → 목표 고침 · 손 5 s 안 → 기다림 · 1회차 사라짐 → 다시 보기 · 허용치 안 놓기 → 받아들임', '정상 흐름 다음 도구도 규칙 정책(baseline)이 낼 수 있음'], out: ['예 → 코드 처리', '아니오 → LLM'], code: 'harness.py _by_code'}},
+    {id: 'run', c: 2, r: 2, part: 'orch', label: '코드가 처리', sub: 'L0 ~ L3',
+     io: {in: ['규칙 결과'], eq: ['—'], out: ['도구 실행']}},
+    {id: 'budget', c: 1, r: 3, t: 'd', part: 'orch', label: '예산 · 시간 안?', st: '있음',
+     io: {in: ['주문당 LLM 호출 수', '토큰'], eq: [M`\(n_{LLM}<N_{max}\) (주문당 6), 1회 \(\le 8\) s`], out: ['예 → LLM 호출', '아니오 → 안전 기본값']}},
+    {id: 'safe', c: 0, r: 3, t: 's', part: 'orch', label: '안전 기본값', sub: 'ask_human',
+     io: {in: ['예산 초과 · 시간 초과 · 형식 오류 · 목록 밖'], eq: ['멈추고 사용자에게 묻기 (UI 확인 카드 재사용 [확인 필요])'], out: ['사용자 답 → 도구 실행']}},
+    {id: 'llm', c: 1, r: 4, part: 'orch', label: 'LLM 호출', sub: 'gpt-4o (지금 키)', st: '고침',
+     io: {in: ['SYSTEM + 상태 JSON', '부를 수 있는 도구 목록'], eq: ['답: 도구 호출 1개 + 이유 한 문장 (JSON)'], out: ['도구 이름 · 인자'], code: 'harness.py openai_complete (예외 판단) → 도구 지휘로 넓힘 · plan-agents/test agent 참고'}},
+    {id: 'valid', c: 1, r: 5, t: 'd', part: 'orch', label: '제때 · 형식 · 허용?', st: '있음',
+     io: {in: ['LLM 답'], eq: ['도구 ∈ 지금 허용 목록 (상태마다 다름)', '인자 검사 (물건 id 존재 · 상자 id 등)', '순서 가드: 확인 전 실행 불가 등 (plan-agents session.py 가드 참고)'], out: ['예 → 실행', '아니오 → 안전 기본값']}},
+    {id: 'tool', c: 1, r: 6, part: 'orch', label: '도구 실행', st: '새로',
+     io: {in: ['도구 · 인자'], eq: ['연속 층에 지시만 하고 결과는 사건으로 돌아옴 (기다리지 않음)'], out: ['④ 계획 · ⑤ 동작 · UI'], code: '새로 (orchestrator_node)'}},
+    {id: 'tools', c: 3, r: 1, part: 'orch', label: '도구 목록', sub: '상태마다 허용 부분 집합', st: '새로',
+     io: {in: ['—'], eq: ['see_scene · plan_candidates · choose_plan(k) · confirm_user · execute(skills) · check_result',
+          'replan_remaining · stash(item) · look(view) · skip_item · reobserve_all · ask_human · finish_order'], out: ['상태마다 허용되는 부분 집합'], code: 'plan-agents/test/agent/tools.py (16개) 출발점'}},
+    {id: 'log', c: 1, r: 7, t: 's', part: 'db', label: '판단 기록', sub: '화면 · DB',
+     io: {in: ['판단 하나'], eq: ['{event, by(code · llm · fallback), action, reason, step, tokens, ms}'], out: ['/orchestrator/decision [제안] → LLM 지휘 탭', 'DB Decision 컬렉션 [제안]'], code: 'harness.py decisions · pack_ui/orchestra.py'}},
+  ],
+  edges: [
+    {f: 'in', t: 'state'}, {f: 'state', t: 'code'}, {f: 'code', t: 'run', l: '예'}, {f: 'code', t: 'budget', l: '아니오'},
+    {f: 'budget', t: 'safe', l: '아니오'}, {f: 'budget', t: 'llm', l: '예'}, {f: 'llm', t: 'valid'},
+    {f: 'valid', t: 'safe', o: 'l', i: 'b', pi: -36, l: '아니오'}, {f: 'valid', t: 'tool', l: '예'},
+    {f: 'run', t: 'tool', o: 'b', i: 'r'}, {f: 'safe', t: 'tool', o: 'b', i: 'l', po: 36, l: '사용자 답'}, {f: 'tool', t: 'log'},
+  ],
+};
+SUB.gone = {
+  title: '장면 A · 잡으러 가기 전에 물건이 사라짐',
+  desc: '처음에 YOLO 로 찾은 물건이 접근 중에 없어진 경우. 추적에서는 "잃음" 으로 자연스럽게 다룬다.',
+  nodes: [
+    {id: 's', c: 1, r: 0, t: 's', part: 'world', label: '접근 중 손목 잔차', sub: '목표 자리가 비어 보임',
+     io: {in: ['g_k > gone'], eq: [M`\(g_k=|G\cap\Omega_k|/|\Omega_k|\)`], out: ['트랙: 비어 보임']}},
+    {id: 'd1', c: 1, r: 1, t: 'd', part: 'world', label: '시야 안 · 안 가림\n연속 프레임?',
+     io: {in: ['렌더 라벨', '가까운 픽셀', '프레임 수'], eq: ['한 프레임으로 판정하지 않음 (존재 확률로 쌓음)', '고정 카메라 있으면 동의 확인'], out: ['아니오 → 계속', '예 → 다음']}},
+    {id: 'noise', c: 0, r: 1, t: 's', part: 'world', label: '잡음 · 가림 · 시야 밖', sub: '계속 (존재 확률 그대로)'},
+    {id: 'd2', c: 1, r: 2, t: 'd', part: 'world', label: '가까운 덩어리\n(손)?'},
+    {id: 'hand', c: 2, r: 2, part: 'orch', label: '멈추고 기다림', sub: '5 s 넘으면 LLM',
+     io: {in: ['INTRUSION'], eq: ['harness: 5 s 안 wait (코드)'], out: ['손 나가면 이어 감']}},
+    {id: 'd3', c: 1, r: 3, t: 'd', part: 'world', label: '고리 안에서 찾음?',
+     io: {in: ['깊이 · 믿음'], eq: [M`변위 추정 \(\delta\), \(\lVert\delta_{xy}\rVert\le d_{L1}\), 잔차 감소율 \(\ge\eta\)`], out: ['찾음 → 밀림', '못 찾음 → 잃음']}},
+    {id: 'moved', c: 2, r: 3, part: 'mot', label: '트랙 위치 갱신', sub: '방향만 고침 · 멈춤 없음',
+     io: {in: ['δ'], eq: ['칼만 갱신 → ⑤ 가 최신 자세를 바로 읽음 (계획 버전 안 올림)'], out: ['접근 계속']}},
+    {id: 'lost', c: 1, r: 4, part: 'orch', label: '트랙 잃음 → 스킬 무효', sub: '동작: 대기 자세',
+     io: {in: [M`\(p<p_{lost}\)`], eq: ['커밋 중이면 위로 빼기, 아니면 그 자리 위 안전 높이'], out: ['사건 TRACK_LOST']}},
+    {id: 'look', c: 1, r: 5, part: 'world', label: '보러 가기', sub: '수령 공간 둘러보기 + 검출',
+     io: {in: ['수령 공간 격자 (모름 칸)'], eq: ['look 자세 몇 곳 → RF-DETR'], out: ['새로 보인 트랙']}},
+    {id: 'd4', c: 1, r: 6, t: 'd', part: 'plan', label: '다시 찾음?\n(같은 상품 포함)'},
+    {id: 'rep', c: 2, r: 6, part: 'plan', label: '다시 짝짓기', sub: '→ 계획 v+1 → 이어 감',
+     io: {in: ['트랙'], eq: ['L1 짝짓기 → 남은 것만 재계획 (놓인 것 잠금)'], out: ['계획 v+1 (대기 자세에서 바로 이어 감)']}},
+    {id: 'orch', c: 1, r: 7, part: 'orch', label: 'LLM 오케스트라', sub: 'skip_item · reobserve_all · ask_human',
+     io: {in: ['{"event":"TARGET_GONE","attempt":2,"order_left":…,"same_product_on_table":0}'], eq: ['허용 목록 중 1개, 목록 밖 · 8 s 넘김 → ask_human'], out: ['나머지 담기 · 한 번 더 · 사용자에게']}},
+  ],
+  edges: [
+    {f: 's', t: 'd1'}, {f: 'd1', t: 'noise', l: '아니오'}, {f: 'd1', t: 'd2', l: '예'}, {f: 'd2', t: 'hand', l: '예'}, {f: 'd2', t: 'd3', l: '아니오'},
+    {f: 'd3', t: 'moved', l: '찾음'}, {f: 'd3', t: 'lost', l: '못 찾음'}, {f: 'lost', t: 'look'}, {f: 'look', t: 'd4'},
+    {f: 'd4', t: 'rep', l: '예'}, {f: 'd4', t: 'orch', l: '아니오'},
+  ],
+};
+SUB.hidden = {
+  title: '장면 B · 물건 사이에 가려져 있던 새 물건',
+  desc: '의심되면 위 물건을 수령 공간 빈 곳(임시 자리)으로 치우고, 그 자리를 보러 간 뒤 다시 계획한다. 지금 코드는 마지막 물건 뒤에야 알아서 자리가 없거나 규칙이 깨질 수 있다.',
+  nodes: [
+    {id: 's', c: 1, r: 0, t: 's', part: 'world', label: '물건 수령 촬영',
+     io: {in: ['촬영 자세'], eq: ['전체 검출 → 트랙'], out: ['트랙 · 높이'], code: 'scan_runner (고침)'}},
+    {id: 'd1', c: 1, r: 1, t: 'd', part: 'world', label: '의심?\n높이 이상 · 그림자',
+     io: {in: ['h_meas · h_db', '물건 둘레 깊이'], eq: [M`\(h_{meas}-h_{db}>\tau_h\)`, '둘레 아래쪽에 다른 높이 · 옆면 무늬'], out: ['예 · 아니오']}},
+    {id: 'normal', c: 2, r: 1, t: 's', part: 'plan', label: '평소 계획'},
+    {id: 'look1', c: 1, r: 2, part: 'world', label: '보러 가기', sub: '비스듬히 1~2곳'},
+    {id: 'd2', c: 1, r: 3, t: 'd', part: 'world', label: '아래 물건 보임?'},
+    {id: 'newt', c: 2, r: 3, part: 'world', label: '새 트랙', sub: '(위 물건 먼저 집기로)'},
+    {id: 'aside', c: 1, r: 4, part: 'mot', label: '위 물건 A 치우기', sub: 'pick(A) → stash(빈 곳)',
+     io: {what: '치우기도 집기 폐루프를 그대로 탄다. 잡아 보면 A 의 실제 높이 · 폭을 알게 됨 (측정 보정).', in: ['A 트랙', '임시 자리 (④ 임시 자리 찾기)'], eq: ['임시 자리: 수령 공간 빈 곳, A 원래 자리 근처 제외'], out: ['A: 임시 트랙']}},
+    {id: 'look2', c: 1, r: 5, part: 'world', label: 'A 있던 자리 보러 가기', sub: '손목 잔차 + 그 영역 검출',
+     io: {in: ['A 원래 자리'], eq: ['비어야 할 자리에 남는 "가까운" 덩어리 · 가만히 → 검출'], out: ['아래 물건 트랙']}},
+    {id: 'd3', c: 1, r: 6, t: 'd', part: 'plan', label: '아래에 무엇?'},
+    {id: 'none', c: 0, r: 7, part: 'plan', label: '없음', sub: 'A 임시 그대로 · 다시 계획'},
+    {id: 'ord', c: 1, r: 7, part: 'plan', label: '주문 물건 C', sub: 'A · C 포함 다시 계획',
+     io: {in: ['C 트랙', '주문 남은 것'], eq: ['남은 것만 재계획 (놓인 것 잠금) — 무거운 것 아래 등 규칙 지킴'], out: ['계획 v+1']}},
+    {id: 'not', c: 2, r: 7, part: 'plan', label: '주문에 없음', sub: '장애물로 넣고 다시 계획'},
+    {id: 'go', c: 1, r: 8, t: 's', part: 'mot', label: '계획 v+1 → 동작 이어 감', sub: '배치가 크게 바뀌면 오케스트라 → 사용자 확인 여부', w: 340, h: 62},
+  ],
+  edges: [
+    {f: 's', t: 'd1'}, {f: 'd1', t: 'normal', l: '아니오'}, {f: 'd1', t: 'look1', l: '예'}, {f: 'look1', t: 'd2'},
+    {f: 'd2', t: 'newt', l: '예'}, {f: 'd2', t: 'aside', l: '아니오'}, {f: 'aside', t: 'look2'}, {f: 'look2', t: 'd3'},
+    {f: 'd3', t: 'none', o: 'l', i: 't', l: '없음'}, {f: 'd3', t: 'ord', l: '주문'}, {f: 'd3', t: 'not', o: 'r', i: 't', l: '주문 밖'},
+    {f: 'none', t: 'go', o: 'b', i: 'l'}, {f: 'ord', t: 'go'}, {f: 'not', t: 'go', o: 'b', i: 'r'}, {f: 'newt', t: 'go', o: 'r', i: 'r', lane: 10},
+  ],
+};
+SUB.place = {
+  title: '장면 C · 놓기 잔차가 큼',
+  desc: '들고 있을 때 알면 그 물건을 수령 공간 임시 자리에 두고 빈손으로 고친다. 놓은 뒤 알면 손이 비어 있으니 바로 고친다. 허용치는 계획이 물건마다 낸다 (④ L6).',
+  nodes: [
+    {id: 's', c: 1, r: 0, t: 's', part: 'world', label: '놓기 접근', sub: '손목으로 상자 안 잔차',
+     io: {in: ['상자 안 믿음 (놓인 물건 + 상자 트랙)', '깊이'], eq: ['compare_after 와 같은 예측 깊이 비교 (상자 안)'], out: ['놓인 물건별 δ', '상자 위치 잔차'], code: 'pack_core/world/completion.py (있음, 실물 연결 새로)'}},
+    {id: 'd1', c: 1, r: 1, t: 'd', part: 'world', label: '앞에 놓은 A\n어긋남?',
+     io: {in: ['A 의 δ', 'A 허용치 τ'], eq: [M`\(|\delta_x|\le\tau_x \land |\delta_y|\le\tau_y \land |\delta_\psi|\le\tau_\psi \land |\delta_z|\le\tau_z\)`, '또는 B 놓을 자리를 침범'], out: ['예 · 아니오']}},
+    {id: 'place', c: 2, r: 1, part: 'mot', label: 'B 놓기', st: '있음'},
+    {id: 'after', c: 2, r: 2, part: 'world', label: '빼면서 상자 안 촬영', sub: 'B 놓기 잔차', st: '새로',
+     io: {in: ['빼기 구간에 look 끼움'], eq: [M`\(\delta_B=\arg\min\sum\rho(r)\), 윤곽 IoU`], out: ['δ_B', '이미 놓은 물건 밀림']}},
+    {id: 'd4', c: 2, r: 3, t: 'd', part: 'world', label: 'B 허용치 안?'},
+    {id: 'acc', c: 2, r: 4, t: 's', part: 'plan', label: '받아들임', sub: '실제 자리 → 세계 모델',
+     io: {in: ['δ_B'], eq: ['트랙: 상자 안 (실제 자리로 잠금)'], out: ['다음 물건 (계획 그대로 또는 남은 것만 재계획)']}},
+    {id: 'stash', c: 1, r: 2, part: 'mot', label: '들고 있는 B', sub: '→ 수령 공간 임시 자리',
+     io: {in: ['B (손에 듦)', '임시 자리'], eq: ['stash(B, 빈 곳)'], out: ['B: 임시 트랙, 손 빔']}},
+    {id: 'd2', c: 1, r: 3, t: 'd', part: 'plan', label: '작게 어긋남 ·\n옆에 틈 있음?',
+     io: {in: ['δ', '미는 반대편 틈'], eq: [M`\(\lVert\delta_{xy}\rVert\le d_{push}\), \(|\delta_\psi|\) 작음, 기울어짐 · 걸침 없음, 틈 \(\ge g_{finger}\)`], out: ['예 → 밀기', '아니오 → 다시 들기']}},
+    {id: 'push', c: 0, r: 4, part: 'mot', label: '밀기 push', sub: '손가락 닫고 힘 밀기', st: '있음',
+     io: {in: ['방향 · 거리'], eq: ['옆으로 밀다 닿으면 멈춤 (힘)'], out: ['A 새 자리'], code: 'robot_control/robot.py push_until_contact · packing_planner/tool_push.py'}},
+    {id: 'repick', c: 1, r: 4, part: 'mot', label: '다시 들어 놓기', sub: 'repick_place(A)', st: '새로'},
+    {id: 'chk', c: 1, r: 5, part: 'world', label: '다시 잔차'},
+    {id: 'd3', c: 1, r: 6, t: 'd', part: 'world', label: '허용치 안?'},
+    {id: 'back', c: 1, r: 7, part: 'mot', label: 'B 다시 집어 놓기', sub: '임시 자리 → 상자'},
+    {id: 'over', c: 2, r: 6, part: 'orch', label: '2회 넘게 안 됨', sub: '(1회는 다시 고치기)\n실제 자리로 남은 것 재계획\n→ 안 되면 오케스트라', h: 72},
+  ],
+  edges: [
+    {f: 's', t: 'd1'}, {f: 'd1', t: 'place', l: '아니오'}, {f: 'place', t: 'after'}, {f: 'after', t: 'd4'}, {f: 'd4', t: 'acc', l: '예'},
+    {f: 'd4', t: 'd2', o: 'l', i: 'r', l: '아니오 (손 빔)'},
+    {f: 'd1', t: 'stash', l: '예'}, {f: 'stash', t: 'd2'}, {f: 'd2', t: 'push', o: 'l', i: 't', l: '예'}, {f: 'd2', t: 'repick', l: '아니오'},
+    {f: 'push', t: 'chk', o: 'b', i: 'l'}, {f: 'repick', t: 'chk'}, {f: 'chk', t: 'd3'},
+    {f: 'd3', t: 'back', l: '예'}, {f: 'd3', t: 'over', l: '아니오'},
+  ],
+};
+
+/* ───────── 1-2. 구현 구조 (패키지 · 노드 · 모듈) */
+const IMPL = {
+  title: '구현 구조',
+  bands: [
+    {x: 40, y: 10, w: 1170, h: 112, part: 'keep', label: '그대로 쓰는 노드 (고치지 않음)'},
+    {x: 40, y: 150, w: 1170, h: 120, part: 'orch', label: 'pack_ros · ROS 노드 4개 (새로)'},
+    {x: 40, y: 300, w: 1170, h: 134, part: 'world', label: 'pack_core · ROS 무관 라이브러리 (pytest)'},
+    {x: 40, y: 462, w: 1170, h: 112, part: 'mot', label: '현장 · 외부 (pack_sim 이면 가상으로 바뀜)'},
+  ],
+  nodes: [
+    {id: 'packui', x: 70, y: 46, w: 200, h: 60, t: 's', part: 'keep', label: 'pack_ui (/flow)', sub: '구조 화면 · 지금 동작', st: '있음',
+     io: {what: 'web_ui 의 /flow 탭. 판단 기록과 흐름 진행을 보여 준다.', in: ['/orchestrator/decision [제안]', '흐름 사건'], eq: ['—'], out: ['화면'], code: 'pack_ui/server.py · orchestra.py · feeds.py'}},
+    {id: 'voice', x: 300, y: 46, w: 200, h: 60, t: 's', part: 'keep', label: 'voice_processing', sub: '호출어 · STT · 주문 LLM · TTS', st: '있음',
+     io: {in: ['마이크'], eq: ['—'], out: ['/order (주문 JSON)', '/db/order', '/voice/command (stop · cancel)'], code: 'voice_processing (고치지 않음)'}},
+    {id: 'webui', x: 530, y: 46, w: 200, h: 60, t: 's', part: 'keep', label: 'ui (web_ui · announcer)', sub: '확인 카드 · 알림 · 3D', st: '있음',
+     io: {in: ['/plan/preview', '/alert', '/perception/scene'], eq: ['—'], out: ['/plan/confirm (네 · 아니오)', '/voice/command'], code: 'ui/web_ui.py · announcer'}},
+    {id: 'manual', x: 760, y: 46, w: 200, h: 60, t: 's', part: 'keep', label: 'manual_control', sub: '/pack 상태 · 취소', st: '있음',
+     io: {in: ['/pack/_action/status · feedback'], eq: ['—'], out: ['/pack 취소'], code: 'manual_control'}},
+
+    {id: 'obsn', x: 70, y: 186, w: 200, h: 68, part: 'world', label: 'observer_node', sub: '센서 · 추적 · 보러 가기', st: '새로',
+     io: {what: '① 센서 · 시각 맞춤 + ② 인식 · 추적 + ③ 세계 모델을 돈다. 검출(무거움)은 따로 스레드.',
+          in: ['손목 D435i 깊이 · RGB (+ 찍은 시각)', '고정 카메라 (선택)', '라이다 거리', 'joint_states q · q̇ (100 Hz)', '/pack feedback (지금 스킬 · 손에 든 물건)'],
+          eq: [M`찍은 순간 자세 \(T_{base,cam}(t)=FK(q(t-\Delta t))\,T_{flange,cam}\)`, M`측정 잡음 \(R(v)=R_0+k\lVert v\rVert^2\)`, 'L0 잔차 → 변위 → 칼만 · 존재 확률, 새 덩어리 → 그 영역만 검출'],
+          out: ['트랙 목록 (BASE, 상태 · 공분산 · 존재 확률) → orchestrator_node', '/track/target (잡을 물건 최신 자세, 계속) → motion_node [제안]', '사건 TRACK_LOST · NEW_OBJECT · INTRUSION · SUSPECT_HIDDEN', '/perception/inventory · /perception/scene (호환)', 's_lidar 속도 배율'],
+          code: 'pack_ros/observer_node.py (새로) ← pack_core.world · robot_control/detector.py · wrist_camera.py · scan_runner.move_to_observe'}},
+    {id: 'orchn', x: 300, y: 186, w: 430, h: 68, part: 'orch', label: 'orchestrator_node', sub: '작업 층 (LLM · 하네스) + ④ 계획 (트랙이 바뀌면 다시 계산)', st: '새로',
+     io: {what: '주문을 받아 LLM 이 도구로 흐름을 지휘한다. 계획 스레드는 트랙이 바뀔 때마다 계획 후보를 다시 계산하고 히스테리시스를 넘으면 버전을 올린다.',
+          in: ['/order', '/plan/confirm', '/voice/command', '트랙 · 사건 (observer_node)', '/pack 결과 · 사건 (motion_node)'],
+          eq: ['사건 → 코드 규칙(L0~L3) 먼저 → 못 풀면 LLM (주문당 6회, 1회 8 s, 토큰 ≤ 1500) → 안전 기본값 ask_human', '계획: 짝짓기 → 상자 후보 → 속성 중력 배치 → 순서 → 파지 · 허용치 → 스킬 순서 v(n)'],
+          out: ['/pack goal (스킬 순서 v(n), 허용치)', '/plan/preview', '/alert', '/orchestrator/decision [제안]'],
+          code: 'pack_ros/orchestrator_node.py (새로) ← pack_core.orchestrator · pack_core.planning'}},
+    {id: 'motn', x: 760, y: 186, w: 200, h: 68, part: 'mot', label: 'motion_node', sub: '/pack 서버 · 스킬 실행기', st: '새로',
+     io: {what: '스킬을 구간으로 나눠 구간 설정 속도로 speedl 을 50 Hz 로 보낸다. 접근 중에는 /track/target 의 최신 자세로 방향만 고친다. 새 계획 버전은 스킬 경계에서 갈아탄다.',
+          in: ['/pack goal (스킬 v(n))', '/track/target (계속)', 'joint_states · 힘 · 잡힘 비트', 's_lidar · s_ui'],
+          eq: [M`\(v=v_{seg}\cdot s_{lidar}\cdot s_{ui}\)`, 'speedl(v, a, time=0.1 s) 를 20 ms 마다 다시 보냄 (끊기면 0.1 s 뒤 스스로 멈춤)', M`커밋 거리 \(d<d_c\) 이면 그 자세로 끝까지`],
+          out: ['/pack feedback (스킬 · 구간 · 손에 듦)', '/pack result (Pack 형식 호환)', '스킬 결과 · 사건 (GRASP_FAILED · PLACE_OFFSET …)'],
+          code: 'pack_ros/motion_node.py (새로) ← pack_core.motion · RosWorld (robot_control/robot.py · gripper.py 복사)'}},
+    {id: 'dbn', x: 990, y: 186, w: 200, h: 68, part: 'db', label: 'db_node', sub: '온톨로지 · 기록', st: '새로',
+     io: {in: ['/db/order', '/pack result', '판단 · 사건 기록'], eq: ['Product 의 온도 · 무게 필수 (적재 x · z 축)'], out: ['온톨로지 조회 (계획)', 'Order · PackingResult · ResidualEvent · Decision 기록'], code: 'pack_ros/db_node.py (새로) ← db_server/ontology_dict.py · records.py · instances.py'}},
+
+    {id: 'cworld', x: 70, y: 338, w: 200, h: 76, part: 'world', label: 'world/', sub: '자세 · 렌더 · 잔차 · 변위\n+ track.py (추적 · 격자)', st: '고침',
+     io: {in: ['Observation (깊이 · T_base_cam · q · v)'], eq: [M`잔차 \(r=(D-\hat D)/\sigma(z)\)`, 'Mahalanobis 연관 + 헝가리안 → 칼만', '존재 log-odds · 시야 밖이면 그대로', '수령 공간 격자: 있음 · 비어 있음 · 모름'], out: ['트랙 · 사건 · 격자'], code: 'pack_core/world/ (residual · displacement · completion 있음, track.py 새로)'}},
+    {id: 'corch', x: 300, y: 338, w: 200, h: 76, part: 'orch', label: 'orchestrator/', sub: '하네스 · 도구 · 사건 사다리\n판단 기록', st: '고침',
+     io: {in: ['상태 JSON'], eq: ['허용 도구 (상태마다 부분 집합) · 순서 가드 · 예산 · 시간', '_by_code 규칙 (L0~L3)'], out: ['도구 호출 1개', 'Decision'], code: 'pack_core/orchestrator/harness.py (고침) + tools.py (새로, plan-agents/test/agent/tools.py 참고)'}},
+    {id: 'cplan', x: 530, y: 338, w: 200, h: 76, part: 'plan', label: 'planning/', sub: '기존 EMS 배치 (기본) · 중력(구성)\n허용치 · 스킬 순서', st: '됨', open: 'packing',
+     io: {in: ['트랙', '온톨로지 속성', '상자 목록 (최소 ~ 최대)'], eq: [M`\(U_i(p)=m_i g z+k_T(x-x^*(T_i))^2+k_y(y-y^*_i)^2+\epsilon(x+y+z)\)`], out: ['계획 v(n): 상자 · 자리 · 순서 · 파지 · 허용치 · 스킬'], code: 'pack_core/planning/ (12-01) = bin_packing · ems_packing 복사본 + gravity.py(구성) + plan.py(허용치 · 스킬 · 버전 · pack()) — 남음: tool_push · validator · box_selector 연결'}},
+    {id: 'cmot', x: 760, y: 338, w: 200, h: 76, part: 'mot', label: 'motion/', sub: '스킬 → 구간 · 접근 · 커밋\nspeedl 명령 계산', st: '됨',
+     io: {in: ['스킬', '목표 최신 자세', 'TCP 자세 · 속도'], eq: ['접근: 일정 속도, 방향 회전 제한 ω_max', '구간 설정 값 (store.py) → v_seg · a_seg'], out: ['속도 명령 · 그리퍼 · 결과 코드'], code: 'pack_core/motion/approach.py (고침) + skills.py (새로)'}},
+    {id: 'capi', x: 990, y: 338, w: 200, h: 76, part: 'db', label: 'world_api · store', sub: '실물 · 가상 같은 함수\n조정 값 · 자가 측정', st: '있음',
+     io: {in: ['—'], eq: ['observe() · joint_states() · speedl() · stop() · gripper() · force() · db.*'], out: ['RosWorld (pack_ros) · SimWorld (pack_sim) 가 같은 함수를 구현'], code: 'pack_core/world_api.py · store.py · calib/'}},
+
+    {id: 'cams', x: 70, y: 496, w: 200, h: 64, part: 'hw', label: '카메라 · 라이다', sub: '손목 D435i · 고정(선택) · 라이다', st: '고침',
+     io: {in: ['—'], eq: ['최종: 손목 카메라만으로 작업'], out: ['깊이 · RGB · 찍은 시각 · 거리'], code: 'realsense2_camera · robot_control/wrist_camera.py'}},
+    {id: 'llm', x: 300, y: 496, w: 200, h: 64, part: 'hw', label: 'OpenAI gpt-4o', sub: '지금 키', st: '있음',
+     io: {in: ['SYSTEM + 상태 JSON + 도구 목록'], eq: ['답: 도구 1개 + 이유 (JSON)'], out: ['도구 호출'], code: 'harness.openai_complete'}},
+    {id: 'sim', x: 530, y: 496, w: 200, h: 64, part: 'hw', label: 'pack_sim (가상 현장)', sub: '가상 손목 카메라 · 고장 주입', st: '고침',
+     io: {what: 'SimWorld 가 world_api 를 구현해서 위 노드 · 라이브러리를 그대로 시험한다.', in: ['장면 · 고장 (A 사라짐 · B 숨은 물건 · C 놓기 어긋남 · 손 · 밀림)'], eq: ['같은 렌더 + 잡음'], out: ['가상 관측 · 가상 로봇'], code: 'pack_sim/episode.py · world.py'}},
+    {id: 'robot', x: 760, y: 496, w: 200, h: 64, part: 'hw', label: '로봇 M0609 · RG2', sub: 'DSR speedl · joint_states 100 Hz', st: '있음',
+     io: {in: ['speedl · move_stop · 그리퍼'], eq: ['RG2 레지스터 268 비트 1 = 잡힘'], out: ['joint_states q · q̇', '힘 Fz', '잡힘 비트 · 폭'], code: 'DSR_ROBOT2 · robot_control/robot.py · gripper.py'}},
+    {id: 'mongo', x: 990, y: 496, w: 200, h: 64, part: 'hw', label: 'MongoDB', sub: '주소는 db/.env 에만', st: '있음',
+     io: {in: ['—'], eq: ['—'], out: ['Product · Box · Order · PackingResult (+ 새 컬렉션 [제안])'], code: 'db/.env (git 에 안 올림)'}},
+  ],
+  edges: [
+    {f: 'voice', t: 'orchn', pi: -115, l: '/order · /voice/command'},
+    {f: 'webui', t: 'orchn', pi: 115, l: '/plan/confirm ⇄ preview'},
+    {f: 'orchn', t: 'packui', o: 't', i: 'b', po: -185, l: 'decision'},
+    {f: 'manual', t: 'motn', l: '/pack 취소'},
+    {f: 'obsn', t: 'orchn', l: '트랙 · 사건'},
+    {f: 'orchn', t: 'motn', l: '/pack 스킬 v(n)'},
+    {f: 'motn', t: 'dbn', l: '결과 · 잔차'},
+    {f: 'obsn', t: 'motn', o: 'b', i: 'b', po: 60, pi: -60, lane: 3, l: '/track/target (계속)'},
+    {f: 'obsn', t: 'cworld', dash: true},
+    {f: 'orchn', t: 'corch', po: -115, dash: true},
+    {f: 'orchn', t: 'cplan', po: 115, dash: true},
+    {f: 'motn', t: 'cmot', dash: true},
+    {f: 'dbn', t: 'capi', dash: true},
+    {f: 'cams', t: 'cworld', o: 't', i: 'b', l: 'observe()'},
+    {f: 'corch', t: 'llm', l: 'LLM 호출'},
+    {f: 'cmot', t: 'robot', l: 'speedl · 그리퍼'},
+    {f: 'capi', t: 'mongo', l: 'db.*'},
+  ],
+};
+
+/* ───────── 1-3. 케이스별 흐름도 */
+SUB.normal = {
+  title: '케이스 0 · 정상 주문 1건',
+  desc: '아무 일도 없을 때. 인식 · 계획은 뒤에서 계속 돌고, 동작은 스킬 순서를 받아 하나씩 실행한다. 칸을 누르면 그 단계의 입력 · 규칙 · 출력, ⧉ 칸은 이어지는 흐름도가 열린다.',
+  nodes: [
+    {id: 'order', c: 1, r: 0, t: 's', part: 'keep', label: '주문 /order', sub: '음성 · 화면',
+     io: {in: ['주문 JSON'], eq: ['orchestrator_node 가 받음 (호환 약속)'], out: ['주문 남은 것 목록']}},
+    {id: 'see', c: 1, r: 1, part: 'world', label: '물건 수령 촬영', sub: '+ 보러 가기 (모름 칸 줄이기)', st: '고침',
+     io: {in: ['촬영 자세 (move_to_observe)', '수령 공간 격자'], eq: ['전체 검출 → 트랙 만들기', '모름 칸이 남으면 look 자세 1~2곳 더'], out: ['트랙 목록 (BASE)'], code: 'scan_runner.move_to_observe (고침) → observer_node'}},
+    {id: 'plan', c: 1, r: 2, part: 'plan', label: '계획 v1', sub: '짝짓기 · 상자 · 속성 중력 배치\n순서 · 스킬', open: 'packing', st: '새로', h: 66},
+    {id: 'conf', c: 1, r: 3, t: 'd', part: 'orch', label: '사용자 확인?', st: '있음',
+     io: {in: ['/plan/preview'], eq: ['UI 확인 카드 · 안내 방송'], out: ['네 → 실행', '아니오 → 취소']}},
+    {id: 'cancel', c: 2, r: 3, t: 's', part: 'keep', label: '취소', sub: '/alert ORDER_CANCELLED'},
+    {id: 'pick', c: 1, r: 4, part: 'mot', label: 'pick(i)', sub: '일정 속도 접근 → 커밋 → 잡기', open: 'mot', st: '새로'},
+    {id: 'grip', c: 1, r: 5, t: 'd', part: 'mot', label: '잡힘 비트 = 1?', st: '있음'},
+    {id: 'gf', c: 2, r: 5, t: 's', part: 'orch', label: '→ 케이스 4', sub: '집기 실패', open: 'case_grasp'},
+    {id: 'place', c: 1, r: 6, part: 'mot', label: 'place(i)', sub: '놓기 접근 · 빼면서 상자 안 촬영', st: '새로',
+     io: {in: ['자리 · 자세 · 허용치 τ_i'], eq: ['놓기 접근 중 손목으로 상자 안 잔차 (앞에 놓은 물건)', '빼기 구간에 look 끼움 → δ_i'], out: ['δ_i']}},
+    {id: 'res', c: 1, r: 7, t: 'd', part: 'world', label: '놓기 잔차 ≤ τ?',
+     io: {in: ['δ_i', 'τ_i'], eq: [M`\(|\delta_x|\le\tau_x \land |\delta_y|\le\tau_y \land |\delta_\psi|\le\tau_\psi \land |\delta_z|\le\tau_z\)`], out: ['예 → 실제 자리로 잠금', '아니오 → 케이스 C']}},
+    {id: 'po', c: 2, r: 7, t: 's', part: 'orch', label: '→ 장면 C', sub: '놓기 잔차', open: 'place'},
+    {id: 'more', c: 1, r: 8, t: 'd', part: 'plan', label: '남은 물건?'},
+    {id: 'done', c: 1, r: 9, t: 's', part: 'keep', label: '상자 닫기 · 완료', sub: '/alert ORDER_DONE'},
+  ],
+  edges: [
+    {f: 'order', t: 'see'}, {f: 'see', t: 'plan'}, {f: 'plan', t: 'conf'}, {f: 'conf', t: 'cancel', l: '아니오'}, {f: 'conf', t: 'pick', l: '네'},
+    {f: 'pick', t: 'grip'}, {f: 'grip', t: 'gf', l: '아니오'}, {f: 'grip', t: 'place', l: '예'}, {f: 'place', t: 'res'},
+    {f: 'res', t: 'po', l: '아니오'}, {f: 'res', t: 'more', l: '예'},
+    {f: 'more', t: 'pick', o: 'l', i: 'l', lx: 205, l: '예'}, {f: 'more', t: 'done', l: '아니오'},
+  ],
+};
+SUB.case_moved = {
+  title: '케이스 1 · 잡으러 가는 중 물건이 조금 밀림 (TARGET_MOVED)',
+  desc: '멈추지 않는다. 트랙 자세만 고치고, 동작은 같은 속도로 방향만 돌린다. 계획 버전은 올리지 않는다.',
+  nodes: [
+    {id: 's', c: 1, r: 0, t: 's', part: 'mot', label: 'pick(i) 접근 중', sub: '일정 속도 v_seg'},
+    {id: 'res', c: 1, r: 1, part: 'world', label: '손목 잔차 (L0)', sub: '목표 둘레 픽셀만', st: '있음',
+     io: {in: ['깊이', '예측 깊이 (트랙 자세로 렌더)'], eq: [M`\(r=(D-\hat D)/\sigma(z)\), \(\sigma(z)=z^2 s/(fb)+\sigma_0\)`], out: ['잔차 영역'], code: 'pack_core/world/residual.py'}},
+    {id: 'd1', c: 1, r: 2, t: 'd', part: 'world', label: '고리 안에서\n변위 찾음?',
+     io: {in: ['잔차 영역'], eq: [M`변위 추정 \(\delta\), \(\lVert\delta_{xy}\rVert\le d_{L1}\), 잔차 감소율 \(\ge\eta\)`], out: ['찾음 → 칼만', '못 찾음 → 장면 A']}},
+    {id: 'gone', c: 2, r: 2, t: 's', part: 'orch', label: '→ 장면 A', sub: '물건이 사라짐', open: 'gone'},
+    {id: 'kal', c: 1, r: 3, part: 'world', label: '칼만 갱신', sub: '트랙 자세 · 공분산', st: '새로',
+     io: {in: ['δ', 'R(v)'], eq: [M`\(K=P H^\top(HPH^\top+R(v))^{-1}\)`, '접근 중이라 손목 속도가 크면 R 을 키워 덜 믿음'], out: ['트랙 자세 → /track/target'], code: 'pack_core/world/track.py (새로)'}},
+    {id: 'dir', c: 1, r: 4, part: 'mot', label: '방향만 고침', sub: '속도 그대로 · 회전 제한', st: '고침',
+     io: {in: ['/track/target 최신 자세'], eq: [M`\(\dot u=\mathrm{clip}(\angle(u,\,p^*-p),\,\omega_{max}\Delta t)\)`, '계획 버전 안 올림'], out: ['speedl 방향'], code: 'pack_core/motion/approach.py'}},
+    {id: 'd2', c: 1, r: 5, t: 'd', part: 'mot', label: '커밋 거리 안?',
+     io: {in: ['남은 거리 d'], eq: [M`\(d<d_c\) (D435i 최소 측정 거리 \(z_{min}\) 근처)`], out: ['예 → 커밋', '아니오 → 고리 계속']}},
+    {id: 'commit', c: 2, r: 5, part: 'mot', label: '커밋', sub: '그 자세로 끝까지 (개루프)'},
+    {id: 'grasp', c: 2, r: 6, t: 's', part: 'mot', label: '잡기 → 정상 흐름'},
+  ],
+  edges: [
+    {f: 's', t: 'res'}, {f: 'res', t: 'd1'}, {f: 'd1', t: 'gone', l: '못 찾음'}, {f: 'd1', t: 'kal', l: '찾음'}, {f: 'kal', t: 'dir'}, {f: 'dir', t: 'd2'},
+    {f: 'd2', t: 'commit', l: '예'}, {f: 'd2', t: 'res', o: 'l', i: 'l', lx: 205, l: '아니오'}, {f: 'commit', t: 'grasp'},
+  ],
+};
+SUB.case_hand = {
+  title: '케이스 2 · 사람 손이 들어옴 (INTRUSION)',
+  desc: '라이다(사람 거리)와 손목 잔차(움직이는 가까운 덩어리) 둘 다 멈춤 신호가 된다. 손이 나가면 그 영역을 다시 보고 이어 간다.',
+  nodes: [
+    {id: 's', c: 1, r: 0, t: 's', part: 'mot', label: '동작 중', sub: '아무 스킬'},
+    {id: 'blob', c: 1, r: 1, part: 'world', label: '움직이는 가까운 덩어리', sub: '예측보다 가깝고\n프레임마다 바뀜', h: 66,
+     io: {in: ['잔차 영역 · 깊이'], eq: [M`\(D<\hat D-\kappa\sigma\) 이고 덩어리 중심이 프레임마다 움직임`], out: ['INTRUSION']}},
+    {id: 'lidar', c: 2, r: 1, part: 'world', label: '라이다 사람 거리', sub: 's_lidar 배율',
+     io: {in: ['거리 d_h'], eq: [M`\(s_{lidar}=\mathrm{clip}((d_h-d_{stop})/(d_{slow}-d_{stop}),0,1)\)`], out: ['속도 배율 (0 이면 멈춤)']}},
+    {id: 'stop', c: 1, r: 2, part: 'mot', label: '감속 정지', sub: 'speedl 0 · 그 자리 유지', st: '새로'},
+    {id: 'd1', c: 1, r: 3, t: 'd', part: 'orch', label: 'T_wait 안에\n사라짐?', st: '있음',
+     io: {in: ['INTRUSION 지속 시간'], eq: ['harness: 5 s 안이면 코드가 기다림'], out: ['예 → 다시 보기', '아니오 → LLM']}},
+    {id: 'llm', c: 2, r: 3, part: 'orch', label: 'LLM 오케스트라', sub: 'wait_more · reobserve_all\nask_human', h: 66},
+    {id: 'ask', c: 2, r: 4, t: 's', part: 'keep', label: '사람', sub: '/alert ASK_HUMAN'},
+    {id: 'look', c: 1, r: 4, part: 'world', label: '그 영역 다시 보기', sub: '트랙과 비교 (치움 · 밀림 · 새 물건)'},
+    {id: 'd2', c: 1, r: 5, t: 'd', part: 'plan', label: '트랙 바뀜?'},
+    {id: 'go', c: 0, r: 5, t: 's', part: 'mot', label: '같은 스킬 이어 감'},
+    {id: 'rep', c: 2, r: 5, part: 'plan', label: '남은 것 재계획 v+1', sub: '→ 케이스 9 (갈아타기)', open: 'case_replan'},
+  ],
+  edges: [
+    {f: 's', t: 'blob'}, {f: 'blob', t: 'stop', pi: -30, l: 'INTRUSION'}, {f: 'lidar', t: 'stop', pi: 40, l: '거리 < d_stop'},
+    {f: 'stop', t: 'd1'}, {f: 'd1', t: 'llm', l: '아니오'}, {f: 'llm', t: 'ask'}, {f: 'd1', t: 'look', l: '예'}, {f: 'look', t: 'd2'},
+    {f: 'd2', t: 'go', l: '아니오'}, {f: 'd2', t: 'rep', l: '예'},
+  ],
+};
+SUB.case_new = {
+  title: '케이스 3 · 작업 중 새 물건이 보임 (NEW_OBJECT)',
+  desc: '추적에 가만히 있는 새 트랙이 생기면 그 영역만 검출해서 주문 물건인지 본다. 숨어 있던 물건이 의심되는 경우는 장면 B.',
+  nodes: [
+    {id: 's', c: 1, r: 0, t: 's', part: 'world', label: '추적 계속', sub: '손목 · 고정 카메라'},
+    {id: 'newt', c: 1, r: 1, part: 'world', label: '새 트랙', sub: '가만히 있음 · 손 아님', st: '새로',
+     io: {in: ['연관 안 된 덩어리'], eq: [M`존재 확률 \(p\ge p_{conf}\), 움직임 없음 \(N\) 프레임`], out: ['트랙: 새로']}},
+    {id: 'hid', c: 2, r: 1, t: 's', part: 'world', label: '높이 이상 · 그림자?', sub: '→ 장면 B', open: 'hidden'},
+    {id: 'det', c: 1, r: 2, part: 'world', label: '그 영역만 검출', sub: 'RF-DETR → 상품 연결', st: '있음',
+     io: {in: ['트랙 영역 RGB'], eq: ['영역 자르기 → 검출 → 온톨로지 상품'], out: ['상품 id · 확률'], code: 'robot_control/detector.py'}},
+    {id: 'd1', c: 1, r: 3, t: 'd', part: 'plan', label: '주문 물건?'},
+    {id: 'obst', c: 2, r: 3, part: 'plan', label: '장애물로 등록', sub: '격자 · 경로에서 피함'},
+    {id: 'd2', c: 1, r: 4, t: 'd', part: 'plan', label: '수량 모자람?'},
+    {id: 'extra', c: 0, r: 4, part: 'plan', label: '여분', sub: '장애물로'},
+    {id: 'rep', c: 1, r: 5, part: 'plan', label: '남은 것만 재계획', sub: '놓인 것 잠금 → v+1'},
+    {id: 'd3', c: 1, r: 6, t: 'd', part: 'orch', label: '배치가 크게\n바뀜?',
+     io: {in: ['v(n) · v(n+1)'], eq: ['상자 바뀜 · 놓인 순서 바뀜 · 물건 추가 (기준은 7장 미정 4)'], out: ['예 → 사용자 확인', '아니오 → 갈아타기']}},
+    {id: 'conf', c: 2, r: 6, part: 'orch', label: 'confirm_user', sub: 'UI 확인 카드'},
+    {id: 'go', c: 1, r: 7, t: 's', part: 'mot', label: '스킬 경계에서 v+1', sub: '→ 케이스 9', open: 'case_replan'},
+  ],
+  edges: [
+    {f: 's', t: 'newt'}, {f: 'newt', t: 'hid', l: '의심'}, {f: 'newt', t: 'det'}, {f: 'det', t: 'd1'},
+    {f: 'd1', t: 'obst', l: '아니오'}, {f: 'd1', t: 'd2', l: '예'}, {f: 'd2', t: 'extra', l: '아니오'}, {f: 'd2', t: 'rep', l: '예'},
+    {f: 'extra', t: 'rep', pi: -40}, {f: 'obst', t: 'rep', pi: 40},
+    {f: 'rep', t: 'd3'}, {f: 'd3', t: 'conf', l: '예'}, {f: 'd3', t: 'go', l: '아니오'}, {f: 'conf', t: 'go'},
+  ],
+};
+SUB.case_grasp = {
+  title: '케이스 4 · 집기 실패 (GRASP_FAILED)',
+  desc: '잡힘 비트가 0 이거나 쥔 폭이 물건 폭과 다르면, 제자리에 내려놓고 다시 본 뒤 다른 파지점으로 1번 더. 2번째도 실패하면 LLM.',
+  nodes: [
+    {id: 's', c: 1, r: 0, t: 's', part: 'mot', label: '잡기 끝', sub: '커밋 → 닫기'},
+    {id: 'd1', c: 1, r: 1, t: 'd', part: 'mot', label: '잡힘 비트 = 1\n폭 맞음?', st: '있음',
+     io: {in: ['RG2 레지스터 268 비트 1', '쥔 폭 w'], eq: [M`\(|w-w_{db}|\le\tau_w\)`], out: ['예 · 아니오'], code: 'robot_control/gripper.py'}},
+    {id: 'ok', c: 2, r: 1, t: 's', part: 'mot', label: '들어 올림 → place'},
+    {id: 'down', c: 1, r: 2, part: 'mot', label: '제자리 내려놓기', sub: '열고 위로 빼기', st: '있음'},
+    {id: 'look', c: 1, r: 3, part: 'world', label: '그 자리 다시 보기', sub: '트랙 갱신 (밀림 · 넘어짐)'},
+    {id: 'd2', c: 1, r: 4, t: 'd', part: 'orch', label: '몇 번째?'},
+    {id: 'alt', c: 2, r: 4, part: 'plan', label: '다른 파지점 k+1', sub: '계획이 다시 고름'},
+    {id: 'llm', c: 1, r: 5, part: 'orch', label: 'LLM 오케스트라', sub: 'alt_grasp · put_back\nskip_item · replan_remaining', h: 66},
+    {id: 'end', c: 1, r: 6, t: 's', part: 'keep', label: '고른 도구대로 이어 감', sub: '목록 밖 · 시간 초과 → ask_human', w: 230},
+  ],
+  edges: [
+    {f: 's', t: 'd1'}, {f: 'd1', t: 'ok', l: '예'}, {f: 'd1', t: 'down', l: '아니오'}, {f: 'down', t: 'look'}, {f: 'look', t: 'd2'},
+    {f: 'd2', t: 'alt', l: '1번째'}, {f: 'alt', t: 's', o: 'r', i: 'r', l: '다시 pick'}, {f: 'd2', t: 'llm', l: '2번째'}, {f: 'llm', t: 'end'},
+  ],
+};
+SUB.case_stash = {
+  title: '케이스 5 · 임시 자리가 없음 (NO_STASH_SPACE)',
+  desc: '임시 자리는 상자가 아니라 수령 공간의 빈 곳이다. "모름" 칸은 비어 있다고 보지 않으므로, 먼저 보러 가서 모름을 줄인다.',
+  nodes: [
+    {id: 's', c: 1, r: 0, t: 's', part: 'plan', label: '임시 자리 필요', sub: 'stash(B) · 위 물건 치우기'},
+    {id: 'grid', c: 1, r: 1, part: 'world', label: '수령 공간 격자', sub: '있음 · 비어 있음 · 모름', st: '새로',
+     io: {in: ['트랙', '깊이 관측 누적'], eq: ['칸마다 log-odds, 본 적 없으면 모름'], out: ['격자']}},
+    {id: 'cand', c: 1, r: 2, part: 'plan', label: '빈 칸 찾기', sub: '있음 칸 부풀림 → 비용 J 최소', st: '새로',
+     io: {in: ['격자', '물건 크기'], eq: [M`\(J=w_d\,d(p,\text{로봇})+w_o\,\text{가까운 물건}+w_r\,[p\in\text{원래 자리 둘레}]\)`, '모름 칸은 후보에서 뺌'], out: ['자리 후보']}},
+    {id: 'd1', c: 1, r: 3, t: 'd', part: 'plan', label: '자리 있음?'},
+    {id: 'use', c: 2, r: 3, t: 's', part: 'mot', label: 'stash 실행', sub: '트랙: 임시'},
+    {id: 'look', c: 1, r: 4, part: 'world', label: '보러 가기', sub: '모름 칸 쪽 look 자세'},
+    {id: 'd2', c: 1, r: 5, t: 'd', part: 'plan', label: '이제 있음?'},
+    {id: 'llm', c: 1, r: 6, part: 'orch', label: 'LLM → ask_human', sub: '"작업대를 비워 주세요"'},
+    {id: 'hum', c: 1, r: 7, t: 's', part: 'keep', label: '사람이 비움', sub: '→ 격자 다시'},
+  ],
+  edges: [
+    {f: 's', t: 'grid'}, {f: 'grid', t: 'cand'}, {f: 'cand', t: 'd1'}, {f: 'd1', t: 'use', l: '예'}, {f: 'd1', t: 'look', l: '아니오'},
+    {f: 'look', t: 'd2'}, {f: 'd2', t: 'use', o: 'r', i: 'b', l: '예'}, {f: 'd2', t: 'llm', l: '아니오'}, {f: 'llm', t: 'hum'},
+    {f: 'hum', t: 'grid', o: 'l', i: 'l'},
+  ],
+};
+SUB.case_plan = {
+  title: '케이스 6 · 배치가 안 됨 (PLAN_FAIL)',
+  desc: '속성 중력 배치 → fastpack → 더 큰 상자 순서로 코드가 먼저 푼다. 가장 큰 상자도 안 되면 LLM.',
+  nodes: [
+    {id: 's', c: 1, r: 0, t: 's', part: 'plan', label: '계획 요청', sub: '주문 · 재계획'},
+    {id: 'grav', c: 1, r: 1, part: 'plan', label: '속성 중력 배치', open: 'packing', st: '새로'},
+    {id: 'd1', c: 1, r: 2, t: 'd', part: 'plan', label: '배치 됨?'},
+    {id: 'go', c: 2, r: 2, t: 's', part: 'mot', label: '스킬 순서 → 동작'},
+    {id: 'fast', c: 1, r: 3, part: 'plan', label: 'fastpack (대체 경로)', st: '고침',
+     io: {in: ['같은 입력'], eq: ['plan-agents/test/fastpack 복사 + 고정 물건 입력'], out: ['배치 · 모름']}},
+    {id: 'd2', c: 1, r: 4, t: 'd', part: 'plan', label: '배치 됨?'},
+    {id: 'd3', c: 1, r: 5, t: 'd', part: 'plan', label: '더 큰 상자?', sub: '(최대 상자까지)'},
+    {id: 'big', c: 0, r: 5, part: 'plan', label: '다음 큰 상자'},
+    {id: 'llm', c: 1, r: 6, part: 'orch', label: 'LLM 오케스트라', sub: 'split_boxes · extend_time\nask_human', h: 66},
+  ],
+  edges: [
+    {f: 's', t: 'grav'}, {f: 'grav', t: 'd1'}, {f: 'd1', t: 'go', l: '예'}, {f: 'd1', t: 'fast', l: '아니오'}, {f: 'fast', t: 'd2'},
+    {f: 'd2', t: 'go', o: 'r', i: 'b', l: '예'}, {f: 'd2', t: 'd3', l: '아니오'}, {f: 'd3', t: 'big', l: '예'}, {f: 'd3', t: 'llm', l: '아니오'},
+    {f: 'big', t: 'grav', o: 't', i: 'l'},
+  ],
+};
+SUB.case_conf = {
+  title: '케이스 7 · 상품 · 속성이 애매 (T1_LOW_CONF)',
+  desc: '확률이 낮으면 위험한 쪽 속성으로 가정한다. 그 속성이 계획을 바꿀 때만 더 보거나 묻는다.',
+  nodes: [
+    {id: 's', c: 1, r: 0, t: 's', part: 'world', label: '검출 · 상품 연결'},
+    {id: 'd1', c: 1, r: 1, t: 'd', part: 'world', label: '확률 ≥ 0.9\n속성 확실?'},
+    {id: 'ok', c: 2, r: 1, t: 's', part: 'plan', label: '평소 계획'},
+    {id: 'safe', c: 1, r: 2, part: 'plan', label: '안전 쪽 값으로 가정', sub: '차가움 · 무거움 · 귀중품 쪽',
+     io: {in: ['후보 상품들 속성'], eq: ['온도: 후보 중 가장 차가운 쪽 · 무게: 가장 무거운 쪽 · 귀중품: 하나라도 귀중품이면 귀중품'], out: ['가정 속성']}},
+    {id: 'd2', c: 1, r: 3, t: 'd', part: 'plan', label: '계획이 바뀜?', sub: '(가정 vs 다른 후보)'},
+    {id: 'keep', c: 2, r: 3, t: 's', part: 'plan', label: '그대로 계획', sub: '가정 기록'},
+    {id: 'look', c: 1, r: 4, part: 'world', label: '보러 가기', sub: '다른 각도 · 가까이'},
+    {id: 'd3', c: 1, r: 5, t: 'd', part: 'world', label: '이제 확실?'},
+    {id: 'rep', c: 2, r: 5, part: 'plan', label: '계획 v+1'},
+    {id: 'llm', c: 1, r: 6, part: 'orch', label: 'LLM 오케스트라', sub: 'ask_human · treat_as(k)'},
+    {id: 'ui', c: 1, r: 7, t: 's', part: 'keep', label: 'UI 확인 카드', sub: '답 → 계획'},
+  ],
+  edges: [
+    {f: 's', t: 'd1'}, {f: 'd1', t: 'ok', l: '예'}, {f: 'd1', t: 'safe', l: '아니오'}, {f: 'safe', t: 'd2'}, {f: 'd2', t: 'keep', l: '아니오'},
+    {f: 'd2', t: 'look', l: '예'}, {f: 'look', t: 'd3'}, {f: 'd3', t: 'rep', l: '예'}, {f: 'd3', t: 'llm', l: '아니오'}, {f: 'llm', t: 'ui'},
+  ],
+};
+SUB.case_stop = {
+  title: '케이스 8 · 정지 · 취소 (USER_STOP)',
+  desc: '음성 · UI 의 stop · cancel 은 LLM 을 거치지 않고 바로 멈춘다. 취소면 손에 든 물건을 수령 공간에 두고 끝낸다.',
+  nodes: [
+    {id: 's', c: 1, r: 0, t: 's', part: 'keep', label: 'stop · cancel', sub: '/voice/command · UI 버튼'},
+    {id: 'halt', c: 1, r: 1, part: 'mot', label: '즉시 정지', sub: 'speedl 0 · move_stop', st: '있음',
+     io: {in: ['/voice/command'], eq: ['LLM 거치지 않음 (harness USER_STOP)', 'speedl 감시 0.1 s 이라 명령이 끊겨도 멈춤'], out: ['정지']}},
+    {id: 'd1', c: 1, r: 2, t: 'd', part: 'orch', label: '무엇?'},
+    {id: 'pause', c: 0, r: 3, part: 'mot', label: '멈춘 채 대기', sub: '추적은 계속'},
+    {id: 'cancel', c: 2, r: 3, part: 'mot', label: '/pack 취소'},
+    {id: 'd2', c: 0, r: 4, t: 'd', part: 'orch', label: '다시 시작?'},
+    {id: 'cont', c: 0, r: 5, part: 'mot', label: '트랙 확인 → 이어 감', sub: '바뀌었으면 케이스 9', open: 'case_replan'},
+    {id: 'd3', c: 2, r: 4, t: 'd', part: 'mot', label: '손에 물건?'},
+    {id: 'put', c: 2, r: 5, part: 'mot', label: '수령 공간에 두기', sub: 'stash (임시 자리)'},
+    {id: 'end', c: 2, r: 6, t: 's', part: 'keep', label: 'USER_CANCELLED', sub: '/alert → 음성 새 주문 받음'},
+  ],
+  edges: [
+    {f: 's', t: 'halt'}, {f: 'halt', t: 'd1'}, {f: 'd1', t: 'pause', l: 'stop'}, {f: 'd1', t: 'cancel', l: 'cancel'},
+    {f: 'pause', t: 'd2'}, {f: 'd2', t: 'cont', l: '예'}, {f: 'd2', t: 'cancel', o: 'r', i: 'l', l: '취소'},
+    {f: 'cancel', t: 'd3'}, {f: 'd3', t: 'put', l: '예'}, {f: 'put', t: 'end'}, {f: 'd3', t: 'end', o: 'r', i: 'r', l: '아니오'},
+  ],
+};
+SUB.case_replan = {
+  title: '케이스 9 · 동작 중 새 계획이 옴 (계획 버전 갈아타기)',
+  desc: '"계획이 오면 동작 수정". 지금 스킬이 아직 유효하면 끝까지 같은 속도로 하고 스킬 경계에서 갈아탄다. 무효가 되면 바로 대기 자세. 목표 자세만 바뀐 것은 버전 없이 케이스 1.',
+  nodes: [
+    {id: 's', c: 1, r: 0, t: 's', part: 'plan', label: '계획 v(n+1) 도착', sub: '추적 변화 · 재계획 결과'},
+    {id: 'd1', c: 1, r: 1, t: 'd', part: 'plan', label: '바꿀 만큼\n다른가?', st: '새로',
+     io: {in: ['v(n) · v(n+1)'], eq: [M`비용 차이 \(J_n-J_{n+1}>h\) 또는 v(n) 이 막힘 (자리 · 물건 없음)`, '작은 차이로 왔다 갔다 하지 않게 (히스테리시스)'], out: ['예 · 아니오']}},
+    {id: 'keep', c: 2, r: 1, t: 's', part: 'plan', label: 'v(n) 유지', sub: 'v(n+1) 버림'},
+    {id: 'd2', c: 1, r: 2, t: 'd', part: 'mot', label: '지금 스킬\n아직 유효?',
+     io: {in: ['지금 스킬 (대상 · 자리)', 'v(n+1)'], eq: ['대상 물건이 v(n+1) 에도 같은 다음 일 · 놓을 자리 그대로 → 유효'], out: ['예 → 끝까지', '아니오 → 대기 자세']}},
+    {id: 'wait', c: 0, r: 2, part: 'mot', label: '대기 자세', sub: '커밋 중이면 위로 빼기'},
+    {id: 'fin', c: 1, r: 3, part: 'mot', label: '지금 스킬 끝까지', sub: '속도 그대로'},
+    {id: 'bnd', c: 1, r: 4, part: 'mot', label: '스킬 경계에서 갈아탐', sub: '남은 스킬 → v(n+1)', st: '새로'},
+    {id: 'd3', c: 1, r: 5, t: 'd', part: 'orch', label: '사용자 확인\n필요?'},
+    {id: 'conf', c: 2, r: 5, part: 'orch', label: 'confirm_user', sub: 'UI 확인 카드'},
+    {id: 'go', c: 1, r: 6, t: 's', part: 'mot', label: 'v(n+1) 실행'},
+    {id: 'tm', c: 2, r: 3, t: 's', part: 'world', label: '목표 자세만 바뀜', sub: '버전 없이 → 케이스 1', open: 'case_moved'},
+  ],
+  edges: [
+    {f: 's', t: 'd1'}, {f: 'd1', t: 'keep', l: '아니오'}, {f: 'd1', t: 'd2', l: '예'}, {f: 'd2', t: 'wait', l: '아니오'}, {f: 'd2', t: 'fin', l: '예'},
+    {f: 'fin', t: 'bnd'}, {f: 'bnd', t: 'd3'}, {f: 'wait', t: 'd3', o: 'b', i: 'l'}, {f: 'd3', t: 'conf', l: '예'}, {f: 'd3', t: 'go', l: '아니오'}, {f: 'conf', t: 'go'},
+  ],
+};
+
+const CASES = [
+  ['normal', '0 · 정상 주문', ''],
+  ['case_moved', '1 · 물건 밀림', 'TARGET_MOVED'],
+  ['gone', 'A · 물건 사라짐', 'TARGET_GONE'],
+  ['case_hand', '2 · 손 들어옴', 'INTRUSION'],
+  ['case_new', '3 · 새 물건 보임', 'NEW_OBJECT'],
+  ['hidden', 'B · 숨은 새 물건', 'SUSPECT_HIDDEN'],
+  ['case_grasp', '4 · 집기 실패', 'GRASP_FAILED'],
+  ['place', 'C · 놓기 잔차', 'PLACE_OFFSET'],
+  ['case_stash', '5 · 임시 자리 없음', 'NO_STASH_SPACE'],
+  ['case_plan', '6 · 배치 안 됨', 'PLAN_FAIL'],
+  ['case_conf', '7 · 상품 애매', 'T1_LOW_CONF'],
+  ['case_stop', '8 · 정지 · 취소', 'USER_STOP'],
+  ['case_replan', '9 · 새 계획 도착', 'PLAN_VERSION'],
+];
+const caseHost = document.getElementById('v2-case');
+const caseChips = document.getElementById('v2-cases');
+function showCase(k) {
+  const D = SUB[k];
+  document.getElementById('v2-case-t').textContent = D.title;
+  document.getElementById('v2-case-d').textContent = D.desc || '';
+  caseChips.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === k)));
+  render(D, caseHost, n => n.open ? openSub(n.open) : showNode(n));
+}
+CASES.forEach(([k, t, code]) => {
+  const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k;
+  b.textContent = t + (code ? ' (' + code + ')' : ''); b.onclick = () => showCase(k); caseChips.append(b);
+});
+document.addEventListener('click', ev => {
+  const a = ev.target.closest && ev.target.closest('[data-case]');
+  if (!a) return;
+  ev.preventDefault(); showCase(a.dataset.case); document.getElementById('cases').scrollIntoView({behavior: 'smooth'});
+});
+render(IMPL, document.getElementById('v2-impl'), n => n.open ? openSub(n.open) : showNode(n));
+showCase('normal');
+
+window.__v2 = {SUB, openSub, showNode, MAIN, IMPL, CASES, showCase};
+})();
+</script>
+<div class="note">구조는 확정. 숫자(속도 · 문턱 · 가중치)는 예시이고 구간 설정 값 · 자가 측정으로 정한다 (조정 값 저장소 <code>pack_core/store.py</code>). 11-30 판 한 물건 흐름도(지금 <code>pack_sim</code> 에피소드 · <code>pack_ui</code> 흐름 탭)는 부록 A 에 접어 두었다.</div>
+<!-- v2:end -->
+
+
+<!-- ───────────── 2 ───────────── -->
+<h2 id="scope">2. 범위 · 호환 약속</h2>
+<table>
+  <tr><th>구분</th><th>대상</th><th>처리</th></tr>
+  <tr><td><span class="tag t-keep">그대로</span></td><td><code>voice_processing</code> (호출어 · STT · 주문 LLM · TTS), <code>ui</code> (<code>web_ui</code> · <code>announcer</code> · <code>/flow</code>), <code>manual_control</code>, <code>packing_interfaces</code> 기존 정의</td><td>코드를 고치지 않는다. 아래 "호환 약속"의 통신을 새 구조가 똑같이 주고받는다.</td></tr>
+  <tr><td><span class="tag t-new">교체</span></td><td>DB(<code>db_server</code>) · 적재 계획(<code>packing_planner</code> → 속성 중력 배치 · 스킬 순서) · 동작(<code>robot_control</code> 실행 흐름 → speedl 스킬 실행기)</td><td>새 패키지 <code>pack_core</code> · <code>pack_ros</code> · <code>pack_sim</code> 로 대신한다 (4장). 기존 함수는 복사해서 쓴다.</td></tr>
+  <tr><td><span class="tag t-mod">확장</span></td><td>인지(<code>perception</code>)</td><td>물건 수령 촬영에 <b>보러 가기</b>, <b>BASE 좌표 추적</b>, 찍은 순간 자세가 붙은 관측 묶음. 센서: 손목 D435i(필수) · 고정 카메라(선택) · 라이다(사람). 검출(<code>detector.py</code> RF-DETR · YOLO)은 그대로 불러 쓴다.</td></tr>
+  <tr><td><span class="tag t-ref">참고만</span></td><td><code>plan-agents/test</code> (LLM 에이전트 시험 환경)</td><td>도구 · 순서 가드 · 고장 주입 · 평가 방식은 참고. fastpack 은 적재 대체 경로로 복사.</td></tr>
+</table>
+
+<h3>호환 약속 (UI · 음성을 안 고치기 위해 새 구조가 지켜야 하는 것)</h3>
+<table>
+  <tr><th>통신</th><th>방향</th><th>새 구조에서 맡는 곳</th><th>왜 지켜야 하나</th></tr>
+  <tr><td><code>/order</code> (Topic)</td><td>음성 → 새 구조</td><td><code>orchestrator_node</code> 가 받음</td><td>음성 노드가 보냄</td></tr>
+  <tr><td><code>/db/order</code> (Topic)</td><td>음성 → DB</td><td><code>db_node</code> 가 받음</td><td>음성 노드가 주문 기록을 보냄</td></tr>
+  <tr><td><code>/alert</code> (Topic, JSON)</td><td>새 구조 → UI · 안내 방송 · 음성</td><td><code>orchestrator_node</code></td><td>음성은 <code>ORDER_DONE</code> · <code>ORDER_CANCELLED</code> · <code>USER_CANCELLED</code> 를 받아야 새 주문을 받음. 기존 kind 는 그대로, 새 kind 는 추가만</td></tr>
+  <tr><td><code>/plan/preview</code> (<code>PackingPlan</code>) · <code>/plan/confirm</code> (srv)</td><td>새 구조 ↔ UI</td><td><code>orchestrator_node</code></td><td>UI 계획 확인 카드 · 안내 방송</td></tr>
+  <tr><td><code>/pack</code> (Action, <code>Pack</code>)</td><td>지휘 → 동작</td><td><code>motion_node</code> 가 서버</td><td>UI · 안내 방송 · <code>manual_control</code> 이 <code>/pack/_action/status</code> · <code>feedback</code> 을 듣고, 취소도 이 이름으로 보냄</td></tr>
+  <tr><td><code>/voice/command</code> (Topic)</td><td>음성 · UI → 새 구조</td><td><code>orchestrator_node</code> (stop · cancel)</td><td>정지 · 취소 버튼</td></tr>
+  <tr><td><code>/perception/inventory</code> · <code>/perception/scene</code> (latched)</td><td>새 구조 → 음성 · UI</td><td><code>observer_node</code></td><td>음성 수량 확인 · UI 3D 보기</td></tr>
+  <tr><td><code>/system/health</code></td><td><code>system_check</code> → UI</td><td>그대로</td><td><code>system_check</code> 의 점검 대상 노드 이름은 바꿔야 할 수 있음 <b>[확인 필요]</b></td></tr>
+</table>
+
+<!-- ───────────── 3 ───────────── -->
+<h2 id="ladder">3. 예외 사다리 · LLM 지휘</h2>
+<p class="lead">LLM 은 작업 층에서 도구로 흐름을 지휘한다 (1장 "LLM 오케스트라" 창). 사건이 생기면 아래 칸(코드)부터 풀고, 못 풀 때만 위로 올라간다. 위로 갈수록 비싸다.</p>
+<div class="ladder">
+  <div class="rung"><b class="lv">L0</b><div><b>예측 깊이 잔차</b> — 트랙마다 보여야 할 픽셀만. 차이 없음 → 계속<div class="bar" style="width:4%"></div></div><div class="cost">수 ms · CPU</div></div>
+  <div class="rung"><b class="lv">L1</b><div><b>트랙 갱신</b> — 변위 추정 → 칼만. 동작은 최신 자세로 방향만 고침 (멈춤 없음, 계획 버전 안 올림)<div class="bar" style="width:10%"></div></div><div class="cost">10 ms 안 · CPU</div></div>
+  <div class="rung"><b class="lv">L2</b><div><b>보러 가기 · 영역 검출</b> — 대기 자세 → look 자세 → RF-DETR 그 영역만 → 다시 짝짓기<div class="bar" style="width:30%"></div></div><div class="cost">수백 ms ~ 수 s · GPU</div></div>
+  <div class="rung"><b class="lv">L3</b><div><b>장면 고치기 · 남은 것 재계획</b> — 임시 자리에 두기 · 밀기 · 다시 들기, 속성 중력 배치 (놓인 것 잠금)<div class="bar" style="width:45%"></div></div><div class="cost">수 s · 로봇 동작</div></div>
+  <div class="rung"><b class="lv">L4</b><div><b>LLM 오케스트라</b> — 코드 규칙으로 애매한 사건만. 짧은 상태 JSON → 허용 도구 1개<div class="bar" style="width:75%"></div></div><div class="cost">수 s · API 요금</div></div>
+  <div class="rung"><b class="lv">L5</b><div><b>사람</b> — <code>/alert</code> 로 알리고 멈춤 (UI 확인 카드 · 안내 방송)<div class="bar" style="width:100%"></div></div><div class="cost">사람 시간</div></div>
+</div>
+
+<h3>사건 → 누가 처리하나</h3>
+<table>
+  <tr><th>사건 (코드가 감지)</th><th>코드가 바로 하는 일</th><th>LLM 을 깨우는 조건</th><th>LLM 허용 도구</th><th>상태</th><th>흐름도</th></tr>
+  <tr><td><code>TARGET_MOVED</code> 트랙 변위 작음</td><td>L1 트랙 갱신, 방향만 고침</td><td>없음</td><td>—</td><td><span class="tag t-reuse">있음</span></td><td><a href="#cases" data-case="case_moved">보기</a></td></tr>
+  <tr><td><code>TARGET_GONE</code> 트랙 잃음</td><td>스킬 무효 → 대기 자세 → 보러 가기 → 다시 짝짓기 → 계획 v+1</td><td>다시 못 찾음 · 같은 물건 2번째</td><td><code>skip_item</code> · <code>reobserve_all</code> · <code>ask_human</code></td><td><span class="tag t-mod">고침</span></td><td><a href="#cases" data-case="gone">보기</a></td></tr>
+  <tr><td><code>INTRUSION</code> 움직이는 덩어리 (손)</td><td>멈추고 사라질 때까지 기다림 \(T_{wait}\)</td><td>\(T_{wait}\) 지나도 남음</td><td><code>wait_more</code> · <code>reobserve_all</code> · <code>ask_human</code></td><td><span class="tag t-reuse">있음</span></td><td><a href="#cases" data-case="case_hand">보기</a></td></tr>
+  <tr><td><code>NEW_OBJECT</code> 가만히 있는 새 트랙</td><td>주문 물건 · 모자라면 남은 것만 재계획, 아니면 장애물로</td><td>배치가 크게 바뀜 (사용자 확인 기준 7장)</td><td><code>confirm_user</code> · <code>continue</code> · <code>ask_human</code></td><td><span class="tag t-new">새로</span></td><td><a href="#cases" data-case="case_new">보기</a></td></tr>
+  <tr><td><code>SUSPECT_HIDDEN</code> 높이 이상 · 그림자</td><td>보러 가기 → 위 물건 stash → 그 자리 보기 → 재계획</td><td>보러 가도 가릴 수 없음</td><td><code>stash_and_look</code> · <code>ignore</code> · <code>ask_human</code></td><td><span class="tag t-new">새로</span></td><td><a href="#cases" data-case="hidden">보기</a></td></tr>
+  <tr><td><code>GRASP_FAILED</code> 잡힘 비트 0 · 폭 어긋남</td><td>제자리 내려놓기, 다른 파지점 1회</td><td>2회 실패</td><td><code>alt_grasp</code> · <code>put_back</code> · <code>skip_item</code> · <code>replan_remaining</code></td><td><span class="tag t-reuse">있음</span></td><td><a href="#cases" data-case="case_grasp">보기</a></td></tr>
+  <tr><td><code>PLACE_OFFSET</code> 놓기 잔차 &gt; 허용치</td><td>들고 있으면 stash → push 또는 repick_place (최대 2회) → 아니면 실제 자리로 남은 것 재계획</td><td>2회 넘게 · 재계획 실패</td><td><code>accept_and_replan</code> · <code>retry_place</code> · <code>ask_human</code></td><td><span class="tag t-mod">고침</span></td><td><a href="#cases" data-case="place">보기</a></td></tr>
+  <tr><td><code>NO_STASH_SPACE</code> 임시 자리 없음</td><td>보러 가기로 "모름" 칸 줄이기</td><td>그래도 없음</td><td><code>ask_human</code> (작업대 비워 달라)</td><td><span class="tag t-new">새로</span></td><td><a href="#cases" data-case="case_stash">보기</a></td></tr>
+  <tr><td><code>PLAN_FAIL</code> 배치 실패</td><td>fastpack 으로 다시 → 더 큰 상자</td><td>가장 큰 상자도 안 됨</td><td><code>split_boxes</code> · <code>extend_time</code> · <code>ask_human</code></td><td><span class="tag t-mod">고침</span></td><td><a href="#cases" data-case="case_plan">보기</a></td></tr>
+  <tr><td><code>T1_LOW_CONF</code> 상품 확률 낮음 · 속성 애매</td><td>안전 쪽 값으로 계획</td><td>온도 · 귀중품이 계획을 바꿀 때</td><td><code>ask_human</code> · <code>treat_as(k)</code></td><td><span class="tag t-reuse">있음</span></td><td><a href="#cases" data-case="case_conf">보기</a></td></tr>
+  <tr><td><code>USER_STOP</code> stop · cancel</td><td>즉시 멈춤 · 취소 (LLM 거치지 않음)</td><td>없음</td><td>—</td><td><span class="tag t-reuse">있음</span></td><td><a href="#cases" data-case="case_stop">보기</a></td></tr>
+</table>
+<p class="meta">"있음" = <code>pack_core/orchestrator/harness.py</code> 에 사건 · 코드 규칙이 있음. LLM 에는 사진을 주지 않고 짧은 상태 JSON 만 준다 (토큰 ≤ 1500, 주문당 6회, 1회 8 s). 허용 목록 밖 답 · 시간 초과 · 예산 초과는 하네스가 안전 기본값(멈추고 <code>ask_human</code>)으로 바꾼다.</p>
+
+<!-- ───────────── 4 ───────────── -->
+<h2 id="reuse">4. 패키지 구성 · 기존 코드 재사용</h2>
+<table>
+  <tr><th>패키지 (<code>ws/src/</code>)</th><th>모듈</th><th>하는 일</th><th>상태</th></tr>
+  <tr><td rowspan="6"><code>pack_core</code><br><span class="meta">ROS 무관 · pytest</span></td><td><code>world/</code></td><td>찍은 순간 자세 · 렌더 · 잔차 · 변위 · 완료 비교 · B 스위치</td><td><span class="tag t-reuse">있음</span></td></tr>
+  <tr><td><code>world/track.py</code> · <code>track_view.py</code> · <code>pose_at.py</code> · <code>grid.py</code> · <code>render_gpu.py</code></td><td>트랙 연관 · 칼만 · 존재 확률 · 시야 밖 · 보임 판정(측정 깊이 포함) · 찍은 순간 자세 · 수령 공간 격자 · 임시 자리 · GPU 렌더</td><td><span class="tag t-reuse">됨 (12-01)</span></td></tr>
+  <tr><td><code>planning/</code></td><td>짝짓기 · 상자 후보 · 속성 중력 배치 · 더미 → 최소 상자 · 순서 · 파지 · 허용치 · 임시 자리 · 스킬 순서 · 버전 판단 (fastpack 대체 경로). <b>12-01 결정: 기본 배치 = 기존 EMS(<code>bin_packing</code> · <code>ems_packing</code> 복사본), 속성 중력은 구성만 (<code>method="gravity"</code>)</b></td><td><span class="tag t-reuse">됨 (12-01)</span></td></tr>
+  <tr><td><code>motion/skills.py</code> · <code>orchestrator/conductor.py</code></td><td>스킬 실행기 (구간 속도 · 끝 감속 · 방향 고침 · 커밋 · 대기 자세 · 버전 갈아타기) · 지휘 (주문 1건: 훑기 → 짝짓기 → 배치 → 스킬 → 잔차 → 받아들임 / 밀기 / 다시 집기 · 사건 사다리)</td><td><span class="tag t-reuse">됨 (12-01, 가상)</span></td></tr>
+  <tr><td><code>motion/</code></td><td>스킬 → 구간 · 구간 설정 · 접근(일정 속도 · 방향 회전 제한) · 커밋 · speedl 명령 계산 · 대기 자세</td><td><span class="tag t-mod">고침</span> <code>approach.py</code></td></tr>
+  <tr><td><code>orchestrator/</code></td><td>도구 지휘(LLM) · 하네스(허용 도구 · 예산 · 시간) · 사건 사다리 · 판단 기록</td><td><span class="tag t-mod">고침</span> <code>harness.py</code></td></tr>
+  <tr><td><code>world_api.py</code> · <code>store.py</code> · <code>calib/</code> · <code>eval/</code></td><td>실물 · 가상 같은 함수 경계 · 조정 값(구간 설정 포함) · 자가 측정 · 튜너</td><td><span class="tag t-reuse">있음</span></td></tr>
+  <tr><td><code>pack_ros</code></td><td>노드 4개 + <code>RosWorld</code></td><td><code>orchestrator_node</code>(/order · /plan/* · /alert) · <code>motion_node</code>(/pack 서버, speedl 50 Hz, 0.1 s 감시) · <code>observer_node</code>(추적 · 보러 가기 · inventory/scene) · <code>db_node</code></td><td><span class="tag t-new">새로</span></td></tr>
+  <tr><td><code>pack_sim</code></td><td>가상 세계</td><td>가상 손목 카메라 · 고장 주입(장면 A 사라짐 · B 숨은 물건 · C 놓기 어긋남 · 손) · 평가</td><td><span class="tag t-mod">고침</span></td></tr>
+  <tr><td><code>pack_ui</code></td><td>화면</td><td>흐름 · LLM 지휘 · 조정 값 (web_ui <code>/flow</code>)</td><td><span class="tag t-reuse">있음</span></td></tr>
+</table>
+
+<h3>가져다 쓰는 기존 코드</h3>
+<table>
+  <tr><th>기존 위치</th><th>새 자리</th><th>방식</th></tr>
+  <tr><td><code>robot_control/robot.py</code> (DSR 호출 · <code>lower_until_contact</code> · <code>push_until_contact</code>)</td><td><code>RosWorld</code></td><td><span class="tag t-mod">복사</span> + speedl 감시 래퍼</td></tr>
+  <tr><td><code>robot_control/gripper.py</code> (잡힘 비트 · 멈출 때까지 기다림) · <code>dsr_safe.py</code> · <code>reach.py</code> · <code>grasp_geometry.py</code></td><td><code>RosWorld</code> · <code>pack_core/motion</code></td><td><span class="tag t-reuse">그대로</span></td></tr>
+  <tr><td><code>robot_control/detector.py</code> (RF-DETR · YOLO) · <code>camera_scan.py</code></td><td><code>observer_node</code></td><td><span class="tag t-reuse">그대로</span></td></tr>
+  <tr><td><code>robot_control/scan_runner.py</code> <code>move_to_observe</code></td><td><code>observer_node</code></td><td><span class="tag t-mod">수정</span> 보러 가기 자세</td></tr>
+  <tr><td><code>robot_control/wrist_camera.py</code></td><td><code>observer_node</code></td><td><span class="tag t-mod">수정</span> 찍은 시각 · joint_states 보간</td></tr>
+  <tr><td><code>robot_control/vision_refine.py</code></td><td><code>pack_core/world</code> (변위 초기값)</td><td><span class="tag t-reuse">그대로</span></td></tr>
+  <tr><td><code>robot_control/executor.py</code> · <code>pack_server.py</code></td><td><code>pack_core/motion</code> · <code>motion_node</code></td><td><span class="tag t-ref">참고</span> 스킬 순서 · /pack 서버 골격</td></tr>
+  <tr><td><code>packing_planner/ems_packing.py</code> · <code>bin_packing.py</code> · <code>tool_push.py</code> · <code>validator.py</code> · <code>box_selector.py</code> · <code>grasp.py</code> · <code>box_frame.py</code></td><td><code>pack_core/planning</code></td><td><span class="tag t-reuse">그대로</span> 후보 점 · 받침 · 밀기 검사 · 상자 후보 · 파지</td></tr>
+  <tr><td><code>packing_planner/workbench.py</code> (홈 좌표 · <code>table_z_at</code>)</td><td><code>pack_core/planning</code> 임시 자리 격자</td><td><span class="tag t-reuse">그대로</span></td></tr>
+  <tr><td><code>packing_planner/motion_tasks.py</code> · <code>planner.to_packing_result</code></td><td><code>motion_node</code> · <code>db_node</code></td><td><span class="tag t-reuse">그대로</span> Pack 결과 · DB 형식 호환</td></tr>
+  <tr><td><code>packing_planner/recheck.py</code></td><td>—</td><td><span class="tag t-ref">참고</span> 추적으로 대체</td></tr>
+  <tr><td><code>plan-agents/test/fastpack/*</code> · <code>agent/rules.py</code></td><td><code>pack_core/planning</code> 대체 경로</td><td><span class="tag t-mod">복사</span> + 고정 물건 입력</td></tr>
+  <tr><td><code>plan-agents/test/agent/tools.py</code> · <code>session.py</code> · <code>eval.py</code></td><td><code>pack_core/orchestrator</code> · <code>pack_sim</code></td><td><span class="tag t-ref">참고</span> 도구 16개 · 순서 가드 · baseline vs LLM</td></tr>
+  <tr><td><code>db_server/ontology_dict.py</code> · <code>records.py</code> · <code>instances.py</code></td><td><code>db_node</code></td><td><span class="tag t-mod">복사</span> + 관측 · 사건 · 판단 컬렉션</td></tr>
+  <tr><td><code>perception/scene_msg.py</code> · inventory · scene 발행</td><td><code>observer_node</code></td><td><span class="tag t-reuse">그대로</span> 호환 토픽</td></tr>
+</table>
+
+<!-- ───────────── 5 ───────────── -->
+<h2 id="iface">5. 인터페이스 · DB</h2>
+<h3>추가 제안 (<code>packing_interfaces</code> · 토픽, 통합 파트 팀 확인 필요 · <code>docs/규약/인터페이스.md</code> 미반영)</h3>
+<table>
+  <tr><th>이름</th><th>종류</th><th>필드 (요약)</th><th>쓰는 곳</th></tr>
+  <tr><td><code>Observation</code> [제안]</td><td>msg</td><td>header(찍은 시각) · camera_id(wrist · fixed) · depth · color · camera_info · T_base_cam(4×4) · q · v_tcp · R</td><td>observer → 추적 · DB</td></tr>
+  <tr><td><code>PackingPlan</code> 칸 추가 [제안]</td><td>기존 msg</td><td>version · skills[] (종류 · 대상 · 자리 · 구간 설정 이름) · tolerances(xy · ψ · z) · based_on_tracks</td><td>orchestrator → motion · UI</td></tr>
+  <tr><td><code>/orchestrator/decision</code> [제안]</td><td>Topic (std_msgs/String JSON)</td><td>{event, by(code · llm · fallback), action, reason, step, tokens, ms}</td><td>하네스 → UI LLM 지휘 탭 · DB</td></tr>
+  <tr><td><code>/alert</code> 새 kind [제안]</td><td>기존 Topic</td><td>EXCEPTION · ASK_HUMAN · RESUMED · NEW_OBJECT · STASHED (기존 kind 는 그대로)</td><td>UI 가 모르는 kind 를 어떻게 보이는지 [확인 필요]</td></tr>
+</table>
+<p class="meta">트랙 · 잔차 보고 · 스킬 결과는 <code>pack_core</code> 안 파이썬 객체다. 위 메시지는 ROS 노드 사이에서만 쓴다.</p>
+<h3>DB v2 (MongoDB, 기존 컬렉션에 추가) [제안]</h3>
+<table>
+  <tr><th>컬렉션</th><th>추가 · 변경</th></tr>
+  <tr><td><code>Product</code></td><td><b>온도 · 무게 필수</b> (적재 x · z 축), y 축 속성(7장 미정), geom (형태 · 자세별 감싸는 상자 · 받침 비율)</td></tr>
+  <tr><td><code>Box</code> · <code>Order</code> · <code>PackingResult</code> · <code>ProductInstance</code></td><td>형식 그대로. PackingResult 에 놓기 잔차(dx · dy · dψ · dz)와 실제 자리</td></tr>
+  <tr><td><code>Observation</code> (새)</td><td>관측 묶음 메타 + 영상 파일 경로 (영상은 디스크)</td></tr>
+  <tr><td><code>ResidualEvent</code> (새)</td><td>사건 종류 · 스킬 · 구간 · 잔차 값 · 처리한 사다리 칸 · 결과</td></tr>
+  <tr><td><code>Decision</code> (새)</td><td>LLM 입력 요약 · 고른 도구 · 이유 · 토큰 · 시간 · 하네스가 바꿨는지</td></tr>
+  <tr><td><code>TuningParam</code> · <code>TuningChange</code></td><td>있음 (<code>pack_core/store.py</code>). 구간 설정 값(구간별 v · a)도 여기에</td></tr>
+</table>
+
+<!-- ───────────── 6 ───────────── -->
+<h2 id="steps">6. 만드는 순서 · 평가</h2>
+<table>
+  <tr><th>단계</th><th>내용</th><th>끝났다고 보는 기준</th><th>로봇</th><th>상태</th></tr>
+  <tr><td>S0</td><td>호환 약속을 시험으로 고정 (<code>test/e2e/test_full_flow.py</code> 를 새 노드로도)</td><td>UI 버튼 → 결과 화면 시험이 새 노드로 통과</td><td>없음</td><td><span class="tag t-new">안 함</span></td></tr>
+  <tr><td>S1</td><td><code>pack_core/world</code>: 렌더 · 잔차 · 변위 · 완료 비교</td><td>합성 깊이로 치움 · 침입 · 밀림을 맞힘</td><td>없음</td><td><span class="tag t-reuse">됨 (11-30)</span></td></tr>
+  <tr><td>S2</td><td><code>world/track.py</code> 추적 + <code>pack_sim</code> 장면 A · B · C 고장</td><td>사라짐 · 숨은 물건 · 놓기 어긋남 · 손 · 시야 밖을 맞게 판정 (시야 밖을 잃음으로 보지 않음)</td><td>없음</td><td><span class="tag t-reuse">됨 (12-01: 추적 · 밀림 · 사라짐 · 손 · 새 물건 · 시야 밖 · 임시 자리 · B 숨은 물건 · C 놓기 잔차)</span></td></tr>
+  <tr><td>S3</td><td><code>pack_core/planning</code>: 속성 중력 배치 · 최소 상자 · 임시 자리 · 허용치 · 스킬 순서</td><td>규칙(무거운 것 아래 · 온도 자리 · 귀중품 위) 지킴, 같은 입력 → 같은 결과, 상자가 fastpack 보다 크지 않음</td><td>없음</td><td><span class="tag t-reuse">됨 (12-01, 기본은 기존 EMS · 중력은 구성만)</span></td></tr>
+  <tr><td>S4</td><td><code>pack_core/motion</code>: 스킬 실행기 (가상)</td><td>접근 중 목표가 바뀌어도 속도 유지 · 방향만 고침, 스킬 경계 갈아타기, 무효 → 대기 자세</td><td>없음</td><td><span class="tag t-reuse">됨 (12-01, 가상 · <code>pack_sim/robot.py</code>)</span></td></tr>
+  <tr><td>S5</td><td><code>pack_core/orchestrator</code>: 도구 지휘 + 하네스</td><td>baseline(규칙만) vs LLM: 성공률 · LLM 호출 수 · 토큰 · 시간</td><td>없음</td><td><span class="tag t-mod">일부 (12-01: 가상 주문 1건 끝까지 <code>conductor.py</code> · <code>test_episode.py</code>, baseline vs LLM 비교표는 아직)</span></td></tr>
+  <tr><td>S6</td><td><code>pack_ros</code>: 노드 4개 + <code>RosWorld</code> (speedl 0.1 s 감시)</td><td><code>mode:=mock</code> → 두산 에뮬레이터 주문 1건 끝까지</td><td>에뮬레이터</td><td><span class="tag t-new">안 함</span></td></tr>
+  <tr><td>S7</td><td>실물 측정 → 값 확정</td><td>Δt · speedl 지연 · 정지 거리 · joint_states 시각 · D435i \(z_{min}\) · \(\sigma(z)\), 손목만 모드 주문 1건</td><td>실물</td><td><span class="tag t-mod">일부</span></td></tr>
+</table>
+<h3>평가 지표</h3>
+<ul>
+  <li><b>방해 상황 성공률</b>: 장면별 (사라짐 · 숨은 물건 · 놓기 어긋남 · 손 · 옆 물건 밀림), 손목만 vs 고정 카메라 추가</li>
+  <li><b>놓기 잔차</b>: dx · dy · dψ · dz 분포, 고침(밀기 · 다시 들기) 횟수</li>
+  <li><b>적재</b>: 고른 상자 크기 (속성 중력 vs fastpack), 규칙 위반 0, 계산 시간</li>
+  <li><b>인식 비용</b>: 물건 1개당 잔차 프레임 수 · 검출 호출 수 · CPU · GPU 시간</li>
+  <li><b>지휘 비용</b>: 주문 1건당 LLM 호출 수 · 토큰 · 판단 시간 · 하네스가 답을 바꾼 비율</li>
+  <li><b>사이클 시간</b>: 물건 1개 집기 → 놓기 (구간별)</li>
+</ul>
+
+<!-- ───────────── 7 ───────────── -->
+<h2 id="open">7. 미정 · 확인 필요</h2>
+<table>
+  <tr><th>#</th><th>항목</th><th>누가</th></tr>
+  <tr><td>1</td><td>적재 <b>y 축 속성</b> (후보: 로봇 접근 순서 · 파손 위험도 · 같은 상품끼리 · 형태)</td><td>계획 · DB</td></tr>
+  <tr><td>2</td><td><b>최소 · 최대 상자</b>: 우체국 상자 3개 중 고르기인지, 크기를 연속으로 정하는 상자인지</td><td>공통</td></tr>
+  <tr><td>3</td><td>귀중품과 파손 위험 물건을 같은 <b>위층 묶음</b>으로 볼지</td><td>계획 · DB</td></tr>
+  <tr><td>4</td><td>배치가 바뀔 때 <b>사용자 다시 확인</b> 기준 (알림만 vs 다시 확인)</td><td>UI · 통합</td></tr>
+  <tr><td>5</td><td>라이다 기종 · 설치 위치, 고정 카메라 종류(C270 vs RealSense) · 설치</td><td>인지 · 제어</td></tr>
+  <tr><td>6</td><td>speedl 을 ROS 2 에서 20 ms 마다 보낼 수 있는지 · 지연 · 정지 거리 [확인 필요]</td><td>제어 · 실물</td></tr>
+  <tr><td>7</td><td>joint_states 시각 정확도 · 카메라 ↔ 로봇 시계 차이 Δt [확인 필요]</td><td>제어 · 인지</td></tr>
+  <tr><td>8</td><td>D435i 해상도별 최소 측정 거리 \(z_{min}\) · 잡음 계수 → 커밋 거리 \(d_c\) [확인 필요]</td><td>인지 · 실측</td></tr>
+  <tr><td>9</td><td>5장 메시지 · DB 추가 (팀 공용)</td><td>통합 (팀 확인)</td></tr>
+  <tr><td>10</td><td>새 노드를 기존 <code>packing_planner</code> · <code>db_server</code> · <code>pack_server</code> 와 launch 에서 바꿔 띄우는 스위치</td><td>통합</td></tr>
+  <tr><td>11</td><td>사람에게 물을 때 대답 경로 (<code>/plan/confirm</code> 카드 재사용 여부) · LLM 예산 \(N_{LLM}^{max}\)</td><td>UI · 음성·LLM</td></tr>
+  <tr><td>12</td><td>판정 숫자 (κ · 존재 확률 문턱 · 허용치 여유 m · 에너지 가중치 k) — S2 · S3 · S7 에서</td><td>이 작업</td></tr>
+</table>
+
+<h2 id="ref">참고</h2>
+<ul>
+  <li>Active Observation for Robust Visual Servoing — 커밋(blind grasp) · 신뢰도 게이트: <a href="https://arxiv.org/abs/2611.30658">arXiv 2611.30658</a></li>
+  <li>VFAS-Grasp — 마지막 구간 개루프: <a href="https://arxiv.org/abs/2310.18459">arXiv 2310.18459</a> · DGBench: <a href="https://arxiv.org/abs/2204.13879">arXiv 2204.13879</a></li>
+  <li>PAF-Grasp — 영상 대신 자세 상태만 갱신: <a href="https://arxiv.org/abs/2610.17843">arXiv 2610.17843</a></li>
+  <li>실물→시뮬→실물 디지털 트윈, 가려진 동적 장면 재계획: <a href="https://arxiv.org/abs/2601.09920">arXiv 2601.09920</a></li>
+  <li>VLMeg — 값싼 유사도로 비싼 판정 호출을 거름 · 성공 기준 이미지: <a href="https://arxiv.org/abs/2610.15401">arXiv 2610.15401</a></li>
+  <li>CLASP — 실행 전후 비교 판정: <a href="https://arxiv.org/abs/2604.11320">arXiv 2604.11320</a></li>
+  <li>Learning Robot Metareasoning — 다시 계산할 때까지의 길이: <a href="https://arxiv.org/abs/2610.23662">arXiv 2610.23662</a></li>
+  <li>PyRUA-Lean (Astra) — 사진 대신 필요할 때만, 토큰 절약: <a href="https://arxiv.org/abs/2610.01939">arXiv 2610.01939</a> · 기능 모음 + 단계별 피드백: <a href="https://arxiv.org/abs/2611.09030">arXiv 2611.09030</a></li>
+  <li>팀 문서: <code>docs/설계/Phase2_수학계획.html</code> (§2 · §9 · §10 · §26), <code>docs/규약/패키지별_기능.md</code>, <code>docs/설계/시스템_아키텍처.html</code> (지금 구조)</li>
+</ul>
+
+<!-- ───────────── 부록 A ───────────── -->
+<details class="card" id="appendix"><summary><b>부록 A. 11-30 판 한 물건 흐름도 (예전 2-1)</b> — 지금 <code>pack_sim</code> 에피소드 · <code>pack_ui</code> 흐름 탭이 쓰는 흐름. v2 구현 전까지 참고용 (<code>pack_ui/flow_spec.py --doc</code> 가 이 안을 다시 만든다)</summary>
+<h2 id="flow">부록 A. 11-30 판 한 물건 흐름도</h2>
+<p class="lead">왼쪽 = 주문 1건의 흐름, 오른쪽 = 물건 하나를 집는 동안 0.01초마다 되풀이하는 판단. 동그라미 <b>A</b> = "얼마나 자주 볼지 정하기" 로 돌아가 다시 반복, <b>C</b> = "④ 다음 물건" 으로 돌아감.</p>
+<div class="diagram">
+<svg viewBox="0 0 1200 1010" role="img" aria-label="주문 흐름과 한 물건 집기 흐름도">
+  <defs>
+    <marker id="fh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--arrow)"/>
+    </marker>
+  </defs>
+  <text class="t-sub" x="40" y="16">주문 흐름</text>
+  <text class="t-sub" x="345" y="16">마지막 몇 cm 감시</text>
+  <text class="t-sub" x="590" y="16">물건 하나 집기 (계속 반복)</text>
+  <text class="t-sub" x="915" y="16">생긴 일 → 대처</text>
+<g transform="translate(0,26)">
+
+  <!-- ══════ 왼쪽: 주문 흐름 ══════ -->
+  <rect class="box b-keep" x="40" y="0" width="250" height="44" rx="22"/>
+  <text class="t-lbl c-keep" x="165" y="27" text-anchor="middle">① 주문 받기 (말 · 화면)</text>
+  <path class="edge" d="M165,44 V70" marker-end="url(#fh)"/>
+
+  <rect class="box b-plan" x="40" y="70" width="250" height="60" rx="10"/>
+  <text class="t-lbl c-plan" x="54" y="92">② 담는 법 계획</text>
+  <text class="t-body" x="54" y="116">상자 · 놓을 자리 · 순서 정하기</text>
+  <path class="edge" d="M165,130 V156" marker-end="url(#fh)"/>
+
+  <rect class="box b-keep" x="40" y="156" width="250" height="60" rx="10"/>
+  <text class="t-lbl c-keep" x="54" y="178">③ 사람이 확인</text>
+  <text class="t-body" x="54" y="202">화면에서 계획 보고 확인</text>
+  <path class="edge" d="M165,216 V242" marker-end="url(#fh)"/>
+
+  <rect class="box b-orch" x="40" y="242" width="250" height="56" rx="10"/>
+  <text class="t-lbl c-orch" x="54" y="264">④ 다음 물건</text>
+  <text class="t-body" x="54" y="286">계획한 순서대로</text>
+  <circle class="box b-inner" cx="20" cy="270" r="11"/><text class="t-lbl" x="20" y="274" text-anchor="middle">C</text>
+  <path class="edge" d="M31,270 H40" marker-end="url(#fh)"/>
+  <path class="edge" d="M165,298 V324" marker-end="url(#fh)"/>
+
+  <rect class="box b-mot" x="40" y="324" width="250" height="64" rx="10"/>
+  <text class="t-lbl c-mot" x="54" y="347">⑤ 물건 하나 집기</text>
+  <text class="t-body" x="54" y="370">오른쪽 흐름 → 결과를 받음</text>
+  <path class="edge" d="M290,356 H318 V22 H590" marker-end="url(#fh)"/>
+  <text class="t-sub" x="330" y="14">상세</text>
+  <path class="edge" d="M165,388 V414" marker-end="url(#fh)"/>
+  <text class="t-sub" x="172" y="406">결과</text>
+
+  <path class="box b-inner" d="M165,414 L260,450 L165,486 L70,450 Z"/>
+  <text class="t-lbl" x="165" y="455" text-anchor="middle">집었나?</text>
+  <path class="edge" d="M260,450 H345" marker-end="url(#fh)"/>
+  <text class="t-sub" x="270" y="442">아니오</text>
+  <rect class="box b-orch" x="345" y="420" width="200" height="74" rx="10"/>
+  <text class="t-lbl c-orch" x="357" y="440">못 집음 · 미끄러짐</text>
+  <text class="t-body" x="357" y="461">1번: 다른 곳 잡고 다시</text>
+  <text class="t-body" x="357" y="481">2번: AI가 두기 · 건너뛰기</text>
+  <path class="edge" d="M445,494 V506"/>
+  <circle class="box b-inner" cx="445" cy="517" r="11"/><text class="t-lbl" x="445" y="521" text-anchor="middle">C</text>
+  <path class="edge" d="M165,486 V524" marker-end="url(#fh)"/>
+  <text class="t-sub" x="172" y="510">예</text>
+
+  <rect class="box b-world" x="40" y="524" width="250" height="64" rx="10"/>
+  <text class="t-lbl c-world" x="54" y="546">⑥ 놓고 사진으로 확인</text>
+  <text class="t-body" x="54" y="568">놓였어야 할 모습과 비교</text>
+  <text class="t-sub" x="210" y="568">[아직]</text>
+  <path class="edge" d="M165,588 V610" marker-end="url(#fh)"/>
+
+  <path class="box b-inner" d="M165,610 L260,646 L165,682 L70,646 Z"/>
+  <text class="t-lbl" x="165" y="645" text-anchor="middle">제자리에 놓였나?</text>
+  <text class="t-sub" x="165" y="662" text-anchor="middle">어긋남 8 mm · 6° 안</text>
+  <path class="edge" d="M260,646 H345" marker-end="url(#fh)"/>
+  <text class="t-sub" x="270" y="638">아니오</text>
+  <rect class="box b-orch" x="345" y="614" width="200" height="64" rx="10"/>
+  <text class="t-lbl c-orch" x="357" y="634">놓은 자리가 어긋남</text>
+  <text class="t-body" x="357" y="655">다시 놓기 · 그대로 두기</text>
+  <text class="t-sub" x="357" y="671">그대로 두면 남은 자리 다시 계획</text>
+  <path class="edge" d="M445,678 V690"/>
+  <circle class="box b-inner" cx="445" cy="701" r="11"/><text class="t-lbl" x="445" y="705" text-anchor="middle">C</text>
+  <path class="edge" d="M165,682 V720" marker-end="url(#fh)"/>
+  <text class="t-sub" x="172" y="706">예</text>
+
+  <path class="box b-inner" d="M165,720 L260,756 L165,792 L70,756 Z"/>
+  <text class="t-lbl" x="165" y="760" text-anchor="middle">남은 물건?</text>
+  <path class="edge" d="M260,756 H289"/>
+  <text class="t-sub" x="266" y="748">예</text>
+  <circle class="box b-inner" cx="300" cy="756" r="11"/><text class="t-lbl" x="300" y="760" text-anchor="middle">C</text>
+  <path class="edge" d="M165,792 V824" marker-end="url(#fh)"/>
+  <text class="t-sub" x="172" y="812">아니오</text>
+
+  <rect class="box b-keep" x="40" y="824" width="250" height="44" rx="22"/>
+  <text class="t-lbl c-keep" x="165" y="851" text-anchor="middle">끝 · 말과 화면으로 완료 알림</text>
+
+  <!-- ══════ 가운데: 한 물건 집기 ══════ -->
+  <rect class="box b-mot" x="590" y="0" width="280" height="44" rx="22"/>
+  <text class="t-lbl c-mot" x="730" y="27" text-anchor="middle">시작: 물건 위 20 cm 에서</text>
+  <path class="edge" d="M730,44 V70" marker-end="url(#fh)"/>
+
+  <rect class="box b-world" x="590" y="70" width="280" height="66" rx="10"/>
+  <text class="t-lbl c-world" x="604" y="91">얼마나 자주 볼지 정하기</text>
+  <text class="t-body" x="604" y="111">사람이 보이거나 옆 물건 닿을 위험</text>
+  <text class="t-body" x="604" y="129">→ 자주 봄 (초당 15번), 없으면 가끔</text>
+  <circle class="box b-inner" cx="562" cy="103" r="11"/><text class="t-lbl" x="562" y="107" text-anchor="middle">A</text>
+  <path class="edge" d="M573,103 H590" marker-end="url(#fh)"/>
+  <path class="edge" d="M730,136 V160" marker-end="url(#fh)"/>
+
+  <path class="box b-inner" d="M730,160 L830,196 L730,232 L630,196 Z"/>
+  <text class="t-lbl" x="730" y="201" text-anchor="middle">마지막 몇 cm?</text>
+  <text class="t-sub" x="840" y="190">손목 카메라가 너무 가까워</text>
+  <text class="t-sub" x="840" y="206">물건을 못 보는 구간</text>
+  <path class="edge" d="M630,196 H545" marker-end="url(#fh)"/>
+  <text class="t-sub" x="600" y="188">예</text>
+
+  <!-- 커밋 중 감시 -->
+  <rect class="box b-world" x="345" y="168" width="200" height="56" rx="10"/>
+  <text class="t-lbl c-world" x="357" y="188">위 고정 카메라로 감시</text>
+  <text class="t-body" x="357" y="210">물건 자리가 그대로인지</text>
+  <path class="edge" d="M445,224 V254" marker-end="url(#fh)"/>
+  <path class="box b-inner" d="M445,254 L540,290 L445,326 L350,290 Z"/>
+  <text class="t-lbl" x="445" y="295" text-anchor="middle">물건 자리 바뀜?</text>
+  <path class="edge" d="M445,326 V350" marker-end="url(#fh)"/>
+  <text class="t-sub" x="452" y="342">예</text>
+  <rect class="box b-orch" x="345" y="350" width="200" height="60" rx="10"/>
+  <text class="t-lbl c-orch" x="357" y="370">바로 멈춤</text>
+  <text class="t-body" x="357" y="389">빈손으로 집지 않게</text>
+  <text class="t-sub" x="357" y="404">위로 올라가 다시 보기</text>
+  <path class="edge" d="M540,290 H575 V712 H590" marker-end="url(#fh)"/>
+  <text class="t-sub" x="541" y="308">아니오</text>
+
+  <path class="edge" d="M730,232 V268" marker-end="url(#fh)"/>
+  <text class="t-sub" x="737" y="254">아니오</text>
+  <path class="box b-inner" d="M730,268 L830,304 L730,340 L630,304 Z"/>
+  <text class="t-lbl" x="730" y="309" text-anchor="middle">지금 볼 차례?</text>
+  <text class="t-sub" x="840" y="298">처음 · 마지막 구간 직전에는 꼭,</text>
+  <text class="t-sub" x="840" y="314">자주 볼 때는 1/15초마다</text>
+  <path class="edge" d="M630,304 H575"/>
+  <text class="t-sub" x="588" y="296">아니오</text>
+  <text class="t-sub" x="580" y="470">안 봄 ·</text>
+  <text class="t-sub" x="580" y="486">변화 없음</text>
+  <path class="edge" d="M730,340 V366" marker-end="url(#fh)"/>
+  <text class="t-sub" x="737" y="356">예</text>
+
+  <rect class="box b-world" x="590" y="366" width="280" height="64" rx="10"/>
+  <text class="t-lbl c-world" x="604" y="387">손목 카메라로 보기</text>
+  <text class="t-body" x="604" y="406">지금 보여야 할 모습을 그려서</text>
+  <text class="t-body" x="604" y="423">실제 영상과 다른 곳 찾기</text>
+  <path class="edge" d="M730,430 V454" marker-end="url(#fh)"/>
+
+  <path class="box b-inner" d="M730,454 L830,490 L730,526 L630,490 Z"/>
+  <text class="t-lbl" x="730" y="495" text-anchor="middle">모르는 게 들어옴?</text>
+  <path class="edge" d="M830,490 H915" marker-end="url(#fh)"/>
+  <text class="t-sub" x="845" y="482">예</text>
+  <path class="edge" d="M730,526 V562" marker-end="url(#fh)"/>
+  <text class="t-sub" x="737" y="548">아니오</text>
+
+  <path class="box b-inner" d="M730,562 L830,598 L730,634 L630,598 Z"/>
+  <text class="t-lbl" x="730" y="603" text-anchor="middle">물건 그대로?</text>
+  <path class="edge" d="M830,598 H915" marker-end="url(#fh)"/>
+  <text class="t-sub" x="845" y="590">아니오</text>
+  <path class="edge" d="M730,634 V678" marker-end="url(#fh)"/>
+  <text class="t-sub" x="737" y="652">예</text>
+  <text class="t-sub" x="737" y="667">(마지막 구간 들어가도 됨)</text>
+
+  <rect class="box b-mot" x="590" y="678" width="280" height="68" rx="10"/>
+  <text class="t-lbl c-mot" x="604" y="699">다가가기</text>
+  <text class="t-body" x="604" y="718">아래로 내려가며 옆으로 맞춤</text>
+  <text class="t-body" x="604" y="736">마지막 구간에선 옆으로 안 움직임</text>
+  <path class="edge" d="M730,746 V778" marker-end="url(#fh)"/>
+
+  <path class="box b-inner" d="M730,778 L820,814 L730,850 L640,814 Z"/>
+  <text class="t-lbl" x="730" y="819" text-anchor="middle">도착?</text>
+  <path class="edge" d="M640,814 H611"/>
+  <text class="t-sub" x="606" y="836">아니오</text>
+  <circle class="box b-inner" cx="600" cy="814" r="11"/><text class="t-lbl" x="600" y="818" text-anchor="middle">A</text>
+  <path class="edge" d="M730,850 V880" marker-end="url(#fh)"/>
+  <text class="t-sub" x="737" y="870">예</text>
+
+  <rect class="box b-mot" x="590" y="880" width="280" height="50" rx="10"/>
+  <text class="t-lbl c-mot" x="604" y="901">집기</text>
+  <text class="t-body" x="604" y="920">결과를 ⑤ 로 돌려줌</text>
+
+  <!-- ══════ 오른쪽: 사건 → 하네스 ══════ -->
+  <rect class="box b-orch" x="915" y="458" width="235" height="68" rx="10"/>
+  <text class="t-lbl c-orch" x="927" y="478">사람 손이 들어옴</text>
+  <text class="t-body" x="927" y="498">멈추고 손이 나갈 때까지 기다림</text>
+  <text class="t-body" x="927" y="516">5초 넘으면 AI 판단 · 사람에게</text>
+  <path class="edge" d="M1150,492 H1163"/>
+  <circle class="box b-inner" cx="1174" cy="492" r="11"/><text class="t-lbl" x="1174" y="496" text-anchor="middle">A</text>
+
+  <rect class="box b-world" x="915" y="570" width="235" height="56" rx="10"/>
+  <text class="t-lbl c-world" x="927" y="590">얼마나 밀렸나 재기</text>
+  <text class="t-body" x="927" y="612">물건 윗면 모양을 주변에서 찾음</text>
+  <path class="edge" d="M1032,626 V656" marker-end="url(#fh)"/>
+
+  <path class="box b-inner" d="M1032,656 L1127,692 L1032,728 L937,692 Z"/>
+  <text class="t-lbl" x="1032" y="697" text-anchor="middle">찾았나?</text>
+  <path class="edge" d="M1032,728 V756" marker-end="url(#fh)"/>
+  <text class="t-sub" x="1039" y="746">예</text>
+
+  <rect class="box b-orch" x="915" y="756" width="235" height="68" rx="10"/>
+  <text class="t-lbl c-orch" x="927" y="776">물건이 밀림</text>
+  <text class="t-body" x="927" y="796">조금: 목표 고쳐서 계속</text>
+  <text class="t-body" x="927" y="814">많이: 주변 물건 다시 인식</text>
+  <path class="edge" d="M915,790 H904"/>
+  <circle class="box b-inner" cx="893" cy="790" r="11"/><text class="t-lbl" x="893" y="794" text-anchor="middle">A</text>
+
+  <path class="edge" d="M1127,692 H1170 V888 H1150" marker-end="url(#fh)"/>
+  <text class="t-sub" x="1132" y="684">아니오</text>
+  <rect class="box b-orch" x="915" y="854" width="235" height="68" rx="10"/>
+  <text class="t-lbl c-orch" x="927" y="874">물건이 없어짐</text>
+  <text class="t-body" x="927" y="894">1번: 작업대 다시 살핌</text>
+  <text class="t-body" x="927" y="912">2번: AI가 건너뛰기 · 사람에게</text>
+  <path class="edge" d="M1032,922 V938"/>
+  <circle class="box b-inner" cx="1032" cy="949" r="11"/><text class="t-lbl" x="1032" y="953" text-anchor="middle">A</text>
+<!-- flow-hit:start -->
+  <g id="flow-hits">
+    <rect class="hit" x="40" y="0" width="250" height="44" rx="22.0" data-node="order" tabindex="0" role="button" aria-label="① 주문 받기 (말 · 화면): 입력 · 함수 · 출력 보기"/>
+    <rect class="hit" x="40" y="70" width="250" height="60" rx="10" data-node="plan" tabindex="0" role="button" aria-label="② 담는 법 계획: 입력 · 함수 · 출력 보기"/>
+    <rect class="hit" x="40" y="156" width="250" height="60" rx="10" data-node="confirm" tabindex="0" role="button" aria-label="③ 사람이 확인: 입력 · 함수 · 출력 보기"/>
+    <rect class="hit" x="40" y="242" width="250" height="56" rx="10" data-node="next" tabindex="0" role="button" aria-label="④ 다음 물건: 입력 · 함수 · 출력 보기"/>
+    <rect class="hit" x="40" y="324" width="250" height="64" rx="10" data-node="pick" tabindex="0" role="button" aria-label="⑤ 물건 하나 집기: 입력 · 함수 · 출력 보기"/>
+    <polygon class="hit" points="165.0,414 260,450.0 165.0,486 70,450.0" data-node="q_grasped" tabindex="0" role="button" aria-label="집었나?: 입력 · 함수 · 출력 보기"/>
+    <rect class="hit" x="345" y="420" width="200" height="74" rx="10" data-node="fail_grasp" tabindex="0" role="button" aria-label="못 집음 · 미끄러짐: 입력 · 함수 · 출력 보기"/>
+    <rect class="hit" x="40" y="524" width="250" height="64" rx="10" data-node="place" tabindex="0" role="button" aria-label="⑥ 놓고 사진으로 확인: 입력 · 함수 · 출력 보기"/>
+    <polygon class="hit" points="165.0,610 260,646.0 165.0,682 70,646.0" data-node="q_placed" tabindex="0" role="button" aria-label="제자리에 놓였나?: 입력 · 함수 · 출력 보기"/>
+    <rect class="hit" x="345" y="614" width="200" height="64" rx="10" data-node="fail_place" tabindex="0" role="button" aria-label="놓은 자리가 어긋남: 입력 · 함수 · 출력 보기"/>
+    <polygon class="hit" points="165.0,720 260,756.0 165.0,792 70,756.0" data-node="q_remain" tabindex="0" role="button" aria-label="남은 물건?: 입력 · 함수 · 출력 보기"/>
+    <rect class="hit" x="40" y="824" width="250" height="44" rx="22.0" data-node="done" tabindex="0" role="button" aria-label="끝 · 말과 화면으로 완료 알림: 입력 · 함수 · 출력 보기"/>
+    <rect class="hit" x="590" y="0" width="280" height="44" rx="22.0" data-node="start" tabindex="0" role="button" aria-label="시작: 물건 위 20 cm 에서: 입력 · 함수 · 출력 보기"/>
+    <rect class="hit" x="590" y="70" width="280" height="66" rx="10" data-node="rate" tabindex="0" role="button" aria-label="얼마나 자주 볼지 정하기: 입력 · 함수 · 출력 보기"/>
+    <polygon class="hit" points="730.0,160 830,196.0 730.0,232 630,196.0" data-node="q_lastcm" tabindex="0" role="button" aria-label="마지막 몇 cm?: 입력 · 함수 · 출력 보기"/>
+    <rect class="hit" x="345" y="168" width="200" height="56" rx="10" data-node="fixed_watch" tabindex="0" role="button" aria-label="위 고정 카메라로 감시: 입력 · 함수 · 출력 보기"/>
+    <polygon class="hit" points="445.0,254 540,290.0 445.0,326 350,290.0" data-node="q_changed" tabindex="0" role="button" aria-label="물건 자리 바뀜?: 입력 · 함수 · 출력 보기"/>
+    <rect class="hit" x="345" y="350" width="200" height="60" rx="10" data-node="stop_commit" tabindex="0" role="button" aria-label="바로 멈춤: 입력 · 함수 · 출력 보기"/>
+    <polygon class="hit" points="730.0,268 830,304.0 730.0,340 630,304.0" data-node="q_turn" tabindex="0" role="button" aria-label="지금 볼 차례?: 입력 · 함수 · 출력 보기"/>
+    <rect class="hit" x="590" y="366" width="280" height="64" rx="10" data-node="wrist" tabindex="0" role="button" aria-label="손목 카메라로 보기: 입력 · 함수 · 출력 보기"/>
+    <polygon class="hit" points="730.0,454 830,490.0 730.0,526 630,490.0" data-node="q_intrusion" tabindex="0" role="button" aria-label="모르는 게 들어옴?: 입력 · 함수 · 출력 보기"/>
+    <polygon class="hit" points="730.0,562 830,598.0 730.0,634 630,598.0" data-node="q_same" tabindex="0" role="button" aria-label="물건 그대로?: 입력 · 함수 · 출력 보기"/>
+    <rect class="hit" x="590" y="678" width="280" height="68" rx="10" data-node="approach" tabindex="0" role="button" aria-label="다가가기: 입력 · 함수 · 출력 보기"/>
+    <polygon class="hit" points="730.0,778 820,814.0 730.0,850 640,814.0" data-node="q_arrived" tabindex="0" role="button" aria-label="도착?: 입력 · 함수 · 출력 보기"/>
+    <rect class="hit" x="590" y="880" width="280" height="50" rx="10" data-node="grasp" tabindex="0" role="button" aria-label="집기: 입력 · 함수 · 출력 보기"/>
+    <rect class="hit" x="915" y="458" width="235" height="68" rx="10" data-node="ev_hand" tabindex="0" role="button" aria-label="사람 손이 들어옴: 입력 · 함수 · 출력 보기"/>
+    <rect class="hit" x="915" y="570" width="235" height="56" rx="10" data-node="measure" tabindex="0" role="button" aria-label="얼마나 밀렸나 재기: 입력 · 함수 · 출력 보기"/>
+    <polygon class="hit" points="1032.0,656 1127,692.0 1032.0,728 937,692.0" data-node="q_found" tabindex="0" role="button" aria-label="찾았나?: 입력 · 함수 · 출력 보기"/>
+    <rect class="hit" x="915" y="756" width="235" height="68" rx="10" data-node="ev_moved" tabindex="0" role="button" aria-label="물건이 밀림: 입력 · 함수 · 출력 보기"/>
+    <rect class="hit" x="915" y="854" width="235" height="68" rx="10" data-node="ev_gone" tabindex="0" role="button" aria-label="물건이 없어짐: 입력 · 함수 · 출력 보기"/>
+  </g>
+<!-- flow-hit:end -->
+</g>
+</svg>
+</div>
+<div class="legend">
+  <span><i class="sw" style="background:var(--keep-bg);border-color:var(--keep)"></i>사람 · 음성 · 화면</span>
+  <span><i class="sw" style="background:var(--plan-bg);border-color:var(--plan)"></i>적재 계획</span>
+  <span><i class="sw" style="background:var(--mot-bg);border-color:var(--mot)"></i>동작</span>
+  <span><i class="sw" style="background:var(--world-bg);border-color:var(--world)"></i>보기 · 확인</span>
+  <span><i class="sw" style="background:var(--orch-bg);border-color:var(--orch)"></i>생긴 일 · 대처 (AI 판단 포함)</span>
+  <span>A = "얼마나 자주 볼지 정하기" 로 (다시 반복) · C = ④ 다음 물건으로</span>
+</div>
+<!-- flow-io:start -->
+<style>
+  #flow-hits .hit{fill:transparent;stroke:transparent;stroke-width:3;cursor:pointer}
+  #flow-hits .hit:hover,#flow-hits .hit:focus{stroke:var(--arrow);outline:none}
+  #flow-hits .hit.sel{stroke:var(--orch);stroke-width:3.5}
+  .io-panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:10px 0}
+  .io-panel[hidden]{display:none}
+  .io-panel h4{margin:0 0 8px;font-size:16px}
+  .io-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  .io-grid h5{margin:0 0 4px;font-size:13px;color:var(--muted);font-weight:600}
+  .io-grid ul{margin:0;padding-left:18px} .io-grid li{margin:2px 0}
+  .io-code{margin-top:8px;font-size:12.5px;color:var(--muted)}
+  @media (max-width:760px){.io-grid{grid-template-columns:1fr}}
+</style>
+<p class="meta">흐름도의 칸을 누르면 그 단계의 입력 · 하는 일(함수) · 출력이 아래에 나온다. 같은 내용이 새 화면(<code>pack_ui</code>)에서도 쓰인다.</p>
+<div class="io-panel" id="io-panel" hidden aria-live="polite">
+  <h4 id="io-title"></h4>
+  <div class="io-grid">
+    <div><h5>입력</h5><ul id="io-in"></ul></div>
+    <div><h5>하는 일 (함수)</h5><p id="io-fn" style="margin:0"></p></div>
+    <div><h5>출력</h5><ul id="io-out"></ul></div>
+  </div>
+  <div class="io-code" id="io-code"></div>
+</div>
+<script>
+(() => {
+  const IO = {"order": {"title": "① 주문 받기 (말 · 화면)", "part": "keep", "in": ["음성 STT 문장 또는 화면 주문"], "fn": "기존 voice_processing → /order (바꾸지 않음)", "out": ["주문 JSON: 물건 · 수량 · order_id"], "code": "voice_processing/voice_order_node.py"}, "plan": {"title": "② 담는 법 계획", "part": "plan", "in": ["주문", "/ontology/dict 크기 · 형태 값(geom)", "상자 B001~B003", "작업대 위 물건 자리"], "fn": "fastpack 적재 풀이 (pack_core/planning 로 옮길 예정)", "out": ["고른 상자", "물건마다 놓을 자리 T_k", "놓는 순서(선후 DAG)"], "code": "plan-agents/test/fastpack/solve.py"}, "confirm": {"title": "③ 사람이 확인", "part": "keep", "in": ["계획 3D 미리 보기"], "fn": "기존 UI /plan/confirm 카드 (바꾸지 않음)", "out": ["확인 · 취소"], "code": "ui/web_ui.py"}, "next": {"title": "④ 다음 물건", "part": "orch", "in": ["놓는 순서(DAG)", "이미 놓은 물건"], "fn": "지휘 상태 기계가 다음 물건을 고름", "out": ["물건 id", "파지점"], "code": "pack_core/orchestrator (상태 기계 예정)"}, "pick": {"title": "⑤ 물건 하나 집기", "part": "mot", "in": ["물건 id", "믿음 장면 S (물건 자리들)"], "fn": "run_pick: 오른쪽 '물건 하나 집기' 흐름 전체", "out": ["결과: 성공 · 이유 · 본 횟수 · 시간"], "code": "pack_sim/episode.py run_pick (실물: motion_node 예정)"}, "q_grasped": {"title": "집었나?", "part": "mot", "in": ["결과.성공", "그리퍼 폭 (실물)"], "fn": "성공이면 놓기로, 아니면 대처", "out": ["예 · 아니오"], "code": ""}, "fail_grasp": {"title": "못 집음 · 미끄러짐", "part": "orch", "in": ["사건 GRASP_FAILED (몇 번째)"], "fn": "하네스: 1번째는 코드 규칙(alt_grasp), 2번째부터 AI가 허용 목록에서 고름", "out": ["alt_grasp · put_back · skip_item · replan_remaining · ask_human"], "code": "pack_core/orchestrator/harness.py"}, "place": {"title": "⑥ 놓고 사진으로 확인", "part": "world", "in": ["계획한 자리 T_k", "놓은 뒤 손목 깊이 영상", "고정 카메라 윤곽"], "fn": "compare_after: 예측 깊이와 비교 → 어긋남 δ 추정 → 윤곽 IoU · 배치 검사", "out": ["받아들임 여부", "어긋남 δ (x · y · 각)", "실제 자리"], "code": "pack_core/world/completion.py"}, "q_placed": {"title": "제자리에 놓였나?", "part": "world", "in": ["δ_xy · δ_ψ · IoU"], "fn": "‖δ_xy‖ ≤ 8 mm 이고 |δ_ψ| ≤ 6° 이고 IoU ≥ 0.8 이고 배치 검사 통과", "out": ["예 · 아니오"], "code": ""}, "fail_place": {"title": "놓은 자리가 어긋남", "part": "orch", "in": ["사건 PLACE_OFFSET (허용치 · 남은 계획 되는지)"], "fn": "하네스: 허용치 안이면 코드가 받아들임, 아니면 AI", "out": ["retry_place · accept_and_replan · abort · ask_human"], "code": "pack_core/orchestrator/harness.py"}, "q_remain": {"title": "남은 물건?", "part": "orch", "in": ["남은 물건 목록"], "fn": "남았으면 ④ 로", "out": ["예 · 아니오"], "code": ""}, "done": {"title": "끝 · 말과 화면으로 완료 알림", "part": "keep", "in": ["주문 결과"], "fn": "/alert ORDER_DONE (기존 형식 그대로)", "out": ["음성 · 화면 알림", "DB PackingResult"], "code": ""}, "start": {"title": "시작: 물건 위 20 cm 에서", "part": "mot", "in": ["물건 자리 (믿음)", "윗면 높이"], "fn": "TCP 를 물건 위 200 mm 에 둠", "out": ["시작 TCP"], "code": "pack_sim/episode.py"}, "rate": {"title": "얼마나 자주 볼지 정하기", "part": "world", "in": ["고정 카메라 영상 (사람)", "손가락 자리 ↔ 이웃 물건 (접촉 위험)", "최근 사건"], "fn": "human_presence · sweep_hits → Gate.update", "out": ["모드 OPEN · CLOSED · FIXED", "주기 rate_hz"], "code": "pack_core/world/gate.py"}, "q_lastcm": {"title": "마지막 몇 cm?", "part": "world", "in": ["남은 거리 d", "커밋 거리 d_c (자가 측정)"], "fn": "d ≤ d_c + 미리 확인 거리 · d_c = z_min − ℓ_cam + 여유", "out": ["예 → 고정 카메라 감시", "아니오 → 볼 차례?"], "code": "pack_core/motion/approach.py commit_distance"}, "fixed_watch": {"title": "위 고정 카메라로 감시", "part": "world", "in": ["고정 카메라 영상", "커밋 시작 때 영상"], "fn": "목표 자리 영역에서 바뀐 픽셀 비율", "out": ["바뀐 비율"], "code": "pack_sim/episode.py (커밋 감시)"}, "q_changed": {"title": "물건 자리 바뀜?", "part": "world", "in": ["바뀐 비율"], "fn": "바뀐 비율 > 0.2", "out": ["예 → 멈춤", "아니오 → 다가가기"], "code": ""}, "stop_commit": {"title": "바로 멈춤", "part": "orch", "in": ["—"], "fn": "move_stop → 위로", "out": ["결과 changed_during_commit"], "code": ""}, "q_turn": {"title": "지금 볼 차례?", "part": "world", "in": ["모드 · 주기", "마지막으로 본 시각"], "fn": "처음 · 마지막 구간 직전은 꼭, 그 밖엔 1/주기 마다", "out": ["예 → 손목 카메라", "아니오 → 다가가기"], "code": ""}, "wrist": {"title": "손목 카메라로 보기", "part": "world", "in": ["손목 깊이 영상 D", "찍은 순간 관절값 → 카메라 자세", "믿음 장면 S"], "fn": "pose_at_stamp → render_depth (예측 깊이) → analyze (잔차 r = (D − D̂)/σ)", "out": ["물건별 그대로 · 밀림 · 없어짐", "침입 덩어리 (위치 · 높이 · 넓이)"], "code": "pack_core/world/residual.py"}, "q_intrusion": {"title": "모르는 게 들어옴?", "part": "world", "in": ["침입 덩어리"], "fn": "BASE 넓이 > A_min (4 cm²)", "out": ["예 → 사람 손 대처", "아니오 → 물건 그대로?"], "code": ""}, "q_same": {"title": "물건 그대로?", "part": "world", "in": ["물건 상태"], "fn": "비어 보이는 비율 > ε_g → 없어짐, 바뀐 비율 > moved → 밀림", "out": ["그대로 → 다가가기", "아니면 → 얼마나 밀렸나 재기"], "code": ""}, "approach": {"title": "다가가기", "part": "mot", "in": ["TCP p", "목표 p_g", "접근 축"], "fn": "ApproachController.step: 감속 곡선 + 옆 보정 (커밋 뒤 옆 고정)", "out": ["속도 명령 v", "단계 APPROACH · HOLD · COMMIT · ARRIVED"], "code": "pack_core/motion/approach.py"}, "q_arrived": {"title": "도착?", "part": "mot", "in": ["남은 거리 d"], "fn": "d ≤ 0.5 mm", "out": ["예 → 집기", "아니오 → A (다시 반복)"], "code": ""}, "grasp": {"title": "집기", "part": "mot", "in": ["TCP · 각도"], "fn": "실물: 그리퍼 닫고 폭 확인 · 가상: grasp_ok", "out": ["ok · missed"], "code": "pack_sim/world.py grasp_ok"}, "ev_hand": {"title": "사람 손이 들어옴", "part": "orch", "in": ["침입 위치 · 높이", "기다린 시간"], "fn": "하네스: 5초 안 = wait (코드), 넘으면 AI", "out": ["wait · wait_more · reobserve_all · register_new_item · ask_human"], "code": "pack_core/orchestrator/harness.py"}, "measure": {"title": "얼마나 밀렸나 재기", "part": "world", "in": ["손목 깊이", "믿음 물건 자리"], "fn": "estimate_blob (윗면 점 → minAreaRect), 선택 refine_gn", "out": ["어긋남 dx · dy · dψ"], "code": "pack_core/world/displacement.py"}, "q_found": {"title": "찾았나?", "part": "world", "in": ["윗면 점 수"], "fn": "점 ≥ 30", "out": ["예 → 밀림", "아니오 → 없어짐"], "code": ""}, "ev_moved": {"title": "물건이 밀림", "part": "orch", "in": ["밀린 거리 · 각", "잔차 감소율"], "fn": "하네스: ≤ 25 mm 이고 ≤ 15° 이고 감소율 ≥ η → 목표 고침, 아니면 다시 인식", "out": ["update_target · reobserve_region"], "code": "pack_core/orchestrator/harness.py"}, "ev_gone": {"title": "물건이 없어짐", "part": "orch", "in": ["몇 번째"], "fn": "하네스: 1번째 reobserve_region (코드), 2번째부터 AI", "out": ["reobserve_region · skip_item · reobserve_all · ask_human"], "code": "pack_core/orchestrator/harness.py"}};
+  const panel = document.getElementById('io-panel');
+  const fill = (el, xs) => { el.replaceChildren(...xs.map(x => { const li = document.createElement('li'); li.textContent = x; return li; })); };
+  function show(id, hit) {
+    const d = IO[id]; if (!d) return;
+    document.querySelectorAll('#flow-hits .hit.sel').forEach(h => h.classList.remove('sel'));
+    hit.classList.add('sel');
+    document.getElementById('io-title').textContent = d.title;
+    fill(document.getElementById('io-in'), d.in);
+    document.getElementById('io-fn').textContent = d.fn;
+    fill(document.getElementById('io-out'), d.out);
+    document.getElementById('io-code').textContent = d.code ? '코드: ' + d.code : '';
+    panel.hidden = false;
+  }
+  document.querySelectorAll('#flow-hits .hit').forEach(h => {
+    h.addEventListener('click', () => show(h.dataset.node, h));
+    h.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(h.dataset.node, h); } });
+  });
+})();
+</script>
+<!-- flow-io:end -->
+<div class="note">AI 는 정해진 선택지 중 하나만 고른다 (주문 1건에 최대 6번, 한 번에 8초 안). 답이 선택지 밖이거나 늦으면 멈추고 사람에게 묻는다. 지금 상태: 오른쪽 "물건 하나 집기" 는 가상 고장 시험 통과. 왼쪽 ⑥ 사진 확인 · 어긋난 뒤 다시 계획은 아직.</div>
+
+</details>
+</main>
+</body>
+</html>

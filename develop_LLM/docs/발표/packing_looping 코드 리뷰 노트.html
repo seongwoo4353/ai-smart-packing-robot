@@ -1,0 +1,702 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>packing_looping 코드 리뷰 노트</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+/* 레이아웃: 왼쪽 고정 목차 + 본문 한 단 (좁으면 목차가 위로). 수식은 판서 같은 블록, 소견은 심각도 띠 */
+:root{
+  --bg:#f5f6f4; --panel:#ffffff; --ink:#1b2126; --muted:#5b6670; --line:#d9ddd8;
+  --steel:#2f5d7c; --amber:#b86a00; --amber-bg:#fbf1e2; --eq-bg:#eef2f3;
+  --crit:#b3261e; --crit-bg:#fbe9e7; --warn:#9a6400; --warn-bg:#fdf3dc; --info:#2f5d7c; --info-bg:#e6eef4; --ok:#2e6b3a;
+  --f-body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#14181b; --panel:#1b2024; --ink:#e3e7e9; --muted:#9aa5ad; --line:#2d3439;
+  --steel:#8db8d6; --amber:#f0a93b; --amber-bg:#2c2416; --eq-bg:#1f272c;
+  --crit:#f28b82; --crit-bg:#3a1d1b; --warn:#f2c46b; --warn-bg:#33291a; --info:#8db8d6; --info-bg:#1b2a35; --ok:#86c995; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#14181b; --panel:#1b2024; --ink:#e3e7e9; --muted:#9aa5ad; --line:#2d3439;
+  --steel:#8db8d6; --amber:#f0a93b; --amber-bg:#2c2416; --eq-bg:#1f272c;
+  --crit:#f28b82; --crit-bg:#3a1d1b; --warn:#f2c46b; --warn-bg:#33291a; --info:#8db8d6; --info-bg:#1b2a35; --ok:#86c995; color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.7}
+.wrap{display:grid;grid-template-columns:230px minmax(0,1fr);gap:40px;max-width:1180px;margin:0 auto;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px 80px}
+nav.toc{position:sticky;top:calc(env(safe-area-inset-top,0px) + 20px);align-self:start;max-height:calc(100vh - 40px);overflow:auto;font-size:13px}
+nav.toc .lbl{font-size:11px;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;margin-bottom:6px}
+nav.toc ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+nav.toc a{color:var(--muted);text-decoration:none;display:block;padding:3px 8px;border-radius:4px}
+nav.toc a:hover,nav.toc a:focus-visible{color:var(--ink);background:var(--panel);outline:none}
+nav.toc .sub a{padding-left:20px;font-size:12.5px}
+main{min-width:0}
+header.top{border-bottom:2px solid var(--ink);padding-bottom:18px;margin-bottom:28px}
+.eyebrow{font-family:var(--f-mono);font-size:12px;color:var(--amber);letter-spacing:.04em}
+h1{font-size:30px;line-height:1.25;margin:6px 0 10px;text-wrap:balance;font-weight:700}
+h2{font-size:22px;margin:56px 0 12px;padding-top:8px;border-top:1px solid var(--line);text-wrap:balance;font-weight:700}
+h3{font-size:17px;margin:32px 0 8px;font-weight:600;text-wrap:balance}
+h4{font-size:14.5px;margin:20px 0 4px;font-weight:600;color:var(--steel)}
+p,li{max-width:72ch}
+.lede{color:var(--muted);max-width:72ch}
+code,.mono{font-family:var(--f-mono);font-size:.88em}
+p code,li code,td code{background:var(--eq-bg);padding:1px 5px;border-radius:3px}
+.facts{display:flex;flex-wrap:wrap;gap:10px 28px;margin:16px 0 0;font-size:13px;color:var(--muted)}
+.facts b{font-family:var(--f-mono);color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums;margin-right:4px}
+.eq{background:var(--eq-bg);border-left:3px solid var(--steel);padding:12px 16px;margin:10px 0 14px;font-family:var(--f-mono);
+  font-size:13.5px;line-height:1.85;overflow-x:auto;white-space:pre;border-radius:0 4px 4px 0}
+.eq .c{color:var(--muted)}
+.src{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+.src::before{content:"↳ "}
+.tbl{overflow-x:auto;margin:10px 0 16px}
+table{border-collapse:collapse;font-size:13.5px;min-width:100%}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;font-size:12px;color:var(--muted);letter-spacing:.02em;white-space:nowrap}
+td.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.diagram{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px;overflow-x:auto;margin:12px 0 18px}
+pre.mermaid{margin:0;background:transparent;text-align:center}
+.find{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;padding:14px 16px;margin:12px 0;border-radius:6px;background:var(--panel);border:1px solid var(--line)}
+.sev{font-family:var(--f-mono);font-size:11.5px;font-weight:500;padding:2px 8px;border-radius:3px;align-self:start;white-space:nowrap}
+.sev.hi{background:var(--crit-bg);color:var(--crit)} .sev.mid{background:var(--warn-bg);color:var(--warn)} .sev.lo{background:var(--info-bg);color:var(--info)}
+.find h4{margin:0;color:var(--ink);font-size:15px}
+.find .body{grid-column:2;min-width:0}
+.find .body p{margin:4px 0}
+.note{background:var(--amber-bg);border-radius:6px;padding:10px 14px;margin:12px 0;font-size:14px}
+.tag{font-family:var(--f-mono);font-size:11px;color:var(--amber);border:1px solid var(--amber);border-radius:3px;padding:0 5px;margin-left:4px;white-space:nowrap}
+.steps{counter-reset:s;list-style:none;padding:0;margin:10px 0}
+.steps>li{counter-increment:s;position:relative;padding-left:34px;margin:8px 0}
+.steps>li::before{content:counter(s);position:absolute;left:0;top:1px;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--bg);font-family:var(--f-mono);font-size:12px;display:grid;place-items:center}
+a{color:var(--steel)}
+a:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+@media (max-width:860px){
+  .wrap{grid-template-columns:minmax(0,1fr);gap:18px}
+  nav.toc{position:static;max-height:none;border:1px solid var(--line);border-radius:6px;padding:10px;background:var(--panel)}
+  h1{font-size:25px}
+}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+html{scroll-behavior:smooth}
+</style>
+
+<div class="wrap">
+<nav class="toc" aria-label="목차">
+  <div class="lbl">목차</div>
+  <ol>
+    <li><a href="#overview">0. 한눈에</a></li>
+    <li><a href="#structure">1. 구조</a></li>
+    <li class="sub"><a href="#layers">1.1 층과 경계</a></li>
+    <li class="sub"><a href="#states">1.2 지휘 상태 기계</a></li>
+    <li class="sub"><a href="#messages">1.3 두 가지 전달 방식</a></li>
+    <li class="sub"><a href="#events">1.4 사건 요청 · 결과 짝</a></li>
+    <li class="sub"><a href="#runtime">1.5 실행 · 스레드 · 토픽</a></li>
+    <li class="sub"><a href="#reach">1.6 실행 경로 밖 코드</a></li>
+    <li><a href="#flow">2. 주문 한 건 따라가기</a></li>
+    <li><a href="#math">3. 수식</a></li>
+    <li class="sub"><a href="#m-frames">3.1 좌표 · 카메라</a></li>
+    <li class="sub"><a href="#m-measure">3.2 깊이로 물건 재기</a></li>
+    <li class="sub"><a href="#m-quality">3.3 프레임 품질</a></li>
+    <li class="sub"><a href="#m-track">3.4 추적기</a></li>
+    <li class="sub"><a href="#m-judge">3.5 상황판단 · 게이트</a></li>
+    <li class="sub"><a href="#m-move">3.6 이동 법칙</a></li>
+    <li class="sub"><a href="#m-guard">3.7 안전 자르기</a></li>
+    <li class="sub"><a href="#m-tip">3.8 RG2 손끝 · 집기 높이</a></li>
+    <li class="sub"><a href="#m-box">3.9 상자 확인</a></li>
+    <li class="sub"><a href="#m-scene">3.10 보이는 물건 · 못 잡음</a></li>
+    <li class="sub"><a href="#m-plan">3.11 적재 계획</a></li>
+    <li class="sub"><a href="#m-llm">3.12 예외 판단 사다리</a></li>
+    <li><a href="#findings">4. 리뷰 소견</a></li>
+    <li><a href="#files">5. 파일 지도</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="top">
+  <div class="eyebrow">ws/src/packing_looping · 2026-12-02 작업 트리 기준</div>
+  <h1>packing_looping 코드 리뷰 노트</h1>
+  <p class="lede">협동로봇(두산 + RG2 그리퍼 + 손목 D435i)이 작업대 물건을 보고, 상자 배치를 계획하고, 집어 넣는 포장 루프입니다. 이 문서는 구조, 핵심 코드 경로, 코드에 있는 수식을 코드 그대로 옮기고, 읽으면서 찾은 문제를 마지막에 모았습니다.</p>
+  <div class="facts">
+    <span><b>87</b>모듈</span><span><b>14,949</b>줄 (파이썬)</span><span><b>78</b>모듈이 실행 경로</span>
+    <span><b>3</b>실행 파일 (node · ui · speaker)</span><span><b>20 ms</b>제어 주기</span>
+  </div>
+  <p class="src">수치 대부분은 코드 기본값이며 [튜닝] 표시가 붙어 있습니다. 실측으로 확정된 값은 따로 적었습니다.</p>
+</header>
+
+<!-- ================================================================ 0 -->
+<section id="overview">
+<h2>0. 한눈에</h2>
+<p>설계의 중심 생각은 세 가지입니다.</p>
+<ol class="steps">
+  <li><b>지휘는 계산하지 않습니다.</b> <code>Conductor</code>는 사건을 받고 사건을 낼 뿐입니다. 인지 · 계획 · 동작은 작업자(worker)가 포트(port) 뒤에서 합니다. 그래서 같은 지휘 코드가 가짜 세계(<code>fakes.py</code>)와 실물(<code>adapters.py</code>) 양쪽에서 돕니다.</li>
+  <li><b>움직임은 늘 "허락받는 상태"입니다.</b> 감시(<code>Monitor</code>)가 0.1 s마다 모드 명령(<code>ModeCmd</code>)을 다시 보내고, 동작 쪽 게이트는 명령이 0.3 s 넘게 안 오면 멈춥니다 (데드맨). 옛 계획 번호의 명령도 멈춤으로 봅니다.</li>
+  <li><b>로봇은 속도로 움직입니다.</b> 스킬 실행기가 20 ms마다 TCP 속도 (vx, vy, vz, wz)를 계산하고, 다듬기(<code>VelocityShaper</code>) → 안전 자르기(<code>SpeedlGuard</code>) → 두산 <code>speedl_stream</code> 순서로 나갑니다. 관찰 자세 이동만 <code>movej/movejx</code>를 씁니다.</li>
+</ol>
+</section>
+
+<!-- ================================================================ 1 -->
+<section id="structure">
+<h2>1. 구조</h2>
+
+<h3 id="layers">1.1 층과 경계</h3>
+<div class="diagram"><pre class="mermaid">
+flowchart TB
+  subgraph EXT["바깥 입력"]
+    UI["화면 ui/server.py<br/>FastAPI + 웹"]
+    VO["음성 voice_order<br/>(voice_processing)"]
+    SAFE["/looping/safety"]
+  end
+  subgraph NODE["ROS 노드 ros/node.py LoopingNode"]
+    BUS["InProcBus<br/>사건 버스"]
+    COND["Conductor 지휘<br/>상태 기계"]
+    MON["Monitor 감시<br/>judge.py + 10 Hz"]
+    W["작업자 workers.py<br/>인지 · 계획 · 동작 · 확인 · 집기전확인 · 상자확인"]
+  end
+  subgraph ADP["포트 구현 adapters.py"]
+    PERC["TrackerPerception<br/>world/track.py"]
+    PLAN["PackingPlanner<br/>planning/*"]
+    MOT["SkillMotion<br/>motion/skills.py"]
+    VER["TrackVerifier"]
+  end
+  subgraph HW["실물 ros/robot_io.py · hw/*"]
+    RR["RosRobot<br/>손끝 보정 · 그리퍼 스레드"]
+    GU["SpeedlGuard<br/>작업공간 · 높이 한도"]
+    DSR["두산 dsr_controller2<br/>speedl_stream · get_current_posx"]
+    RG2["RG2 그리퍼"]
+    CAM["D435i 손목 카메라<br/>YOLO 분할 + 깊이"]
+  end
+  UI --> BUS
+  VO --> BUS
+  SAFE --> BUS
+  BUS <--> COND
+  BUS <--> MON
+  BUS <--> W
+  W --> PERC
+  W --> PLAN
+  W --> MOT
+  W --> VER
+  MOT --> RR --> GU --> DSR
+  RR --> RG2
+  CAM --> PERC
+</pre></div>
+<p>경계 규칙: 지휘 · 감시 · 작업자는 ROS를 import하지 않습니다 (<code>conductor.py</code>, <code>monitor.py</code>, <code>workers.py</code>, <code>judge.py</code>, <code>gate.py</code>). ROS는 <code>ros/</code>와 <code>ui/server.py</code>에만 있습니다. 그래서 흐름 전체를 <code>System</code>(<code>system.py</code>)으로 가상 시계에서 돌려 시험할 수 있습니다.</p>
+
+<h3 id="states">1.2 지휘 상태 기계</h3>
+<div class="diagram"><pre class="mermaid">
+stateDiagram-v2
+  [*] --> READY
+  READY --> PERCEIVE: ORDER
+  PERCEIVE --> PLAN: SCENE_READY
+  PLAN --> WAIT_CONFIRM: PLAN_READY
+  WAIT_CONFIRM --> CHECK_NEXT: CONFIRM
+  CHECK_NEXT --> EXECUTE: CHECK_OK
+  EXECUTE --> VERIFY: STEP_DONE ok
+  VERIFY --> BOX_CHECK: VERIFY_OK (실물)
+  VERIFY --> CHECK_NEXT: VERIFY_OK (상자확인 끔)
+  BOX_CHECK --> CHECK_NEXT: ok · 다음 물건
+  BOX_CHECK --> EXECUTE: bad → 다시 집기
+  BOX_CHECK --> DONE: ok · 남은 것 없음
+  EXECUTE --> PAUSED: 판정 · 실패
+  PAUSED --> REOBSERVE: 재관측
+  REOBSERVE --> REPLAN: 무효 · 강제
+  REOBSERVE --> CHECK_NEXT: 계획 유효
+  REPLAN --> CHECK_NEXT: PLAN_READY
+  CHECK_NEXT --> PAUSED: 확인 실패
+  PAUSED --> PAUSED: 사람 확인 대기
+  DONE --> [*]
+</pre></div>
+<p>전이는 <code>Conductor._table()</code>의 (단계, 사건) → 처리 함수 표 하나로 정해집니다. 표에 없는 짝은 무시하고 <code>ignored</code>에 남깁니다. 모든 사건에 <code>order_id</code> · <code>plan_version</code>이 붙어서, 재계획 전에 내보낸 요청의 결과가 늦게 와도 버려집니다.</p>
+<div class="tbl"><table>
+<thead><tr><th>예외 경로</th><th>들어가는 조건</th><th>처리</th></tr></thead>
+<tbody>
+<tr><td>재관측 → 재개</td><td>판정 PAUSE_AND_OBSERVE (새 물체 · 관측 공백 등)</td><td>멈춤 → PERCEIVE_REQ → 계획 유효면 자동 재개 (같은 단계 <code>max_reobserve</code>=3번까지)</td></tr>
+<tr><td>재관측 → 재계획</td><td>판정 REPLAN, 집기 실패, 놓임 불량, 상자 밀림</td><td>재계획 <code>max_replans</code>=3번까지, 넘으면 사람</td></tr>
+<tr><td>다시 찾기 사다리</td><td>잡으러 가다 잃음 (TARGET_LOST · PRECHECK_* · TRANSIT_TIMEOUT)</td><td>바로 위 → 작업대 전체(관찰 자세) → 가장자리 후보 → 다른 시점</td></tr>
+<tr><td>다시 집어 놓기</td><td>상자 확인 bad</td><td>물건당 <code>max_refix</code>=1번, <code>PlanStep.refix</code>로 위치 확인 생략</td></tr>
+<tr><td>사람 확인</td><td>계획 실패, 재계획 상한, 집기 확인(폭) 실패, 운반 중 놓침 의심, 상자 unseen</td><td>PAUSED + <code>_await_human</code>; 재개하면 필요 시 그리퍼 열고 재관측</td></tr>
+<tr><td>안전 정지</td><td><code>/looping/safety</code></td><td>래치. 해제 + 사람 재개 뒤에만 재관측</td></tr>
+</tbody></table></div>
+
+<h3 id="messages">1.3 두 가지 전달 방식</h3>
+<div class="tbl"><table>
+<thead><tr><th></th><th>상태 (level) — <code>ModeCmd</code></th><th>사건 (edge) — <code>Event</code></th></tr></thead>
+<tbody>
+<tr><td>보내는 쪽</td><td>감시, 0.1 s마다 다시</td><td>누구나, 일이 생길 때 한 번</td></tr>
+<tr><td>받는 쪽</td><td>동작 게이트 (<code>MotionGate</code>)</td><td>구독자 전부 (지휘가 먼저 구독)</td></tr>
+<tr><td>끊겼을 때</td><td><code>ttl</code> 0.3 s 지나면 정지로 봄</td><td>지휘가 단계 · 버전으로 거름</td></tr>
+<tr><td>예</td><td>CONTINUE · SLOW(속도 비율) · 정지류</td><td>ORDER, PLAN_READY, STEP_DONE, VERDICT …</td></tr>
+</tbody></table></div>
+
+<h3 id="events">1.4 사건 요청 · 결과 짝</h3>
+<div class="tbl"><table>
+<thead><tr><th>요청 (지휘 →)</th><th>받는 작업자</th><th>결과 (→ 지휘)</th></tr></thead>
+<tbody>
+<tr><td><code>PERCEIVE_REQ</code></td><td>PerceptionWorker</td><td><code>SCENE_READY</code> (요청 뒤 settle 0.5 s 넘어 찍힌 장면만) · <code>SCENE_STALE</code> (3 s 동안 새 장면 없음, 알림만)</td></tr>
+<tr><td><code>PLAN_REQ</code> {remaining, fixed}</td><td>PlannerWorker (스레드 runner)</td><td><code>PLAN_READY</code> · <code>PLAN_FAILED</code></td></tr>
+<tr><td><code>VALIDATE_REQ</code></td><td>PlannerWorker</td><td><code>PLAN_VALID</code> · <code>PLAN_INVALID</code></td></tr>
+<tr><td><code>CHECK_REQ</code> {step}</td><td>PickCheckWorker</td><td><code>CHECK_OK</code> {xyz} · <code>CHECK_FAIL</code> · <code>CHECK_NOTE</code>(진행 소식)</td></tr>
+<tr><td><code>EXEC_STEP</code> PlanStep</td><td>MotionWorker</td><td><code>PICKED</code> · <code>DESCENDING</code>(중간 소식) · <code>STEP_DONE</code> Outcome</td></tr>
+<tr><td>(PICKED 를 받아서)</td><td>VerifyWorker</td><td><code>GRASP_OK</code> · <code>GRASP_BAD</code> {code: WIDTH · LEFT_BEHIND}</td></tr>
+<tr><td><code>VERIFY_REQ</code></td><td>VerifyWorker</td><td><code>VERIFY_OK</code> · <code>VERIFY_BAD</code></td></tr>
+<tr><td><code>BOX_CHECK_REQ</code></td><td>BoxCheckWorker</td><td><code>BOX_RESULT</code> {status: ok · shift · bad · unseen}</td></tr>
+<tr><td><code>SEARCH_REQ</code></td><td>PickCheckWorker</td><td><code>SEARCH_DONE</code></td></tr>
+<tr><td><code>DECIDE_REQ</code> (policy 켤 때만)</td><td>PolicyWorker → llm/harness</td><td><code>DECISION</code></td></tr>
+</tbody></table></div>
+
+<h3 id="runtime">1.5 실행 · 스레드 · 토픽</h3>
+<div class="tbl"><table>
+<thead><tr><th>실행 단위</th><th>주기</th><th>하는 일</th></tr></thead>
+<tbody>
+<tr><td><code>LoopingNode._tick</code> 타이머</td><td class="num">dt 0.02 s</td><td><code>System.tick()</code>: 인지 → 집기전확인 → 상자확인 → 감시 → 동작 → 현장 훅. 지휘는 사건으로만 깨어남</td></tr>
+<tr><td><code>_poll_posx</code> 타이머</td><td class="num">0.02 s</td><td>두산 <code>get_current_posx</code> → <code>PoseBuffer</code> (3 s 보관, 시각 보간)</td></tr>
+<tr><td><code>_detect_loop</code> 스레드</td><td>프레임마다</td><td>YOLO 분할 + 깊이 측정. 최신 관측 하나만 넣음 (밀리면 덮음)</td></tr>
+<tr><td>RosRobot 그리퍼 큐 스레드</td><td>명령마다 · 0.2 s 폴링</td><td>열기 · 닫기를 제어 주기와 분리. 운반 중 잡힘 비트 · 폭 읽기</td></tr>
+<tr><td>ObserveMover 스레드</td><td>관찰 이동 때</td><td><code>movej/movejx</code> (제어권을 speedl에서 넘겨받음)</td></tr>
+<tr><td>PlannerWorker runner</td><td>계획 때</td><td>3D 배치 계산을 제어 주기 밖에서. 결과는 버스로 돌아옴</td></tr>
+<tr><td><code>_diag</code> 타이머</td><td class="num">0.5 s</td><td><code>/looping/diag</code> (개발자 탭)</td></tr>
+<tr><td>Executor</td><td></td><td><code>MultiThreadedExecutor(num_threads=4)</code>, 입출력 콜백은 Reentrant 그룹, 타이머는 각자 MutuallyExclusive</td></tr>
+</tbody></table></div>
+<div class="tbl"><table>
+<thead><tr><th>토픽</th><th>방향</th><th>내용</th></tr></thead>
+<tbody>
+<tr><td><code>/looping/order</code> · <code>/order</code>(voice)</td><td>입력</td><td>주문 JSON. 빈 items면 보이는 물건 주문</td></tr>
+<tr><td><code>/looping/confirm · resume · pause · safety · manual</code></td><td>입력</td><td>확인 · 재개 · 일시정지 · 안전 · 홈/직접교시</td></tr>
+<tr><td><code>/voice/command</code></td><td>입력</td><td>음성 명령</td></tr>
+<tr><td><code>/looping/event</code> · <code>/looping/info</code>(latched)</td><td>출력</td><td>버스 사건 기록 · 노드 정보</td></tr>
+<tr><td><code>/looping/preview</code>(latched)</td><td>출력</td><td>계획 미리보기 · 재계획 때마다 (12-02 변경)</td></tr>
+<tr><td><code>/looping/mode · /looping/diag · /looping/say · /alert</code></td><td>출력</td><td>모드 · 진단 · 말하기 · 알림</td></tr>
+<tr><td><code>/perception/inventory</code></td><td>출력</td><td>음성 노드가 읽는 작업대 수량</td></tr>
+<tr><td><code>{ns}/dsr_controller2/speedl_stream</code></td><td>출력</td><td>속도 명령 (armed일 때만 실제 발행)</td></tr>
+</tbody></table></div>
+
+<h3 id="reach">1.6 실행 경로 밖 코드</h3>
+<p>세 실행 파일(<code>ros.node</code>, <code>ui.server</code>, <code>ros.speaker</code>)에서 import를 따라가 닿는 모듈을 AST로 계산했습니다. 87개 중 9개(약 950줄)는 실행 중 한 번도 불리지 않습니다.</p>
+<div class="tbl"><table>
+<thead><tr><th>모듈</th><th>줄</th><th>비고</th></tr></thead>
+<tbody>
+<tr><td><code>motion/approach.py</code></td><td class="num">76</td><td>접근 · 커밋 제어기. <code>motion/vector.py</code> 설명이 이것을 쓰는 것처럼 읽히지만 실제 이동은 <code>skills._goto</code></td></tr>
+<tr><td><code>world/displacement.py · residual.py · completion.py</code></td><td class="num">379</td><td>렌더 잔차로 변위 추정. <code>Tracker.update_delta</code>도 호출처 없음</td></tr>
+<tr><td><code>world/render_gpu.py · grid.py · gate.py · pose_at.py</code></td><td class="num">423</td><td>렌더 · 격자 · 베이즈 게이트 · 자세 보간 (자세 보간은 <code>robot_io.PoseBuffer</code>가 대신함)</td></tr>
+<tr><td><code>ros/measure.py</code></td><td class="num">70</td><td>D435i 최소 거리 측정 도구</td></tr>
+</tbody></table></div>
+</section>
+
+<!-- ================================================================ 2 -->
+<section id="flow">
+<h2>2. 주문 한 건 따라가기</h2>
+<p>실물에서 "포장 진행해 줘"(빈 주문) 하나가 지나가는 경로입니다. 함수 이름은 <code>파일:함수</code>로 적었습니다.</p>
+<ol class="steps">
+  <li><b>주문 받기.</b> <code>ros/node.py:on_order</code>가 빈 items를 보고 관찰 자세로 이동 → <code>_scene_tick</code>이 새 프레임 10장 이상 동안 <code>scene_order.count_visible</code>로 셈 → <code>Ev.ORDER {"items", "scene": True}</code>.</li>
+  <li><b>관측.</b> <code>Conductor._on_order</code> → PERCEIVE. <code>PerceptionWorker</code>가 요청 뒤 0.5 s 넘어 찍힌 장면을 돌려줌 (추적 캐시 그대로 아님).</li>
+  <li><b>계획.</b> <code>_request_plan</code>이 놓은 물건 · 다시 집는 물건을 <code>fixed</code>(잠금)로, 나머지를 <code>remaining</code>으로 보냄 → <code>PackingPlanner</code>가 트랙과 주문을 짝짓고 EMS 배치 → <code>planning/plan.make_plan</code>이 물건마다 pick · place(· push) 스킬과 허용 오차를 만듦. 노드가 <code>/looping/preview</code> 발행.</li>
+  <li><b>확인.</b> 음성 주문은 미리보기에서 바로 CONFIRM, 화면 주문은 사람이 확인.</li>
+  <li><b>집기 전 위치 확인 (CHECK_NEXT).</b> <code>PickCheckWorker</code>가 <code>TrackerPerception.pick_status</code>로 ok · wait · suspect 판정. 최근 8 s 안 정지 프레임에서 보였고 계획 위치에서 25 mm 안이면 이동 없이 집으러 감. 아니면 그 물건만 시점을 옮겨 다시 봄.</li>
+  <li><b>집기 (EXECUTE · pick).</b> <code>SkillExecutor</code>: RISE → TRANSIT(안전 높이, 손목 각 고정) → CHECK(접근점에서 멈춰 새 관측) → DESCEND → COMMIT(마지막 40 mm는 목표 고정) → CLOSE(그리퍼 스레드) → LIFT. 하강 시작에 <code>DESCENDING</code>, 들어 올리면 <code>PICKED</code>.</li>
+  <li><b>집기 직후 확인.</b> <code>VerifyWorker._on_picked</code>: 잡은 폭이 물건 한 변과 15 mm 안인가 + 집은 자리에 같은 물건이 그대로 있지 않은가(<code>left_behind</code>). 통과하면 <code>GRASP_OK</code> → 지휘가 탐색 잠금(held).</li>
+  <li><b>놓기 (place).</b> TRANSIT → HOVER_CHECK(상자 위에서 멈춰 상자 안 확인) → DESCEND → OPEN → RETREAT. 원점 쪽에 손가락 틈이 없으면 띄워 놓고 push 스킬로 밂.</li>
+  <li><b>놓임 확인 → 상자 확인.</b> <code>VERIFY_OK</code> 뒤 빈손으로 상자 위에서 정지 프레임 2장 이상 → <code>box_check.measure/judge</code>. ok면 다음 물건, shift면 실제 자리로 잠그고 재계획, bad면 다시 집어 놓기.</li>
+  <li><b>도중에 새 물건.</b> 감시가 "새 물체"로 멈추면 재관측 때 <code>Conductor._add_extras</code>가 작업대 수 − 남은 주문 수만큼 주문에 더하고 재계획 (보이는 물건 주문만).</li>
+  <li><b>끝.</b> 마지막 물건도 상자 확인 뒤 DONE → 대기 자세로 <code>movejx</code>.</li>
+</ol>
+</section>
+
+<!-- ================================================================ 3 -->
+<section id="math">
+<h2>3. 수식</h2>
+<p>단위는 코드 그대로 BASE 좌표 mm · mm/s · rad(내부) / deg(두산 · 로그)입니다. 기호 옆 값은 코드 기본값입니다.</p>
+
+<h3 id="m-frames">3.1 좌표 · 카메라</h3>
+<div class="eq">R(A,B,C) = Rz(A) · Ry(B) · Rz(C)                <span class="c"># 두산 posx 자세 (ZYZ 오일러, deg)</span>
+T_base_tcp = [ R | (x,y,z) ]                       <span class="c"># posx_to_matrix</span>
+T_base_cam = T_base_tcp · T_tcp_cam                <span class="c"># 손목 카메라 Hand-Eye (robot.yaml)</span>
+p_cam  = ( (u−cx)·d/fx , (v−cy)·d/fy , d )         <span class="c"># 깊이 d mm 인 픽셀 (u,v) 역투영</span>
+p_base = R_base_cam · p_cam + t_base_cam  (+ z_correction)</div>
+<p class="src">hw/transforms.py:zyz_to_matrix · hw/vision_refine.py:depth_to_base_points · ros/observe.py:t_base_cam</p>
+<div class="eq">ray = R_base_cam · ( (u−cx)/fx , (v−cy)/fy , 1 )
+s   = (z_plane − o_z) / ray_z ,   (x, y) = o_xy + s · ray_xy     <span class="c"># pixel_to_plane: 가장자리에 걸린 검출의 대략 위치</span>
+(u, v) = ( fx·Xc/Zc + cx , fy·Yc/Zc + cy )                       <span class="c"># project: BASE 점 → 화면 (가림 판정)</span></div>
+<p>영상 자세는 찍은 시각의 자세입니다: <code>PoseBuffer.at(t_image)</code>가 앞뒤 자세를 보간하고, 외삽은 0.05 s까지만 합니다.</p>
+
+<h3 id="m-measure">3.2 깊이로 물건 재기</h3>
+<div class="eq">mask' = erode(mask, (2k+1)²)                       <span class="c"># 경계 튀는 깊이 제거</span>
+P = { p_base(u,v) : (u,v) ∈ mask', z > z_table + h_min }
+center₀ = median(P_xy) → 가장 가까운 격자 덩어리(grid_mm) → cv2.minAreaRect
+yaw  = fold( atan2(e_long) )  ∈ (−90°, 90°]           <span class="c"># 평행 그리퍼는 180° 대칭</span>
+size = ( (max(w,h)+1)·g , (min(w,h)+1)·g )
+top  = percentile₉₀( P_z )
+bottom = top − z_table − h_item ;  |bottom| < 8 이면 max(0, bottom)   <span class="c"># Detection.z = 작업대 위 바닥 높이</span></div>
+<p class="src">hw/camera_scan.py:measure_detection · ros/observe.py:to_pack_detections</p>
+<p>화면 가장자리에 걸린 검출(<code>edge_margin_px</code>)과 점수 낮은 검출은 추적에 넣지 않습니다. 대신 그 화면 상자에 투영되는 트랙은 <code>Vis.UNKNOWN</code>으로 표시해 "안 보였다"를 부재 증거로 쓰지 않습니다 (<code>excluded_unknown</code>).</p>
+
+<h3 id="m-quality">3.3 프레임 품질</h3>
+<div class="eq">t0 = t1 − 2h ,  t1 = min(t+h, t_last) ,  h = 0.04 s
+A = T(p(t0))·T_tcp_cam ,  B = T(p(t1))·T_tcp_cam
+v_cam = ‖t_B − t_A‖ / (t1 − t0)                                   <span class="c"># 카메라 선속도 mm/s</span>
+ω_cam = acos( (tr(R_Aᵀ R_B) − 1) / 2 ) / (t1 − t0)                <span class="c"># 회전 속도 °/s</span>
+bad  : 자세 없음 · |t_color − t_depth| > 0.02 · 나이 > 0.5 s · 깊이 유효 < 0.3
+fast : v_cam > 120 mm/s 또는 ω_cam > 30 °/s
+good : 그 밖.   정지 프레임 = v_cam ≤ 15 mm/s</div>
+<p class="src">ros/observe.py:cam_speed · classify · feed_observation</p>
+<p>bad는 추적에 안 넣고, fast는 검출만 (큰 잡음으로) 넣고 미검출은 판단 불가로 둡니다.</p>
+
+<h3 id="m-track">3.4 추적기 (칼만 + 헝가리안 + 존재 확률)</h3>
+<p>트랙 하나 = 작업대 물건 하나. 상태 <var>s</var> = (x, y, ψ), 공분산 <var>P</var> 3×3. 물건은 거의 가만히 있다고 보는 정지 모델입니다.</p>
+<div class="eq"><span class="c"># 예측 (dt = 지난 갱신 뒤 시간)</span>
+P ← P + Q·dt ,   Q = diag(0.5², 0.5², (0.3°)²)               <span class="c"># 손에 듦 · 상자 안 · 임시는 고정</span>
+
+<span class="c"># 측정 잡음: 움직이며 찍으면 덜 믿음</span>
+R(v) = R₀ + k·v² ,  R₀ = diag(4², 4², (4°)²) ,  k = (1e−3, 1e−3, 1e−7)
+
+<span class="c"># 혁신 · 연관</span>
+ν = z − s ,   ν_ψ = wrap(ν_ψ, period)                        <span class="c"># period = π, 거의 정사각이면 π/2</span>
+S = P + R ,   d² = νᵀ S⁻¹ ν
+짝 후보: 같은 상품 ∧ ‖ν_xy‖ ≤ 60 ∧ ( d² ≤ 11.34 [χ²₃ 99%]  ∨  ‖ν_xy‖ ≤ 25 → 비용 11.34+‖ν_xy‖ )
+배정: linear_sum_assignment(비용) — 비용 합 최소
+
+<span class="c"># 튐 · 밀림 감지 (정지 모델을 버리고 측정을 따라감)</span>
+ν̄ ← 0.5·ν̄ + 0.5·ν
+jump = ∃i |ν_i| > 3·√(P+R)_ii   ∨   ‖ν̄_xy‖ > 6 mm
+jump 이면  P ← P + diag( max(ν, ν̄)² ) ,  ν̄ ← 0
+
+<span class="c"># 갱신</span>
+K = P S⁻¹ ,  s ← s + Kν ,  P ← (I − K) P
+z ← 0.7·z + 0.3·z_meas
+
+<span class="c"># 존재 확률 (log-odds)</span>
+l ← min(4, l + 0.85)          잡힘
+l ← max(−4, l − 0.7)          보여야 하는데 안 잡힘 (가려짐 · 시야 밖 · 판단 불가면 그대로)
+p = 1 / (1 + e^(−l))
+NEW → VISIBLE : p ≥ 0.8 ∧ hits ≥ 2 ;   → LOST : p < 0.2
+TARGET_MOVED : 마지막 알린 자리에서 ≥ 5 mm</div>
+<p class="src">world/track.py:Tracker.step · _associate · _hit · _miss · yaw_period_of</p>
+<div class="eq">period = π/2  if  min(L,W)/max(L,W) ≥ 0.85   else  π       <span class="c"># 다이제 70×70: 측정 긴 변이 90°씩 뒤집힘 (12-02 실물)</span></div>
+
+<h4>집기 전 위치 확인 판정 (pick_status)</h4>
+<div class="eq">fresh = 트랙 살아 있음 ∧ t_meas ≥ since ∧ v_cam(그때) ≤ 15
+ok      : fresh ∧ VISIBLE ∧ p ≥ 0.8 ∧ 작업 영역 안 ∧ (재확인이 아니면 ‖xy − pick_xy‖ ≤ 25)
+wait    : since 뒤 정지 프레임 < 3
+suspect : 그 밖  → 시점 이동 (물건당 3번, 주문당 6번)</div>
+<p class="src">adapters.py:TrackerPerception.pick_status · system.py:PickCheckConfig · workers.py:PickCheckWorker</p>
+
+<h3 id="m-judge">3.5 상황판단 · 게이트</h3>
+<p><code>judge.assess</code>는 규칙을 위에서부터 보고 첫 번째로 걸린 것을 냅니다.</p>
+<div class="tbl"><table>
+<thead><tr><th>순서</th><th>조건</th><th>모드</th></tr></thead>
+<tbody>
+<tr><td class="num">0</td><td>하강 시작 뒤: 로봇 자세 나이 &gt; 1.0 s (그 밖엔 카메라 판정 안 함)</td><td>PAUSE_AND_OBSERVE / CONTINUE</td></tr>
+<tr><td class="num">1</td><td>장면 없음 또는 나이 &gt; 0.5 s</td><td>PAUSE_AND_OBSERVE "관측 공백"</td></tr>
+<tr><td class="num">2</td><td>EXECUTE · VERIFY 아님</td><td>CONTINUE</td></tr>
+<tr><td class="num">3</td><td>사람 근접 (시야 참고값)</td><td>PAUSE_AND_OBSERVE</td></tr>
+<tr><td class="num">4</td><td>놓은 물건이 목표에서 &gt; 15 mm</td><td>REPLAN</td></tr>
+<tr><td class="num">5</td><td>들고 있는데 같은 상품 새 트랙이 작업대에</td><td>PAUSE (DROP_SUSPECT → 사람)</td></tr>
+<tr><td class="num">6</td><td>들고 있지 않고 다시 집기 중도 아닌데 모르는 트랙</td><td>PAUSE "새 물체"</td></tr>
+<tr><td class="num">7</td><td>잡으러 가는 중 트랙 없음 · p &lt; 0.5 (1.0 s 이어져야)</td><td>PAUSE (TARGET_LOST → 다시 찾기)</td></tr>
+<tr><td class="num">8</td><td>대상 이동 &gt; 40 mm / &gt; 10 mm</td><td>PAUSE / SLOW(0.3)</td></tr>
+</tbody></table></div>
+<div class="eq"><span class="c"># 히스테리시스 (Judge.step)</span>
+SEVERITY: CONTINUE 0 < SLOW 1 < PAUSE 2 < REPLAN 3 < SAFETY 4
+새 판정이 같거나 더 심각 → 즉시 바꿈
+덜 심각 → 같은 판정이 hold_s = 0.5 s 이어질 때만 내려감
+
+<span class="c"># 감시의 단계 하한 (Monitor.tick)</span>
+floor = CONTINUE (EXECUTE · VERIFY · PERCEIVE) / PAUSE (그 밖) / SAFETY (안전 정지)
+mode  = 더 심각한 쪽(판정, floor)
+
+<span class="c"># 동작 게이트 (MotionGate.effective) → 속도 비율 s_gate</span>
+안전 래치 · 명령 없음 · 만료(ttl 0.3) · 옛 order_id/plan_version → 0
+CONTINUE → 1 ,  SLOW → clamp(max_speed, 0, 1) ,  나머지 → 0
+동작 쪽 추가 검사: 장면 나이 > 0.5 s 면 0   <span class="c"># MotionWorker.effective</span></div>
+
+<h3 id="m-move">3.6 이동 법칙 (스킬 실행기 → 다듬기)</h3>
+<div class="eq"><span class="c"># SkillExecutor._goto : 매 20 ms</span>
+goal_z ← min(goal_z, tip_ceiling(goal_xy))          <span class="c"># 팔 높이 한도 (3.7)</span>
+e = goal − p_tip ,  d = ‖e‖
+d ≤ arrive(1.0 mm) → 도착
+speed = min( v_seg ,  √(2·a_max·d) ,  k_pos·d ,  d/dt )      <span class="c"># a_max 300, k_pos 4.0 /s</span>
+v = (e/d) · speed
+
+Δψ = wrap(ψ_goal − ψ, period)
+ω_z = 0  if |Δψ| ≤ 0.5°  else  clip(4.0·Δψ, ±90°/s)
+
+명령 = (v, ω_z) · s_gate                         <span class="c"># 회전도 게이트를 따름</span></div>
+<p class="src">motion/skills.py:SkillExecutor._goto · _send</p>
+<p>12-02에 "방향 회전 한도" 방식을 버리고 비례 법칙으로 바꿨습니다. 예전에는 꺾는 동안 속도를 안 줄여서 목표 주위를 원으로 돌았습니다. <code>k_pos·d</code> 항 때문에 끝에서 지수적으로 감속합니다.</p>
+<div class="tbl"><table>
+<thead><tr><th>구간 속도 v_seg (mm/s)</th><th>transit</th><th>approach</th><th>commit</th><th>lift</th><th>place</th><th>push</th><th>retreat</th></tr></thead>
+<tbody><tr><td></td><td class="num">150</td><td class="num">60</td><td class="num">25</td><td class="num">120</td><td class="num">40</td><td class="num">15</td><td class="num">120</td></tr></tbody>
+</table></div>
+<div class="eq"><span class="c"># 손목 목표 각 고정 (_pick_yaw)</span>
+처음 본 ψ 로 고정. |wrap(ψ_track − ψ_latch, period)| > 15° 일 때만 다시 잡음 (최대 2번)
+접근점 xy 도 고정: 트랙이 > 10 mm 옮겨질 때만 갱신
+
+<span class="c"># VelocityShaper.shape (ShapedRobot) : 실행기 출력 → 로봇 직전</span>
+‖v‖ ≤ 250 mm/s ,  |ω| ≤ 60°/s
+a = 600 (멈추거나 줄어들 때) / 300 (늘어날 때)  mm/s²
+Δv = v_want − v_prev ;  ‖Δv‖ ≤ a·dt
+Δω ≤ 180°/s² · dt
+‖v‖ < 0.5 이면 0 으로</div>
+<div class="eq"><span class="c"># 시간 제한 (12-02 실물 대응)</span>
+TRANSIT  > 20 s      → 중단 TRANSIT_TIMEOUT
+COMMIT   > 4 s       → 목표와 ≤ 4 mm 면 그 자리에서 CLOSE, 아니면 중단 COMMIT_STALL
+WAIT(위로 빼기) > 10 s → 그 자리 멈춤 WAIT_TIMEOUT → 사람
+COMMIT 진입:  ‖goal − p_tip‖ ≤ d_commit = 40 mm  (이후 목표 고정: 손목 카메라가 윗면을 못 봄)</div>
+
+<h3 id="m-guard">3.7 안전 자르기 (SpeedlGuard) · 팔 높이 한도</h3>
+<div class="eq">v6 = (vx, vy, vz, 0, 0, deg(ω_z))                     <span class="c"># 그리퍼는 늘 아래를 봄 (기울이지 않음)</span>
+‖v_xyz‖ > 250 → 250 으로 줄임 ;  |ω| ≤ 60°/s
+작업공간 상자 (TCP 기준, 아래면만 손끝 기준):
+  x ∈ [250, 720] , y ∈ [−330, 330] , z_tip ≥ z_table + 3 , z ≤ 700
+  경계에 닿았고 바깥으로 가는 성분 → 0
+수평 반경 r = √(x²+y²):  r ≥ 730 이면 바깥 성분 0 , r ≤ 200 이면 안쪽 성분 0
+팔 높이 한도:  z_tcp ≥ ceiling(r) 이면 위 · 바깥 성분 0
+watchdog: 0.1 s 동안 명령 없으면 0 한 번 보냄 ;  stop() = 래치 + 0</div>
+<div class="eq"><span class="c"># hw/reach.py:max_tcp_z_mm  (그리퍼가 아래를 볼 때)</span>
+L = upper_arm + forearm = 411 + 368 = 779 mm
+z_max(r) = z_shoulder + √(L² − r²) − (wrist_to_flange + tcp_length) − margin
+         = 134.5 + √(779² − r²) − (121 + 206) − 30
+r ≥ L 이면 −∞
+실행기 한도 = z_max(r) − tip_offset(w) ;  가드 한도 = z_max(r) + 0.5·margin   <span class="c"># 가드가 조금 위: 마지막 방어</span></div>
+<p class="src">ros/robot_io.py:SpeedlGuard.clip · guard_config_from · hw/reach.py</p>
+
+<h3 id="m-tip">3.8 RG2 손끝 · 집기 높이</h3>
+<p>RG2 손가락은 원호로 움직여서, 닫힐수록 손끝이 아래로 내려갑니다. 로봇은 TCP가 장착면에서 206 mm 아래라고 알고 움직이므로 폭에 따라 보정합니다.</p>
+<div class="eq">h(w) = √( R² − ((w − g)/2)² ) ,   R = 55 , g = 4.6          <span class="c"># 매뉴얼 도면</span>
+length(w) = length(0) + h(w) − h(0) ,  length(0) = 206
+tip_offset(w) = length(w) − 206  = z_TCP − z_tip
+  w =  28 → −1.2     w = 50 → −4.9     w = 61 → −7.7     w = 110 → −39.2   (mm)
+z_tip = z_TCP − tip_offset(w_eff)</div>
+<div class="eq"><span class="c"># w_eff = RosRobot.tip_width()  (12-02 변경)</span>
+w_eff = close_width   if  빈손 ∧ prepare_pick 뒤        <span class="c"># 집으러 가는 동안: '닫았을 때' 손끝</span>
+      = width         그 밖                              <span class="c"># 명령한 폭 · 잡은 뒤 실제 폭</span>
+close_width = min(L,W) − squeeze(2)  ;  open_width = min(L,W) + 30  (≤ 110)</div>
+<div class="note"><b>왜 바꿨나.</b> 마이쮸(30×125×10): 벌린 폭 61 기준으로 목표 손끝 40.6에 맞추면 TCP 32.9. 닫으며 손끝이 6.4 mm 내려가 작업대(34.5) 아래로 갈 계산 → 실제로 44 mm에서 막히고 잡힘 비트가 켜져 "잡음"으로 오판. 지금은 같은 목표에서 TCP 39.4, 닫힌 손끝 40.6.</div>
+<div class="eq"><span class="c"># 집기 · 놓기 높이 (skills.py)</span>
+gd = min(20, 0.6·h)                                  <span class="c"># 잡는 깊이: 낮은 물건은 높이의 60%</span>
+pick 목표 손끝 = ( x, y, top − gd ) ,  top = z_table + z_bottom + h
+place 목표 손끝 z = bottom_slot + h_held − gd_held + 2   <span class="c"># drop_gap 2 mm</span>
+push: 원점 쪽 틈 < finger_need 이면 offset = finger_need 만큼 띄워 놓고 그만큼 밂</div>
+<div class="eq"><span class="c"># 잡음 판정 RosRobot._judge (그리퍼 스레드)</span>
+비트 False ∧ strict → 빈손
+grip_wide_tol > 0 ∧ 폭 > 목표 + grip_wide_tol → 빈손        <span class="c"># 기본 0 = 끔 (실물 폭이 목표 +11~13)</span>
+비트 True → 잡음
+폭 < 목표 − 5 → 빈손 ;  그 밖 → 잡음 (판단 못 함, 다음 확인에 맡김)
+운반 중 놓침: 0.2 s 마다 비트 · 폭 읽기, |폭 − 잡은 폭| > 5 mm 면 놓침 (비트보다 우선)</div>
+
+<h3 id="m-box">3.9 상자 확인 (가상 상자 비교)</h3>
+<div class="eq"><span class="c"># 측정: 정지 프레임(≥2장) 마다 같은 상품 검출을 믿는 자리와 짝 (80 mm 안, 가까운 쌍부터 1:1)</span>
+m = ( median x , median y , ψ_ref + median wrap(ψ_i − ψ_ref, period) , median z )
+
+<span class="c"># 가상 상자: 바닥 사각형 네 꼭짓점</span>
+corner_k(x,y,ψ) = (x,y) + Rot(ψ)·(±L/2, ±W/2)
+Δψ = wrap(ψ_m − ψ_plan, period)                     <span class="c"># period = π/2 if min/max > 0.9 else π</span>
+corner = max_k ‖ corner_k(plan) − corner_k(x_m, y_m, ψ_plan+Δψ) ‖
+
+ok    : corner ≤ 20 ∧ |Δψ| ≤ 10° ∧ |Δz| ≤ 15
+shift : corner ≤ 40 ∧ |Δψ| ≤ 20° ∧ |Δz| ≤ 20      → 실제 자리로 잠그고 재계획
+bad   : 그 밖                                     → 다시 집어 계획 자리에 (1번)
+unseen: 보여야 하는데 짝 없음                       → 시점 바꿔 1번 더, 그래도면 사람
+unknown: 가려짐 · 화면 밖 → 판정에서 뺌
+전체 = bad > unseen > shift > ok</div>
+<p class="src">box_check.py:measure · box_diff · judge · workers.py:BoxCheckWorker</p>
+<p>꼭짓점 차이를 쓰는 이유: 긴 물건(오레오 220 mm)은 중심이 그대로여도 5°만 돌면 끝이 9.6 mm 움직입니다. 중심 거리만 보면 놓칩니다.</p>
+<div class="eq"><span class="c"># 내려놓기 직전 가림 판정 (든 물건이 상자 안 물건을 가리는가)</span>
+든 물건 상자: 윗면 = 손끝 + gd , 바닥 = 윗면 − h , 바닥 사각형은 놓을 ψ
+화면 투영 사각형끼리 겹치면 (여유 20 px) 가려짐 → 판정에서 뺌</div>
+
+<h3 id="m-scene">3.10 보이는 물건 주문 · 못 잡음 감지</h3>
+<div class="eq"><span class="c"># scene_order.count_visible : 관찰 자세에서 멈춘 뒤 (새 프레임 ≥ 10장, 최대 4 s)</span>
+셈 대상 = 상태 ∈ {보임, 가려짐, 임시} ∧ p ≥ 0.8 ∧ t_meas ≥ since ∧ 작업 영역 안 ∧ 아는 상품
+count[상품] = 대상 트랙 수
+
+<span class="c"># 진행 중 새 물건 (Conductor._add_extras, 재관측 때 · 들고 있지 않을 때)</span>
+need[상품]  = 아직 안 놓은 · 다시 집는 중 아닌 주문 수
+seen[상품]  = 최근 1.5 s 안 검출된 작업대 트랙 수
+extra[상품] = seen − need   (seen > need 인 것만) → 주문에 더하고 재계획</div>
+<div class="eq"><span class="c"># 못 잡음 (12-02 추가): TrackerPerception.under_held · left_behind</span>
+들고 있는 동안, 그리퍼 xy 80 mm 안이라 추적에서 뺀 검출 중  |z_bottom| ≤ 15  인 것을 모음
+                                                     <span class="c"># 든 물건은 바닥이 손끝 높이라 큼</span>
+PICKED 순간:  최근 0.8 s 안 · 집은 자리 30 mm 안 · 같은 상품 · 서로 다른 프레임 ≥ 3장
+  → GRASP_BAD(code LEFT_BEHIND) → 정지 · 그리퍼 열기 · 재관측 · 재계획 (사람 없이)</div>
+
+<h3 id="m-plan">3.11 적재 계획 (EMS)</h3>
+<div class="eq"><span class="c"># 빈 최대 공간 (Empty Maximal Space)</span>
+시작: 상자 안쪽 전체 − 잠근 물건(fixed)
+물건 순서: 부피 큰 순 (위 적재 금지 물건은 뒤) — 정렬 3가지 × 맞춤 3가지 = 9번 돌려 다 넣고 높이 가장 낮은 것
+
+물건마다 모든 (공간 s × 회전 0°/90° × 잡는 축 g) 중
+  잡는 폭 w_g:  min_grip ≤ w_g ,  w_g + open_margin ≤ 110
+  점유 = (L + 2·pad_x + tol , W + 2·pad_y + tol , H) ,  pad = 손가락 여유 (잡는 축만)
+  들어가고 check_placement 통과하면 점수:
+    tight  : ( z₁ , min(mx,my) , mx+my+mz , y₁ , x₁ )      <span class="c"># 낮게 → 꽉 맞게 → 안쪽</span>
+    aligned: ( z₁ , 회전했나 , x₁+y₁ , … )
+    corner : ( z₁ , x₁+y₁ , … )
+  사전식 최소 선택
+
+공간 쪼개기 split(s, e): 왼 · 오른 · 앞 · 뒤 · 아래 · 위 최대 6조각 (겹쳐도 됨)
+정리 prune: 다른 공간에 포함 ∨ 가장 작은 남은 물건의 최소 변보다 작은 공간 제거</div>
+<div class="eq"><span class="c"># check_placement : 하드 제약 (모든 배치 방식 공통)</span>
+① 상자 안 (벽 간격 tolerance_mm, 높이 여유 height_margin_mm)
+② 다른 물건과 겹침 없음 (수평 간격 tol)
+③ 위에서 내려놓을 수 있음 (목표 위가 비어 있음)
+④ 지지율 = Σ 받치는 물건과 맞닿은 면적 · fill_factor / (L·W) ≥ 0.7
+⑤ 위 적재 금지 물건(취급주의 · 귀중품 · 비평탄) 위 금지
+⑥ 차가운 것이 아래층, 뜨거운 ↔ 차가운 것은 수평 temp_separation 이상
+⑦ 손가락 옆 여유 ≥ finger_clearance   <span class="c"># 잡는 높이(z_top − gd) 위로 솟은 이웃만 따짐</span></div>
+<div class="eq"><span class="c"># 놓기 허용 오차 tolerance_for (plan.py)</span>
+g = 수평 4방향 틈의 최소 (같은 높이대 이웃 · 벽)
+τ_xy = clamp(g + 6 − 2, 3, 15) · (귀중품 · 깨짐 ≥ 0.7 이면 0.7)
+τ_ψ  = max(5°, atan2(2·τ_xy, L))
+τ_z  = 6 (위에 받치는 물건이 있으면 3)</div>
+<p class="src">planning/ems_packing.py · planning/bin_packing.py:check_placement · planning/plan.py</p>
+
+<h3 id="m-llm">3.12 예외 판단 사다리 (LLM)</h3>
+<div class="eq">코드 규칙으로 정해지면 → 그 답 (by=code)
+LLM 없음 · 주문당 호출 예산 초과 · 입력 토큰 상한 초과 → ask_human
+LLM 호출 (사진 없이 상태 JSON + 허용 행동 목록) — 시간 제한 · 오류 → ask_human
+답이 허용 목록 밖 → ask_human
+허용 목록 예: GRASP_FAILED → {alt_grasp, put_back, skip_item, replan_remaining, ask_human}</div>
+<p><code>ConductorConfig.policy</code> 기본 False이고 노드도 기본으로 끕니다. 지금 실물 흐름은 LLM 없이 코드 규칙만으로 돕니다. 켜면 GRASP_FAILED · PLACE_OFFSET만 정책에 묻습니다.</p>
+</section>
+
+<!-- ================================================================ 4 -->
+<section id="findings">
+<h2>4. 리뷰 소견</h2>
+<p>코드를 읽고 값으로 확인한 것만 적었습니다. 심각도는 실물에서 잘못 움직이거나 잘못 판단할 가능성 기준입니다.</p>
+
+<div class="find"><span class="sev hi">높음</span><h4>yaw 대칭 기준이 추적기와 상자 확인에서 다름 — 몽쉘이 걸림</h4>
+<div class="body"><p>추적기는 바닥 짧은 변/긴 변 ≥ <b>0.85</b>면 90° 대칭(<code>world/track.py:yaw_period_of</code>), 상자 확인은 &gt; <b>0.9</b>일 때만 90° 대칭(<code>box_check.py:yaw_period</code>)으로 봅니다. 몽쉘(pie, 230×200)은 비율 0.87이라 추적기는 π/2, 상자 확인은 π를 씁니다.</p>
+<p>결과: 측정 긴 변이 90° 뒤집히면 추적기는 같은 자세로 보지만 상자 확인은 Δψ = 90° → <b>bad → 다시 집기</b>. 몽쉘은 RG2로 못 집는 물건이라 다시 집기가 실패합니다. 한 함수로 합치고 기준을 하나로 정하기를 권합니다.</p></div></div>
+
+<div class="find"><span class="sev mid">중간</span><h4>놓임 확인(TrackVerifier.verify)이 사실상 늘 통과</h4>
+<div class="body"><p>place 스킬이 끝나면 <code>SkillMotion</code>이 그 트랙을 목표 자리 IN_BOX로 표시(<code>tk.mark(..., target)</code>)하고, 바로 뒤 <code>verify</code>가 그 트랙이 목표 15 mm 안인지 봅니다. 자기가 써 둔 값을 읽는 것이라 실패할 수 없습니다. 실제 확인은 상자 확인(BOX_CHECK)뿐이고, 상자 확인이 꺼진 경로(시뮬 · <code>box_check:=false</code>)에서는 놓임 확인이 없습니다.</p></div></div>
+
+<div class="find"><span class="sev mid">중간</span><h4>RG2 폭 읽기 오프셋이 보정되지 않아 폭 확인이 약함</h4>
+<div class="body"><p>실물 로그에서 제대로 잡아도 읽은 폭 = 목표 + 11~13 mm입니다 (오레오 50 → 61, 다이제 68 → 81). 집기 직후 확인은 "물건 한 변과 15 mm 안"이라 오프셋을 그대로 먹고, 남는 여유는 2~4 mm뿐입니다. 못 잡은 마이쮸(28 → 44)도 14.1로 통과했습니다. 오프셋을 상수로 재서(<code>읽은 폭 − 실제 폭</code>) 빼고 비교하면 허용을 좁힐 수 있습니다. 지금은 <code>left_behind</code>가 보조로 막습니다.</p></div></div>
+
+<div class="find"><span class="sev mid">중간</span><h4>계획의 손가락 여유 · 벽 간격 기본값이 0</h4>
+<div class="body"><p><code>PackingConfig.finger_clearance_mm</code> · <code>tolerance_mm</code> · <code>height_margin_mm</code> 기본값이 모두 0이고 노드도 바꾸지 않습니다 (11-27 결정). 그래서 ⑦ 손가락 여유 검사는 "겹치지만 않으면 통과"입니다. 상자 안에서 다시 집을 때 손가락이 옆 물건 · 벽과 부딪칠지는 계획이 보지 않습니다. <code>check_placement</code> 위 주석은 아직 "tolerance_mm=6, height_margin_mm=6"으로 적혀 있어 실제 값과 다릅니다.</p></div></div>
+
+<div class="find"><span class="sev lo">낮음</span><h4>실행 경로 밖 코드 약 950줄</h4>
+<div class="body"><p>1.6의 9개 모듈은 시험에서만 쓰입니다. 특히 <code>motion/vector.py</code> 설명이 <code>approach.py</code>의 커밋 제어기를 쓰는 것처럼 읽히는데 실제 이동은 <code>skills._goto</code>입니다. 지울지, <code>experimental/</code>로 옮겨 표시할지 정하면 리뷰 범위가 줄어듭니다.</p></div></div>
+
+<div class="find"><span class="sev lo">낮음</span><h4>같은 식이 두 벌</h4>
+<div class="body"><p>RG2 손끝 식이 <code>ros/robot_io.py:GripSpec.tip_offset</code>과 <code>hw/grasp_geometry.py:tip_offset_mm</code>에 따로 있습니다. 지금은 폭 0 · 28 · 50 · 61 · 85 · 110에서 값이 같음을 확인했습니다. 투영 식도 <code>box_check.project</code>와 <code>world/track_view.project</code> 두 벌입니다. 한쪽만 고치면 어긋납니다.</p></div></div>
+
+<div class="find"><span class="sev lo">낮음</span><h4>지휘 · 노드가 커지고 켜고 끄는 플래그가 많음</h4>
+<div class="body"><p><code>conductor.py</code> 648줄, <code>ros/node.py</code> 968줄. 지휘 동작이 <code>check_next</code>, <code>edge_search</code>, <code>box_check</code>, <code>box_check_last</code>, <code>policy</code>, <code>scene_order</code> 조합에 따라 달라지는데, 시험은 대부분 기본(전부 끔) 또는 실물 조합 하나입니다. 실물 조합을 묶은 시험 픽스처를 두면 회귀를 잡기 쉽습니다.</p></div></div>
+
+<div class="find"><span class="sev lo">낮음</span><h4>알려진 미해결</h4>
+<div class="body"><p>관찰 이동(<code>movejx</code>) 중 로봇 자세 읽기가 최대 9 s 끊김 — 도착 판정은 새 자세로만 하게 막았지만 원인은 그대로입니다. 같은 물건이 트랙 두 개로 잡히면 "새 물건"으로 주문에 더해질 수 있습니다. 음성 노드와 말하기 노드가 동시에 말할 수 있습니다.</p></div></div>
+</section>
+
+<!-- ================================================================ 5 -->
+<section id="files">
+<h2>5. 파일 지도</h2>
+<div class="tbl"><table>
+<thead><tr><th>층</th><th>파일</th><th>줄</th><th>역할</th></tr></thead>
+<tbody>
+<tr><td>계약</td><td><code>contracts.py</code></td><td class="num">190</td><td>Stage · Mode · Ev · Track · Scene · PlanStep · Verdict</td></tr>
+<tr><td>지휘</td><td><code>conductor.py</code></td><td class="num">648</td><td>상태 기계 · 예외 사다리 · 사람 확인</td></tr>
+<tr><td>감시</td><td><code>monitor.py</code> · <code>judge.py</code> · <code>gate.py</code></td><td class="num">109 · 135 · 56</td><td>주기 판정 · 규칙 · 데드맨 게이트</td></tr>
+<tr><td>작업자</td><td><code>workers.py</code></td><td class="num">541</td><td>인지 · 계획 · 동작 · 확인 · 집기전확인 · 상자확인</td></tr>
+<tr><td>조립</td><td><code>system.py</code> · <code>adapters.py</code></td><td class="num">113 · 743</td><td>버스에 잇기 · 실물 포트 구현 · assemble</td></tr>
+<tr><td>인지</td><td><code>world/track.py</code> · <code>ros/observe.py</code> · <code>hw/camera_scan.py</code></td><td class="num">352 · 301 · 274</td><td>추적기 · 프레임 품질 · 깊이 측정</td></tr>
+<tr><td>동작</td><td><code>motion/skills.py</code> · <code>vector.py</code> · <code>observe_move.py</code></td><td class="num">537 · 91 · 339</td><td>스킬 실행기 · 속도 다듬기 · 관찰 이동(J6 감기)</td></tr>
+<tr><td>실물</td><td><code>ros/robot_io.py</code> · <code>hw/reach.py</code> · <code>hw/gripper.py</code></td><td class="num">512 · 61 · 331</td><td>가드 · 손끝 보정 · 그리퍼 스레드 · 팔 높이 한도 · RG2</td></tr>
+<tr><td>계획</td><td><code>planning/ems_packing.py</code> · <code>bin_packing.py</code> · <code>plan.py</code></td><td class="num">256 · 609 · 181</td><td>EMS · 제약 · 스킬과 허용 오차</td></tr>
+<tr><td>확인</td><td><code>box_check.py</code> · <code>scene_order.py</code></td><td class="num">228 · 66</td><td>가상 상자 비교 · 보이는 물건 세기</td></tr>
+<tr><td>정책</td><td><code>llm/harness.py</code> · <code>llm/policy.py</code></td><td class="num">195 · 29</td><td>예외 판단 사다리 (기본 끔)</td></tr>
+<tr><td>ROS</td><td><code>ros/node.py</code> · <code>ui/server.py</code> · <code>ros/speaker.py</code></td><td class="num">968 · 366 · 70</td><td>실행 파일 3개</td></tr>
+</tbody></table></div>
+<p class="src">줄 수는 <code>wc -l</code> 기준.</p>
+</section>
+</main>
+</div>
+
+<!--claude-mermaid-runtime-begin:3847-->
+<style>.mermaid-diagram{margin-block:4px}.mermaid-diagram svg{display:block;margin:0 auto;max-width:100%;height:auto}</style>
+<script src="/_runtime/mermaid-11.16.1.min.js"></script>
+<script>(function(){
+var CFG={"palettes":{"light":{"surface":"#f4efe4","text":"#42392e","line":"#8a7f6d","border":"#7a6c52","bg":"#fffdf8"},"dark":{"surface":"#262b34","text":"#f2f3f5","line":"#a8adb8","border":"#9aa4b8","bg":"#1f232b"}}};
+if(typeof mermaid==='undefined')return;
+var pres=Array.prototype.slice.call(document.querySelectorAll('pre.mermaid')).filter(function(p){if(p.hasAttribute('data-claude-mermaid-claimed'))return false;p.setAttribute('data-claude-mermaid-claimed','1');return true;});
+if(!pres.length)return;
+var mq=window.matchMedia?window.matchMedia('(prefers-color-scheme: dark)'):null;
+var root=document.documentElement;
+function source(el){
+var out='';
+for(var n=el.firstChild;n;n=n.nextSibling){
+if(n.nodeType===3)out+=n.data;
+else if(n.nodeName==='BR')out+='<br>';
+else if(n.nodeType===1)out+=(out.slice(-1)==='<'&&n.textContent[0]==='>'?'<'+n.localName+'>':'')+source(n);
+}
+return out;
+}
+var items=pres.map(function(pre){
+var mount=document.createElement('div');mount.className='mermaid-diagram';
+return {pre:pre,mount:mount,src:source(pre),text:pre.textContent};
+});
+var seq=0;
+var renderGen=0;
+var lastKey='';
+function pageBg(fallback){
+var els=[document.body,document.documentElement];
+for(var i=0;i<els.length;i++){
+var c=els[i]&&getComputedStyle(els[i]).backgroundColor;
+if(c&&c!=='transparent'&&c!=='rgba(0, 0, 0, 0)')return c;
+}
+return fallback;
+}
+function render(){
+var theme=root.getAttribute('data-theme');
+var dark=theme==='dark'||(!!(mq&&mq.matches)&&theme!=='light');
+var pal=dark?CFG.palettes.dark:CFG.palettes.light;
+var bg=pageBg(pal.bg);
+var key=(dark?'d':'l')+'|'+bg;
+if(key===lastKey)return;
+lastKey=key;
+var gen=++renderGen;
+var font=getComputedStyle(document.body).fontFamily||'sans-serif';
+var nat={useMaxWidth:false};
+mermaid.initialize({
+startOnLoad:false,securityLevel:'strict',theme:'base',
+flowchart:nat,sequence:nat,er:nat,state:nat,class:nat,pie:nat,
+gantt:nat,journey:nat,timeline:nat,gitGraph:nat,mindmap:nat,xyChart:nat,
+quadrantChart:nat,sankey:nat,c4:nat,requirement:nat,block:nat,
+packet:nat,kanban:nat,architecture:nat,radar:nat,
+themeVariables:{background:bg,mainBkg:pal.surface,primaryColor:pal.surface,
+primaryTextColor:pal.text,lineColor:pal.line,primaryBorderColor:pal.border,
+nodeBorder:pal.border,clusterBorder:pal.border,edgeLabelBackground:bg,
+clusterBkg:'rgba(127,127,127,0.07)',titleColor:pal.text,
+darkMode:dark,rowOdd:bg,rowEven:'rgba(127,127,127,0.07)',
+attributeBackgroundColorOdd:bg,attributeBackgroundColorEven:'rgba(127,127,127,0.07)',
+fontSize:'16px',fontFamily:font},
+themeCSS:'.node rect, .node circle, .node polygon, .node path, .cluster rect { stroke-width: 2px; }'
+});
+items.forEach(function(it){
+var id='claude-mermaid-'+seq++;
+mermaid.render(id,it.src).catch(function(e){
+if(it.src===it.text)throw e;
+return mermaid.render(id,it.text);
+}).then(function(r){
+if(gen!==renderGen)return;
+var prev=it.pre.previousElementSibling;
+if(prev&&prev.className==='mermaid-diagram'&&prev!==it.mount)return;
+it.mount.innerHTML=r.svg;
+if(!it.mount.parentNode)it.pre.parentNode.insertBefore(it.mount,it.pre);
+it.pre.style.display='none';
+},function(){
+var scratch=document.getElementById(id);
+if(scratch)scratch.parentNode.removeChild(scratch);
+scratch=document.getElementById('d'+id);
+if(scratch)scratch.parentNode.removeChild(scratch);
+if(gen!==renderGen)return;
+if(it.mount.parentNode)it.mount.parentNode.removeChild(it.mount);
+it.pre.style.display='';
+});
+});
+}
+render();
+if(mq&&mq.addEventListener)mq.addEventListener('change',render);
+if(typeof MutationObserver!=='undefined')new MutationObserver(render).observe(root,{attributes:true,attributeFilter:['data-theme']});
+})();</script>
+<!--claude-mermaid-runtime-end-->
+
+</body></html>

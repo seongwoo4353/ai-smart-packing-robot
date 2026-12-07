@@ -1,0 +1,56 @@
+{
+  "_note": "온톨로지 속성 (MongoDB 에 아직 없어서 계획이 product_id 로 붙임). temperature · shape 는 DB 파트 data/ontology/packing.ttl (2026-11-30 PR 46). 무게 · 파손은 가정값 [확인 필요], P004 ~ P007 은 값이 없어 0 (계획 기본값)",
+  "products": [
+    {
+      "product_id": "P001",
+      "product_name": "pepero_almond",
+      "weight_g": 45,
+      "is_valuable": false,
+      "fragility": 0.4,
+      "temperature": "cold",
+      "shape": "box"
+    },
+    {
+      "product_id": "P002",
+      "product_name": "OREO_original",
+      "weight_g": 110,
+      "is_valuable": false,
+      "fragility": 0.3,
+      "temperature": "room",
+      "shape": "box"
+    },
+    {
+      "product_id": "P003",
+      "product_name": "jelly_red",
+      "weight_g": 44,
+      "is_valuable": false,
+      "fragility": 0.2,
+      "temperature": "room",
+      "shape": "box"
+    },
+    {
+      "product_id": "P004",
+      "product_name": "Diget",
+      "temperature": "room",
+      "shape": "cylinder"
+    },
+    {
+      "product_id": "P005",
+      "product_name": "chocoss",
+      "temperature": "room",
+      "shape": "box"
+    },
+    {
+      "product_id": "P006",
+      "product_name": "chocob",
+      "temperature": "room",
+      "shape": "hex_prism"
+    },
+    {
+      "product_id": "P007",
+      "product_name": "chocopick",
+      "temperature": "room",
+      "shape": "cylinder"
+    }
+  ]
+}

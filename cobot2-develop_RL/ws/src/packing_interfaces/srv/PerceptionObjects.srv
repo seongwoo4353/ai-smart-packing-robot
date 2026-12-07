@@ -1,0 +1,8 @@
+# [제안] 계획 파트 초안 (docs/Phase별 흐름도 통신 표 기준). 확정은 통합 파트 docs/인터페이스.md
+# /perception/objects  ④ 계획 → ② 인지 (요청). 현재 작업대의 개별 상품 인식 결과
+string order_id
+---
+bool success
+string message
+std_msgs/Header header        # frame_id: 선반 기준 좌표계
+SceneObject[] objects

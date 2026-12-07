@@ -1,0 +1,173 @@
+{
+ "box_id": "B003",
+ "box_name": "B003 (2-1호)",
+ "box_inner_mm": [
+  340.0,
+  245.0,
+  100.0
+ ],
+ "finished": true,
+ "tried": {
+  "B003": true
+ },
+ "steps": [
+  {
+   "step": 1,
+   "instance_id": "chocobi#1",
+   "product_id": "chocobi",
+   "pos_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    129.0,
+    90.0,
+    77.9
+   ],
+   "actual_pos_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    129.0,
+    90.0,
+    77.9
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "x"
+   }
+  },
+  {
+   "step": 2,
+   "instance_id": "chocobi#2",
+   "product_id": "chocobi",
+   "pos_mm": [
+    129.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    129.0,
+    90.0,
+    77.9
+   ],
+   "actual_pos_mm": [
+    129.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    129.0,
+    90.0,
+    77.9
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "x"
+   }
+  },
+  {
+   "step": 3,
+   "instance_id": "chocobi#3",
+   "product_id": "chocobi",
+   "pos_mm": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "size_mm": [
+    129.0,
+    90.0,
+    77.9
+   ],
+   "actual_pos_mm": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    129.0,
+    90.0,
+    77.9
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "x"
+   }
+  },
+  {
+   "step": 4,
+   "instance_id": "chocobi#4",
+   "product_id": "chocobi",
+   "pos_mm": [
+    129.0,
+    90.0,
+    0.0
+   ],
+   "size_mm": [
+    129.0,
+    90.0,
+    77.9
+   ],
+   "actual_pos_mm": [
+    129.0,
+    90.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    129.0,
+    90.0,
+    77.9
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "x"
+   }
+  }
+ ],
+ "items_info": {
+  "chocobi#1": {
+   "shape": "hex_prism",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocobi#2": {
+   "shape": "hex_prism",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocobi#3": {
+   "shape": "hex_prism",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocobi#4": {
+   "shape": "hex_prism",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  }
+ },
+ "mode": "baseline",
+ "events": [],
+ "result": {
+  "final_json": {
+   "packing_method": "실제 모양 · 눕힘(면이 바닥) · 축 가로 · 벌집 · 4개",
+   "why_this_box": "실제 모양 계산: 원 · 정육각형 · 원뿔대의 꽉 차는 무늬(엇갈림 · 벌집 · 위아래 번갈아)를 직접 계산. 눕힌 원은 홈에만 쌓음. 손가락 자리 · 미는 동작은 무시한 상한."
+  }
+ }
+}

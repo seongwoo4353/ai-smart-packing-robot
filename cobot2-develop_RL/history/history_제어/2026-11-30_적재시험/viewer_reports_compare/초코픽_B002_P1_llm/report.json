@@ -1,0 +1,291 @@
+{
+ "box_id": "B002",
+ "box_name": "B002",
+ "box_inner_mm": [
+  260.0,
+  170.0,
+  150.0
+ ],
+ "finished": true,
+ "tried": {
+  "B002": true
+ },
+ "steps": [
+  {
+   "step": 1,
+   "instance_id": "chocopick#1",
+   "product_id": "chocopick",
+   "pos_mm": [
+    15.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    65.0,
+    65.0,
+    121.0
+   ],
+   "actual_pos_mm": [
+    15.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    65.0,
+    65.0,
+    121.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "state": "계획값",
+   "pose": {
+    "axis": "z",
+    "small_d": 40.0
+   }
+  },
+  {
+   "step": 2,
+   "instance_id": "chocopick#2",
+   "product_id": "chocopick",
+   "pos_mm": [
+    0.0,
+    80.0,
+    0.0
+   ],
+   "size_mm": [
+    65.0,
+    65.0,
+    121.0
+   ],
+   "actual_pos_mm": [
+    0.0,
+    80.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    65.0,
+    65.0,
+    121.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "state": "계획값",
+   "pose": {
+    "axis": "z",
+    "small_d": 40.0
+   }
+  },
+  {
+   "step": 3,
+   "instance_id": "chocopick#3",
+   "product_id": "chocopick",
+   "pos_mm": [
+    95.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    65.0,
+    65.0,
+    121.0
+   ],
+   "actual_pos_mm": [
+    95.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    65.0,
+    65.0,
+    121.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "state": "계획값",
+   "pose": {
+    "axis": "z",
+    "small_d": 40.0
+   }
+  },
+  {
+   "step": 4,
+   "instance_id": "chocopick#4",
+   "product_id": "chocopick",
+   "pos_mm": [
+    65.0,
+    80.0,
+    0.0
+   ],
+   "size_mm": [
+    65.0,
+    65.0,
+    121.0
+   ],
+   "actual_pos_mm": [
+    65.0,
+    80.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    65.0,
+    65.0,
+    121.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "state": "계획값",
+   "pose": {
+    "axis": "z",
+    "small_d": 40.0
+   }
+  },
+  {
+   "step": 5,
+   "instance_id": "chocopick#5",
+   "product_id": "chocopick",
+   "pos_mm": [
+    175.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    65.0,
+    65.0,
+    121.0
+   ],
+   "actual_pos_mm": [
+    175.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    65.0,
+    65.0,
+    121.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "state": "계획값",
+   "pose": {
+    "axis": "z",
+    "small_d": 40.0
+   }
+  },
+  {
+   "step": 6,
+   "instance_id": "chocopick#6",
+   "product_id": "chocopick",
+   "pos_mm": [
+    130.0,
+    80.0,
+    0.0
+   ],
+   "size_mm": [
+    65.0,
+    65.0,
+    121.0
+   ],
+   "actual_pos_mm": [
+    130.0,
+    80.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    65.0,
+    65.0,
+    121.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "state": "계획값",
+   "pose": {
+    "axis": "z",
+    "small_d": 40.0
+   }
+  },
+  {
+   "step": 7,
+   "instance_id": "chocopick#7",
+   "product_id": "chocopick",
+   "pos_mm": [
+    195.0,
+    80.0,
+    0.0
+   ],
+   "size_mm": [
+    65.0,
+    65.0,
+    121.0
+   ],
+   "actual_pos_mm": [
+    195.0,
+    80.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    65.0,
+    65.0,
+    121.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "state": "계획값",
+   "pose": {
+    "axis": "z",
+    "small_d": 40.0
+   }
+  }
+ ],
+ "items_info": {
+  "chocopick#1": {
+   "shape": "frustum",
+   "weight_g": 0.0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocopick#2": {
+   "shape": "frustum",
+   "weight_g": 0.0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocopick#3": {
+   "shape": "frustum",
+   "weight_g": 0.0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocopick#4": {
+   "shape": "frustum",
+   "weight_g": 0.0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocopick#5": {
+   "shape": "frustum",
+   "weight_g": 0.0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocopick#6": {
+   "shape": "frustum",
+   "weight_g": 0.0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocopick#7": {
+   "shape": "frustum",
+   "weight_g": 0.0,
+   "temperature": "room",
+   "valuable": false
+  }
+ },
+ "events": [],
+ "result": {
+  "final_json": {
+   "packing_method": "계획 노드 Phase 1 · 최대 7개 · 성공 · 7개 · 문제 0개",
+   "why_this_box": "계획 노드: 물건을 직육면체(바운딩 박스)로 보고, 빈 공간도 직육면체로 나눠 채움. 목표 = 바닥 덮기 + 동작 시간. Phase 1 = 모든 모양을 상자로 봄 · 눕히기 가능 / Phase 2 = 실제 모양 · 둥근 물건 눕히기 금지. 물건 6개 이상이면 exact 대신 EMS."
+  }
+ },
+ "mode": "llm"
+}

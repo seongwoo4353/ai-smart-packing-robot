@@ -1,0 +1,249 @@
+{
+ "box_id": "B002",
+ "box_name": "B002",
+ "box_inner_mm": [
+  260.0,
+  170.0,
+  150.0
+ ],
+ "finished": true,
+ "tried": {
+  "B002": true
+ },
+ "steps": [
+  {
+   "step": 1,
+   "instance_id": "OREO_original#1",
+   "product_id": "OREO_original",
+   "pos_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    222.0,
+    52.0,
+    52.0
+   ],
+   "actual_pos_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    222.0,
+    52.0,
+    52.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "state": "계산값 · 222×52×52",
+   "pose": {
+    "axis": "z"
+   }
+  },
+  {
+   "step": 2,
+   "instance_id": "pepero_almond#2",
+   "product_id": "pepero_almond",
+   "pos_mm": [
+    0.0,
+    52.0,
+    0.0
+   ],
+   "size_mm": [
+    164.0,
+    25.0,
+    88.0
+   ],
+   "actual_pos_mm": [
+    0.0,
+    52.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    164.0,
+    25.0,
+    88.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값 · 164×25×88",
+   "pose": {
+    "axis": "z"
+   }
+  },
+  {
+   "step": 3,
+   "instance_id": "jelly_red#3",
+   "product_id": "jelly_red",
+   "pos_mm": [
+    0.0,
+    76.0,
+    0.0
+   ],
+   "size_mm": [
+    126.0,
+    12.0,
+    31.0
+   ],
+   "actual_pos_mm": [
+    0.0,
+    76.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    126.0,
+    12.0,
+    31.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값 · 126×12×31",
+   "pose": {
+    "axis": "z"
+   }
+  },
+  {
+   "step": 4,
+   "instance_id": "chocobi#4",
+   "product_id": "chocobi",
+   "pos_mm": [
+    0.0,
+    88.0,
+    0.0
+   ],
+   "size_mm": [
+    90.0,
+    77.9,
+    129.0
+   ],
+   "actual_pos_mm": [
+    0.0,
+    88.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    90.0,
+    77.9,
+    129.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "state": "계산값 · 세움",
+   "pose": {
+    "axis": "z"
+   }
+  },
+  {
+   "step": 5,
+   "instance_id": "chocopick#5",
+   "product_id": "chocopick",
+   "pos_mm": [
+    90.0,
+    88.0,
+    0.0
+   ],
+   "size_mm": [
+    65.0,
+    65.0,
+    121.0
+   ],
+   "actual_pos_mm": [
+    90.0,
+    88.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    65.0,
+    65.0,
+    121.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값 · 뒤집음(넓은 쪽 아래)",
+   "pose": {
+    "axis": "z",
+    "small_d": 40.0,
+    "flip": true
+   }
+  },
+  {
+   "step": 6,
+   "instance_id": "digestive#6",
+   "product_id": "digestive",
+   "pos_mm": [
+    162.0,
+    52.0,
+    0.0
+   ],
+   "size_mm": [
+    70.0,
+    70.0,
+    106.0
+   ],
+   "actual_pos_mm": [
+    162.0,
+    52.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    70.0,
+    70.0,
+    106.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": false,
+   "state": "계산값 · 세움",
+   "pose": {
+    "axis": "z"
+   }
+  }
+ ],
+ "items_info": {
+  "OREO_original#1": {
+   "shape": "box",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "pepero_almond#2": {
+   "shape": "box",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "jelly_red#3": {
+   "shape": "box",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocobi#4": {
+   "shape": "hex_prism",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocopick#5": {
+   "shape": "frustum",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "digestive#6": {
+   "shape": "cylinder",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  }
+ },
+ "events": [],
+ "mode": "baseline",
+ "result": {
+  "final_json": {
+   "packing_method": "실제 모양 탐색 · 성공 · 6개 · 쌓인 높이 129 mm · 들어가는 순서 271/720 · 367s",
+   "why_this_box": "실제 모양 탐색: 위에서 본 2 mm 높이지도에 물건별 실제 아랫면 · 윗면 모양을 넣고(원 · 육각 · 원뿔대), 720 가지 순서 × 모든 자세 × 모든 자리를 시도. 옆 물건의 비스듬한 면에 맞물리는 자리도 찾음. 눕힌 둥근 물건은 양옆이 막혀야 하고 그 위에는 안 쌓음. 손가락 자리 · 미는 동작은 무시."
+  }
+ }
+}

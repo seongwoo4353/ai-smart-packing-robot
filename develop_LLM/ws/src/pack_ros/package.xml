@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>pack_ros</name>
+  <version>0.1.0</version>
+  <description>새 구조 ROS 노드 (S6): /order → 지휘(pack_core Conductor) → 두산 speedl. 설계 docs/설계/새구조_설계.html 4장</description>
+  <maintainer email="todo@todo.todo">cobot2 team</maintainer>
+  <license>TODO</license>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>dsr_msgs2</exec_depend>
+  <exec_depend>pack_core</exec_depend>
+  <exec_depend>pack_sim</exec_depend>
+  <exec_depend>robot_control</exec_depend>
+  <exec_depend>packing_planner</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <test_depend>python3-pytest</test_depend>
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

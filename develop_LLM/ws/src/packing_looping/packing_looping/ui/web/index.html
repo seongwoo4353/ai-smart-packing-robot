@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>포장 로봇 · 새 구조</title>
+<link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">포장 로봇 <span class="sub">새 구조 · 감시 루프</span></div>
+  <nav aria-label="화면">
+    <button data-tab="work" aria-current="page">작업</button>
+    <button data-tab="struct">구조</button>
+    <button data-tab="dev">개발자</button>
+  </nav>
+  <span class="pill" id="worldPill"><b>-</b><span>노드 기다리는 중</span></span>
+  <span class="chip" id="linkChip"><span class="d"></span><span>모드 신호 없음</span></span>
+  <span class="chip" id="teachChip" hidden><span class="d"></span><span>직접교시 중</span></span>
+  <span class="chip" id="dbChip" hidden><span class="d"></span><span>DB 저장 안 됨</span></span>
+  <div class="spacer"></div>
+  <button class="btn danger" id="cancelBtn" title="speedl 0 + 주문 끝 (/voice/command cancel)">주문 취소</button>
+  <button id="stopBtn" title="speedl 0, 주문은 유지 · 재개 승인 뒤 다시 보고 이어 감 (/looping/pause)">■ 일시 정지</button>
+</header>
+
+<section id="tab-work" class="tab">
+<ol class="stages" id="stages" aria-label="작업 단계"></ol>
+
+<div class="visionwrap">
+  <div class="vision">
+    <section class="card">
+      <h2>손목 카메라 · 인식 <span class="tag" id="camTag">영상 없음</span>
+        <button class="btn sm ghost right" id="camToggle">멈춤</button></h2>
+      <div class="cam"><img id="camImg" alt="손목 카메라 영상과 검출 결과" hidden><p class="hint" id="camEmpty">
+        카메라 영상이 없습니다. 실물(world:=real) 노드에서만 나옵니다.</p></div>
+      <p class="hint">초록 테두리 = 추적에 넣음 · 빨강 = 뺌 (점수 낮음 · 화면 가장자리)</p>
+    </section>
+    <section class="card">
+      <h2>포인트클라우드 (BASE) <span class="tag" id="cloudTag">없음</span>
+        <span class="right row">
+          <button class="btn sm ghost" data-view="top">위</button>
+          <button class="btn sm ghost" data-view="side">옆</button>
+          <button class="btn sm ghost" data-view="iso">비스듬히</button>
+          <button class="btn sm ghost" id="cloudColor">색: 영상</button>
+        </span></h2>
+      <canvas id="cloudCv" width="640" height="420" aria-label="BASE 좌표 포인트클라우드, 끌어서 돌리기 · 휠로 확대"></canvas>
+      <p class="hint" id="cloudInfo">끌어서 돌리기 · 휠로 확대. 회색 판 = 설정 작업대 높이, 주황 점 = 손끝(TCP).</p>
+    </section>
+  </div>
+</div>
+
+<main>
+  <div class="left">
+    <section class="now" id="now" aria-live="polite"></section>
+
+    <section class="card">
+      <h2>상자 배치 <span class="tag" id="planTag">계획 없음</span><span class="hint right" id="progressTxt"></span></h2>
+      <div class="boxwrap">
+        <div class="box3d">
+          <canvas id="boxCanvas" role="img" aria-label="상자 안 배치 3D (끌어서 돌리기)"></canvas>
+          <div class="box3dbar"><span class="hint" id="box3dHint">끌어서 돌리기</span>
+            <button class="btn sm ghost" id="box3dTop">위에서</button><button class="btn sm ghost" id="box3dIso">비스듬히</button></div>
+        </div>
+        <ol class="items" id="items"></ol>
+        <div class="boxlog" aria-live="polite">
+          <h3>상자 이동</h3>
+          <ol id="boxLogLines"><li class="empty">기록 없음</li></ol>
+          <p class="hint" id="boxLogFoot">이번 주문 이동 0회</p>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <div class="right">
+    <section class="card mode" id="modeCard">
+      <h2>감시 · 동작 모드 <span class="hint right" id="modeAge"></span></h2>
+      <div class="bigmode" id="bigMode">-</div>
+      <div class="speed"><div class="bar"><i id="speedBar"></i></div><span id="speedTxt">-</span></div>
+      <p class="why" id="verdictTxt">판정 기록 없음</p>
+      <p class="hint" id="decisionTxt"></p>
+    </section>
+
+    <section class="card safety" id="safetyCard">
+      <h2>안전 정지</h2>
+      <p class="state" id="safetyTxt">걸린 안전 정지 없음</p>
+      <div class="row">
+        <button class="btn danger" id="safeStop">안전 정지</button>
+        <button class="btn" id="safeRelease" disabled>해제</button>
+        <button class="btn primary" id="resumeBtn" disabled>재개 승인</button>
+        <button class="btn primary" id="boxOkBtn" disabled title="상자 안 물건이 계획대로 놓여 있음 (인식만 못 함) → 다음 동작">있음</button>
+      </div>
+      <p class="hint">소프트웨어 입력입니다. 실제 비상 정지 장치를 대신하지 않습니다. 해제만으로는 다시 움직이지 않고, 재개 승인이 따로 필요합니다.</p>
+    </section>
+
+    <section class="card talk">
+      <h2>음성 대화 <span class="hint right" id="talkAge"></span></h2>
+      <div class="talklisten" id="talkListen">음성 노드 로그 기다리는 중 (bringup voice:=on)</div>
+      <ol class="talklines" id="talkLines"><li class="hint">아직 대화가 없습니다 (/stt/text · /response · 음성 노드 로그)</li></ol>
+    </section>
+
+    <section class="card">
+      <h2>기록 <button class="btn sm ghost right" id="logClear">지우기</button></h2>
+      <ol class="log" id="log"></ol>
+    </section>
+  </div>
+</main>
+</section>
+
+<section id="tab-struct" class="tab" hidden>
+  <main class="one">
+    <section class="card">
+      <h2>지휘 흐름 <span class="tag" id="flowNow">-</span><span class="hint right">불 켜진 칸 = 지금 단계 · 굵은 선 = 방금 지난 길</span></h2>
+      <svg id="flowSvg" viewBox="0 0 1000 520" role="img" aria-label="지휘 단계 흐름도"></svg>
+      <div class="ladder" id="ladder" aria-label="다시 찾기 사다리"></div>
+    </section>
+    <section class="card">
+      <h2>최근 단계 바뀜</h2>
+      <ol class="log" id="flowLog"></ol>
+    </section>
+  </main>
+</section>
+
+<section id="tab-dev" class="tab" hidden>
+  <main class="one">
+    <section class="card" id="devLogin" hidden>
+      <h2>개발자 PIN</h2>
+      <div class="row"><input id="pinIn" type="password" inputmode="numeric" placeholder="PIN" aria-label="개발자 PIN">
+        <button class="btn primary" id="pinBtn">열기</button></div>
+    </section>
+    <div id="devBody">
+      <section class="card cause" id="causeCard">
+        <h2>멈춤 원인 <span class="tag" id="dbTag">DB -</span><span class="hint right" id="causeHint">멈춤이 오면 직전 5초에서 먼저 나빠진 값을 찾습니다 (기준은 튜닝 값)</span></h2>
+        <div id="causeNow" class="hint">아직 멈춤 기록이 없습니다.</div>
+        <ol class="inclist" id="incList"></ol>
+      </section>
+      <div class="subtabs" role="tablist" aria-label="부분">
+        <button data-sub="perc" aria-current="page">인식</button>
+        <button data-sub="judge">상황판단</button>
+        <button data-sub="plan">계획</button>
+        <button data-sub="motion">동작</button>
+        <button data-sub="res">자원</button>
+      </div>
+      <section class="card">
+        <div class="tiles" id="tiles"></div>
+        <div class="graphs" id="graphs"></div>
+        <p class="hint" id="devHint">진단 없음 — 실물 노드(world:=real, diag:=true)에서 /looping/diag 가 옵니다.</p>
+      </section>
+      <section class="card manual">
+        <h2>수동 조작 <span class="hint right" id="manualTxt"></span></h2>
+        <div class="row">
+          <button class="btn" id="homeBtn" title="관절 [0, 0, 90, 0, 90, 0] 로 movej (낮으면 먼저 위로)">홈으로</button>
+          <button class="btn" id="teachOnBtn" title="멈춤 → 수동 모드. 팔을 손으로 움직일 수 있음">직접교시 켜기</button>
+          <button class="btn primary" id="teachOffBtn" title="자동 모드로 돌아감">직접교시 끄기</button>
+          <button class="btn" id="openBtn" title="그리퍼를 열고 든 물건 기록을 지움 — 물건을 손으로 받친 뒤 누르세요">그리퍼 열기</button>
+        </div>
+        <p class="hint">주문이 끝난 뒤(대기 · 완료 · 취소 · 실패)에만 됩니다. 홈 · 교시는 물건을 들고 있지 않을 때만 — 든 채 취소됐으면 물건을 받친 뒤 '그리퍼 열기'. 교시 중에는 주문 · 재개를 받지 않습니다.</p>
+      </section>
+    </div>
+  </main>
+</section>
+<div class="toast" id="toast" role="status"></div>
+<script src="static/app.js"></script>
+<script src="static/vision.js"></script>
+<script src="static/flow.js"></script>
+<script src="static/dev.js"></script>
+</body>
+</html>

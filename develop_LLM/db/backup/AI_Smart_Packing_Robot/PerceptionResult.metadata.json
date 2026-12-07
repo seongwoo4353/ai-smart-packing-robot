@@ -1,0 +1,1 @@
+{"indexes":[{"v":{"$numberInt":"2"},"key":{"_id":{"$numberInt":"1"}},"name":"_id_"},{"v":{"$numberInt":"2"},"key":{"perception_result_id":{"$numberInt":"1"}},"name":"perception_result_id_1","unique":true}],"uuid":"7102fa305f4f463fb536508e20b61f84","collectionName":"PerceptionResult","type":"collection"}

@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>포장 로봇 · 구조 화면</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+<header class="bar">
+  <h1>포장 로봇 <span>구조 화면 · 지금 동작</span></h1>
+  <p class="conn" id="conn"><i></i><span>연결 중</span></p>
+</header>
+
+<main class="struct-view">
+  <div class="canvas">
+    <nav class="seg" aria-label="보기">
+      <button id="seg-struct" aria-pressed="true">구현 구조 <small>지금 동작</small></button>
+      <button id="seg-agent" aria-pressed="false">plan-agents 에이전트 <small>시험본 · 기록 다시 보기</small></button>
+    </nav>
+
+    <div id="pane-struct" class="pane">
+    <section class="card impl-card" aria-labelledby="impl-h">
+      <div class="card-head">
+        <h2 id="impl-h">구현 구조 <small>패키지 · ROS 노드 · 모듈</small></h2>
+        <p class="hint">지금 동작하는 칸이 <b class="now-sw">주황</b>으로 빛납니다. 칸을 누르면 세부 흐름도가 열립니다.</p>
+      </div>
+      <div class="diag" id="impl"></div>
+      <p class="toast" id="toast" role="status" hidden></p>
+    </section>
+
+    <section class="card sub-card" id="sub-card" aria-labelledby="sub-h" hidden>
+      <div class="card-head">
+        <h2 id="sub-h">세부 흐름도</h2>
+        <nav class="sub-tabs" id="sub-tabs" role="tablist" aria-label="세부 흐름도"></nav>
+        <button class="x" id="sub-close" aria-label="세부 흐름도 닫기">닫기</button>
+      </div>
+      <div class="diag" id="sub"></div>
+    </section>
+    </div>
+
+    <!-- plan-agents 에이전트: LLM 이 하네스를 거쳐 tool 을 부른 기록을 다시 봄 (로봇 · LLM 을 부르지 않음) -->
+    <div id="pane-agent" class="pane agent-grid" hidden>
+      <section class="card">
+        <div class="card-head"><h2>plan-agents 에이전트 <small>LLM → 하네스 → tool</small></h2></div>
+        <p class="hint" id="agent-note"></p>
+        <div class="diag"><svg id="agent" role="img" aria-label="plan-agents: LLM 에이전트가 하네스를 거쳐 tool 을 부르는 그림"></svg></div>
+        <h3 class="sub-h">이 실행에서 부른 순서</h3>
+        <ol class="calls" id="agent-calls"></ol>
+      </section>
+      <div class="agent-side">
+        <section class="card replay">
+          <h3>실행 기록 다시 보기</h3>
+          <label class="full">기록 <select id="run-sel"></select></label>
+          <div class="row">
+            <button class="primary" id="run-play">재생</button>
+            <button id="run-step">한 단계</button>
+            <button id="run-reset">처음으로</button>
+          </div>
+          <label class="full">속도 <input type="range" id="run-speed" min="0.5" max="4" step="0.5" value="1"><output id="run-speed-out">1×</output></label>
+          <p class="hint" id="run-hint"></p>
+        </section>
+        <section class="card" id="agent-now" aria-live="polite">
+          <p class="now-stage" id="agent-count">—</p>
+          <p class="now-text" id="agent-tool">기록을 고르세요</p>
+          <p class="hint" id="agent-desc"></p>
+          <dl class="vals" id="agent-vals"></dl>
+        </section>
+        <section class="card">
+          <h3>에이전트 마지막 답</h3>
+          <dl class="vals" id="agent-final"></dl>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <aside class="rail">
+    <section class="card now" id="now" aria-live="polite">
+      <h3>지금 하는 일</h3>
+      <p class="now-stage" id="now-stage">기다리는 중</p>
+      <p class="now-text" id="now-text">아직 움직이지 않음</p>
+      <dl class="vals" id="now-vals"></dl>
+    </section>
+
+    <section class="card demo" id="demo" hidden>
+      <h3>가상 데모 <small>새 지휘 · 가상 현장</small></h3>
+      <label class="full">상황 <select id="demo-case"></select></label>
+      <label class="full">속도 <input type="range" id="demo-speed" min="0.1" max="3" step="0.1" value="1"><output id="demo-speed-out">1×</output></label>
+      <div class="row">
+        <button class="primary" id="demo-start">시작</button>
+        <button id="demo-stop" disabled>멈춤</button>
+      </div>
+      <p class="hint" id="demo-hint">로봇은 움직이지 않습니다. 가상 현장(pack_sim)에서 주문 1건을 돌립니다.</p>
+    </section>
+
+    <section class="card real-note" id="real-note" hidden>
+      <h3>실물 연결</h3>
+      <p>지금 있는 토픽(주문 · 계획 · 확인 · 로봇 피드백 · 인식 · 알림)이 들어오면 해당 칸이 빛납니다. 새 구조 노드(pack_ros)가 /pack/flow 로 알려 주면 세부 흐름도 칸까지 빛납니다. 실물 연결 중에는 가상 데모를 돌리지 않습니다.</p>
+    </section>
+
+    <section class="card log">
+      <h3>지나온 일</h3>
+      <ol id="log"></ol>
+    </section>
+  </aside>
+</main>
+
+<!-- 2026-12-01 주석 처리: 구조 화면 개편, 다시 쓰려면 이 주석을 푼다 (조정 값 화면 · 서버 API /api/params · /api/tune 은 그대로 있음)
+<main id="view-dev" class="dev-view" hidden>
+  <section class="dev-head">
+    <div>
+      <h2>조정 값</h2>
+      <p class="where" id="where"></p>
+    </div>
+    <label class="pin">개발자 PIN <input type="password" id="pin" autocomplete="off" inputmode="numeric"></label>
+  </section>
+  <p class="warn" id="pin-warn" hidden>UI_DEV_PIN 이 설정되지 않아 PIN 없이 저장됩니다.</p>
+
+  <section class="profile" id="profile" hidden>
+    <h2 id="profile-title"></h2>
+    <p class="hint">제안값을 그대로 넣지 않고 launch 인자와 robot_control robot.yaml 을 보고 시작값을 정했습니다. 바뀐 칸은 아래 조정 값에도 그대로 들어가 있습니다.</p>
+    <ul class="warns" id="profile-warns"></ul>
+    <table class="params"><thead><tr><th>항목</th><th>제안값</th><th>시작값</th><th>이유</th></tr></thead><tbody id="profile-notes"></tbody></table>
+  </section>
+
+  <form id="params-form">
+    <div id="groups"></div>
+    <div class="save-row">
+      <button type="submit" class="primary" id="save">저장</button>
+      <button type="button" id="reset">고친 칸 제안값으로</button>
+      <p id="save-msg" role="status"></p>
+    </div>
+  </form>
+
+  <section class="tune">
+    <h2>최적점 찾기</h2>
+    <p class="hint">저장된 값에서 시작해 한 값씩(또는 대리 모델 기울기로) 바꿔 보고, 안전 · 목표 기준을 지키면서 목적이 줄면 받아들여 저장합니다. 잠근 값은 움직이지 않습니다.</p>
+    <div class="row">
+      <label>에피소드 <input type="number" id="tune-eps" value="200" min="20" max="5000" step="10"></label>
+      <label>묶음 <input type="number" id="tune-batch" value="8" min="3" max="50"></label>
+      <label>방식 <select id="tune-prop"><option value="coordinate">한 값씩</option><option value="surrogate">대리 모델 기울기</option></select></label>
+      <button class="primary" id="tune-start">시작</button>
+      <button id="tune-stop">멈춤</button>
+    </div>
+    <div class="tune-body">
+      <svg id="pareto" role="img" aria-label="오경보와 인식 횟수"></svg>
+      <ol id="tune-log"></ol>
+    </div>
+  </section>
+
+  <section class="changes">
+    <h2>바뀐 기록</h2>
+    <ol id="changes"></ol>
+  </section>
+</main>
+-->
+
+<script src="static/structure_data.js"></script>
+<script src="static/diagram.js"></script>
+<script src="static/app.js"></script>
+<script src="static/agent.js"></script>
+</body>
+</html>

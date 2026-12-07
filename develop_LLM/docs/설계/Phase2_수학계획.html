@@ -1,0 +1,1441 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 2 수학 계획: 두 시점 인식 → DB → 형태 그대로 최소 상자 적재 → PPO 강화학습 제어</title>
+<!-- 수식: KaTeX CDN. 인터넷이 없으면 TeX 글자 그대로 보인다 -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}],strict:false,throwOnError:false})"></script>
+<style>
+  :root{
+    --bg:#fbfaf7; --fg:#1d232b; --muted:#5b6672; --line:#dcd8cf; --card:#ffffff;
+    --plan:#1f6f5c; --plan-bg:#e7f3ef; --ctrl:#9a4a17; --ctrl-bg:#fbeee4;
+    --perc:#2d5aa8; --perc-bg:#e8eefa; --db:#6b4aa0; --db-bg:#f1ecf8;
+    --warn:#8a6d00; --warn-bg:#fff6d6; --code:#f1efe9;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#14181d; --fg:#e4e7eb; --muted:#9aa5b1; --line:#2c333b; --card:#1b2026;
+      --plan:#6cc9ae; --plan-bg:#16302a; --ctrl:#f0a370; --ctrl-bg:#33241a;
+      --perc:#8fb2f0; --perc-bg:#1a2438; --db:#c3a6f0; --db-bg:#271f36;
+      --warn:#e6c65a; --warn-bg:#2f2a14; --code:#232a31;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+    font:16px/1.7 "Pretendard","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
+  .wrap{display:grid;grid-template-columns:250px minmax(0,1fr);gap:40px;max-width:1200px;margin:0 auto;padding:32px 24px 80px}
+  nav{position:sticky;top:24px;align-self:start;font-size:14px;line-height:1.5;max-height:calc(100vh - 48px);overflow:auto}
+  nav b{display:block;margin-bottom:8px;color:var(--muted);font-weight:600}
+  nav a{display:block;padding:4px 0 4px 10px;color:var(--fg);text-decoration:none;border-left:2px solid var(--line)}
+  nav a:hover{border-left-color:var(--fg)}
+  nav a.p{border-left-color:var(--plan)} nav a.c{border-left-color:var(--ctrl)} nav a.v{border-left-color:var(--perc)} nav a.d{border-left-color:var(--db)}
+  main{min-width:0}
+  h1{font-size:29px;line-height:1.3;margin:0 0 8px}
+  h2{font-size:22px;margin:56px 0 12px;padding-top:12px;border-top:1px solid var(--line)}
+  h3{font-size:17px;margin:28px 0 6px}
+  p,li{max-width:78ch}
+  .lead{color:var(--muted);margin:0 0 16px}
+  .meta{font-size:13px;color:var(--muted)}
+  code{font-family:"JetBrains Mono","D2Coding",ui-monospace,monospace;font-size:.88em;background:var(--code);padding:1px 5px;border-radius:4px}
+  pre{background:var(--code);border-radius:8px;padding:12px 16px;overflow-x:auto;font-size:13px;line-height:1.5}
+  pre code{background:none;padding:0}
+  .tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:99px;margin-right:6px;vertical-align:2px}
+  .tag.p{background:var(--plan-bg);color:var(--plan)} .tag.c{background:var(--ctrl-bg);color:var(--ctrl)}
+  .tag.v{background:var(--perc-bg);color:var(--perc)} .tag.d{background:var(--db-bg);color:var(--db)}
+  .tag.s{background:var(--warn-bg);color:var(--warn)}
+  .eq{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 18px;margin:12px 0;overflow-x:auto}
+  .eq.p{border-left:4px solid var(--plan)} .eq.c{border-left:4px solid var(--ctrl)} .eq.v{border-left:4px solid var(--perc)} .eq.d{border-left:4px solid var(--db)}
+  .why{font-size:14.5px;color:var(--muted);margin:-2px 0 14px}
+  .note{background:var(--warn-bg);border-left:4px solid var(--warn);padding:10px 16px;border-radius:6px;margin:14px 0;max-width:82ch}
+  table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14.5px;background:var(--card)}
+  th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+  th{background:var(--code);font-weight:600}
+  td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+  figure{margin:16px 0;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px}
+  figcaption{font-size:13px;color:var(--muted);margin-top:6px}
+  svg text{font-family:inherit}
+  .fl .box{fill:var(--card);stroke:var(--line);stroke-width:1.5}
+  .fl .bp{fill:var(--plan-bg);stroke:var(--plan)} .fl .bc{fill:var(--ctrl-bg);stroke:var(--ctrl)}
+  .fl .bv{fill:var(--perc-bg);stroke:var(--perc)} .fl .bd{fill:var(--db-bg);stroke:var(--db)}
+  .fl .t{fill:var(--fg);font-size:14px;font-weight:600} .fl .s{fill:var(--muted);font-size:12px}
+  .fl .a{stroke:var(--muted);stroke-width:1.5;fill:none;marker-end:url(#ar)}
+  .fl .loop{stroke:var(--perc);stroke-dasharray:5 4} .fl .lab{fill:var(--muted);font-size:11.5px}
+  .pk rect.b{fill:none;stroke:var(--fg);stroke-width:2}
+  .pk circle{fill:var(--plan-bg);stroke:var(--plan);stroke-width:1.5}
+  .pk rect.sq{fill:none;stroke:var(--muted);stroke-dasharray:3 3}
+  .pk text{fill:var(--fg);font-size:13px}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media (max-width:900px){.wrap{grid-template-columns:1fr}nav{position:static;max-height:none}.cols{grid-template-columns:1fr}}
+
+  details.sym{margin:-4px 0 16px;font-size:13.5px}
+  details.sym summary{cursor:pointer;color:var(--muted);font-weight:600;margin-bottom:4px}
+  details.sym table{margin:4px 0 0;font-size:13.5px}
+  details.sym td{padding:4px 8px}
+  details.sym td.k{white-space:nowrap;width:1%}
+  details.sym td.u{white-space:nowrap;color:var(--muted);width:1%}
+  #v3d{position:relative;height:520px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--card)}
+  #v3d canvas{display:block}
+  #v3d .tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:12.5px;display:none;white-space:nowrap}
+  #v3d .msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:14px;text-align:center;padding:20px}
+  .btns{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+  .btns button{font:inherit;font-size:14px;padding:6px 12px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+  .btns button[aria-pressed="true"]{border-color:var(--plan);background:var(--plan-bg);color:var(--plan);font-weight:600}
+  .lg{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted);margin:6px 0}
+  .lg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+  :root{--s1:#257de0;--s2:#f47230;--s3:#00b894}
+  @media (prefers-color-scheme: dark){:root{--s1:#338ced;--s2:#e76624;--s3:#00a888}}
+  .chart{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px 8px;margin:14px 0}
+  .chart .ct{font-weight:600;font-size:14.5px}
+  .chart .clg{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted);margin:4px 0 2px}
+  .chart .clg i,.ctip i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:0}
+  .chart .cwrap{position:relative}
+  .chart svg .grid{stroke:var(--line);stroke-width:1}
+  .chart svg .axis{stroke:var(--muted);stroke-width:1}
+  .chart svg .ref{stroke:var(--muted);stroke-width:1.5;stroke-dasharray:5 4}
+  .chart svg .tk{fill:var(--muted);font-size:12px}
+  .chart svg .al{fill:var(--muted);font-size:12.5px}
+  .chart svg .dl{fill:var(--fg);font-size:12.5px}
+  .chart svg .ln{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+  .chart svg .mk{stroke:var(--card);stroke-width:2}
+  .chart svg .hd{stroke:var(--card);stroke-width:2}
+  .chart svg .cross{stroke:var(--muted);stroke-width:1}
+  .chart .ctip{position:absolute;display:none;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:12.5px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+  .chart .ctip .th{color:var(--muted);margin-bottom:2px}
+  .chart details.ctab{font-size:13px;margin-top:4px}
+  .chart details.ctab summary{cursor:pointer;color:var(--muted)}
+  .chart details.ctab table{font-size:12.5px;max-width:520px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav>
+  <b>목차</b>
+  <a href="#change">0. 한눈에</a>
+  <a href="#flow">1. 데이터 흐름</a>
+  <a class="v" href="#pose">2. 카메라 자세: URDF</a>
+  <a class="v" href="#fuse">3. 두 시점 융합</a>
+  <a class="v" href="#seg">4. 정리 · 분할</a>
+  <a class="v" href="#fit">5. 형태 맞추기</a>
+  <a class="v" href="#gate">6. DB 사전값 비교</a>
+  <a class="v" href="#recheck">6.5 다시 보기 · 잡힘 확인</a>
+  <a class="d" href="#db">7. DB 저장 · 불러오기</a>
+  <a class="p" href="#geom">8. 적재: 형태 그대로 기하</a>
+  <a class="p" href="#obj">9. 적재: 목적 = 최소 상자</a>
+  <a class="p" href="#search">10. 적재: 풀이 (fastpack)</a>
+  <a class="p" href="#ex">11. 예시: 원통 몇 개</a>
+  <a class="p" href="#goal">12. 계획 출력 = RL 목표</a>
+  <a class="c" href="#mdp">13. RL 문제 정의</a>
+  <a class="c" href="#state">14. 상태</a>
+  <a class="c" href="#action">15. 행동 (연속 + 이산)</a>
+  <a class="c" href="#reward">16. 보상 (스텝 벌점)</a>
+  <a class="c" href="#ppo">17. PPO</a>
+  <a class="c" href="#net">18. 네트워크 구조</a>
+  <a class="c" href="#train">19. 학습 단계</a>
+  <a href="#mujoco">20. MuJoCo 사용법</a>
+  <a href="#isaac">21. Isaac Lab 사용법</a>
+  <a href="#ros">22. ROS 2 · RViz · 실물</a>
+  <a href="#iface">23. 인터페이스 변경</a>
+  <a href="#todo">24. 할 일 · 미정</a>
+  <a class="p" href="#ex3d">25. 3D 예시</a>
+  <a class="p" href="#tf">26. 트랜스포머 두 개</a>
+  <a href="#ref">27. 참고 문헌</a>
+</nav>
+<main>
+<h1>Phase 2 수학 계획</h1>
+<p class="lead">두 시점 포인트클라우드로 물건 형태를 맞춰 DB에 저장하고, <b>형태 그대로</b>(상자 · 원통 · 육각기둥) <b>가장 적은 · 작은 상자</b>에 담는 적재 계획을 세웁니다. 그 계획을 <b>목표</b>로 삼아, PPO 강화학습 정책이 팔(연속)과 그리퍼(이산)를 움직여 <b>가장 짧은 시간</b>에 집어 넣게 하는 수학 설계안입니다.</p>
+<p class="meta">상태: <span class="tag s">제안</span> 2026-11-30 공통 (HOTEASIK 방향 · Claude 정리). 코드 · 학습 결과는 아직 없습니다. 그래프는 모두 <b>식으로 계산한 값</b>이고 학습 곡선이 아닙니다. Phase 1 현재 수식은 <code>docs/설계/배치_제어_수학모델.html</code>.</p>
+
+<!-- ======================================================= 0 -->
+<h2 id="change">0. 한눈에</h2>
+<table>
+<tr><th>단계</th><th>Phase 1 (지금 코드)</th><th>Phase 2 (이 계획)</th></tr>
+<tr><td>인식</td><td>손목 카메라 1장, YOLO 마스크 → <code>minAreaRect</code>, TCP 자세 = <code>get_current_posx</code></td><td>두 시점 포인트클라우드 융합, 카메라 자세 = <b>URDF 정기구학</b>, 형태별 맞추기 (원 · 육각 · 사각 · 누운 원통)</td></tr>
+<tr><td>DB</td><td>크기(Product) · 온도(ttl) · 무게 · 형태(계획 시드 파일)</td><td>Product 에 형태 · 형태 치수 · 무게 · 무게중심 · 허용 자세, ProductInstance 에 맞춘 형태 · 불확실도, <code>db_server</code> 한 곳에서 합쳐 줌</td></tr>
+<tr><td>적재 기하</td><td>모든 물건 = 둘러싼 직육면체</td><td><b>형태 그대로 3D 볼록 입체</b>: 지지 함수 + GJK 거리로 안 겹침 (네모 근사 없음)</td></tr>
+<tr><td>적재 목적</td><td>가장 작은 상자 → 바닥 덮기 + 동작 시간</td><td><b>상자 수 → 상자 부피 → 무게중심 높이 → 안정 여유</b> (시간 항 없음)</td></tr>
+<tr><td>다시 보기</td><td>주문 때 1번 + 놓은 뒤 관찰 자세 (실패하면 무시). 잡기 확인 = 폭만 (warn)</td><td><b>손목 카메라 기본</b>: 내려가기 직전 깊이 1장(B) + 그리퍼 잡힘 감지(C) + 놓은 뒤 다시 보기(D). <b>고정 카메라 보조</b>: 작업대 변화 감시(E) (§6.5)</td></tr>
+<tr><td>계획 → 제어</td><td>배열 순서 = 실행 순서, 경유점 고정</td><td>계획 출력 = <b>RL 목표</b> (물건마다 집을 자리 · 놓을 자세 · 선후 DAG)</td></tr>
+<tr><td>제어</td><td>고정 규칙 자세 6개, 거점 + 접근점</td><td><b>PPO 정책</b>: 팔 = 연속 행동 (TCP 변화량), 그리퍼 = 이산 행동 (유지 · 열기 · 닫기), 스텝마다 시간 벌점</td></tr>
+<tr><td>시뮬레이션</td><td>두산 에뮬레이터 (물리 없음), mock</td><td>학습 = MuJoCo (또는 Isaac Lab), 보여 주기 = RViz, 검증 = Gazebo → 두산 virtual → 실물</td></tr>
+</table>
+
+<!-- ======================================================= 1 -->
+<h2 id="flow">1. 데이터 흐름</h2>
+<figure>
+<svg class="fl" viewBox="0 0 980 400" width="100%" role="img" aria-label="Phase 2 데이터 흐름">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor" style="color:var(--muted)"/></marker></defs>
+  <rect class="box bv" x="10" y="20" width="200" height="110" rx="8"/>
+  <text class="t" x="110" y="46" text-anchor="middle">인지 (§2 ~ §6)</text>
+  <text class="s" x="110" y="66" text-anchor="middle">이미지1 손목 · 이미지2 고정</text>
+  <text class="s" x="110" y="82" text-anchor="middle">URDF FK → 점 융합</text>
+  <text class="s" x="110" y="98" text-anchor="middle">형태 맞추기 → 객체 검출</text>
+
+  <rect class="box bd" x="260" y="20" width="180" height="110" rx="8"/>
+  <text class="t" x="350" y="46" text-anchor="middle">DB (§7)</text>
+  <text class="s" x="350" y="66" text-anchor="middle">Product: 형태 · 무게</text>
+  <text class="s" x="350" y="82" text-anchor="middle">ProductInstance: 맞춘 형태</text>
+  <text class="s" x="350" y="98" text-anchor="middle">/ontology/dict</text>
+
+  <rect class="box bp" x="490" y="20" width="220" height="110" rx="8"/>
+  <text class="t" x="600" y="46" text-anchor="middle">적재 계획 (§8 ~ §12)</text>
+  <text class="s" x="600" y="66" text-anchor="middle">형태 그대로 · GJK</text>
+  <text class="s" x="600" y="82" text-anchor="middle">lex-min (상자 수, 부피, ...)</text>
+  <text class="s" x="600" y="98" text-anchor="middle">→ 목표 g = (집을 · 놓을 자세, DAG)</text>
+
+  <rect class="box bc" x="490" y="200" width="220" height="120" rx="8"/>
+  <text class="t" x="600" y="226" text-anchor="middle">PPO 정책 π (§13 ~ §19)</text>
+  <text class="s" x="600" y="246" text-anchor="middle">상태: 관절 · 그리퍼 · 시간</text>
+  <text class="s" x="600" y="262" text-anchor="middle">+ 검출 · 이미지1 · 이미지2 · 목표</text>
+  <text class="s" x="600" y="278" text-anchor="middle">행동: ΔTCP (연속) + 그리퍼 (이산)</text>
+  <text class="s" x="600" y="294" text-anchor="middle">10 Hz</text>
+
+  <rect class="box" x="770" y="200" width="200" height="120" rx="8"/>
+  <text class="t" x="870" y="226" text-anchor="middle">환경</text>
+  <text class="s" x="870" y="246" text-anchor="middle">학습: MuJoCo / Isaac</text>
+  <text class="s" x="870" y="262" text-anchor="middle">보기: RViz (URDF)</text>
+  <text class="s" x="870" y="278" text-anchor="middle">실물: M0609 + RG2</text>
+  <text class="s" x="870" y="294" text-anchor="middle">보상 r_t (§16)</text>
+
+  <path class="a" d="M210,75 L258,75"/><text class="lab" x="214" y="68">save</text>
+  <path class="a" d="M440,75 L488,75"/><text class="lab" x="444" y="68">dict</text>
+  <path class="a" d="M600,130 L600,198"/><text class="lab" x="608" y="168">목표 g</text>
+  <path class="a" d="M710,245 L768,245"/><text class="lab" x="716" y="238">a_t</text>
+  <path class="a" d="M768,290 L712,290"/><text class="lab" x="716" y="305">o_t, r_t</text>
+  <path class="a loop" d="M870,320 C870,380 110,380 110,132"/><text class="lab" x="330" y="372">물건 하나 끝날 때마다 다시 인식 → 계획과 다르면 남은 물건 재계획 (목표 g 갱신)</text>
+  <path class="a loop" d="M210,110 C350,170 420,235 488,262"/><text class="lab" x="300" y="200">검출 · 이미지 (상태에 직접)</text>
+</svg>
+<figcaption>계획에는 시간 항이 없고, 시간은 정책이 스텝 벌점으로 줄입니다. 계획과 정책의 접점은 목표 \(g\) 하나뿐입니다 (§12).</figcaption>
+</figure>
+<!-- ======================================================= 2 -->
+<h2 id="pose">2. 카메라 자세: URDF 정기구학 <span class="tag v">인지</span></h2>
+<p>Phase 1은 찍은 순간의 <code>get_current_posx</code>(TP에 등록한 TCP 기준)로 카메라 자세를 구했습니다. TCP 설정이 Hand-Eye 보정 때와 달라지면 오차가 그대로 들어와서 \(\delta_z = 31\) mm 임시 보정이 필요했습니다. Phase 2는 <b>관절값 \(q\)와 URDF</b>로 플랜지 자세를 직접 계산하므로 TCP 설정과 무관합니다.</p>
+<div class="eq v">$$T_{B,\text{flange}}(q) = \prod_{j=1}^{6} \underbrace{\mathrm{Trans}(\mathbf{o}_j)\,\mathrm{Rot}_{rpy}(\boldsymbol\rho_j)}_{\text{URDF joint origin}}\;\mathrm{Rot}(\mathbf{a}_j, q_j),\qquad
+T_{B,C}(q) = T_{B,\text{flange}}(q)\;\underbrace{T^{\text{URDF}}_{\text{flange},C}\;\Delta T_{HE}}_{T_{\text{flange},C}}$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr><tr><td class="k">\(T_{A,X}\)</td><td>4×4 동차 변환. 좌표계 X 에서 잰 점을 좌표계 A 로 옮김 (위 3×3 = 회전, 오른쪽 열 = 이동)</td><td class="u">mm</td><td>아래 식으로 계산</td></tr><tr><td class="k">\(B\)</td><td>로봇 BASE 좌표계 (base_link). 모든 위치 · 계획 · DB 저장의 기준</td><td class="u"></td><td>M0609 바닥 중심</td></tr><tr><td class="k">flange</td><td>link_6 끝 공구 장착면 (URDF <code>tool0</code>)</td><td class="u"></td><td><code>m0609_with_rg2_camera.urdf.xacro</code></td></tr><tr><td class="k">\(C\)</td><td>카메라 광학 좌표계 (z 앞, x 오른쪽, y 아래)</td><td class="u"></td><td>RealSense <code>color_optical_frame</code></td></tr><tr><td class="k">\(q=(q_1,\dots,q_6)\)</td><td>관절각</td><td class="u">rad</td><td><code>/dsr01/joint_states</code></td></tr><tr><td class="k">\(j\)</td><td>관절 번호 1 ~ 6 (곱은 1 → 6 순서)</td><td class="u"></td><td></td></tr><tr><td class="k">\(\mathbf o_j\)</td><td>관절 \(j\) 의 <code>origin xyz</code> (부모 링크에서 이 관절까지)</td><td class="u">mm</td><td>URDF 는 m 단위 → ×1000</td></tr><tr><td class="k">\(\boldsymbol\rho_j\)</td><td>관절 \(j\) 의 <code>origin rpy</code> (고정 회전)</td><td class="u">rad</td><td>URDF</td></tr><tr><td class="k">\(\mathbf a_j\)</td><td>관절 \(j\) 회전축 단위벡터</td><td class="u"></td><td>URDF <code>axis</code></td></tr><tr><td class="k">\(\mathrm{Trans},\ \mathrm{Rot}_{rpy},\ \mathrm{Rot}(\mathbf a, q)\)</td><td>이동 / roll-pitch-yaw 고정 회전 / 축 \(\mathbf a\) 둘레로 \(q\) 만큼 회전 (Rodrigues)</td><td class="u"></td><td></td></tr><tr><td class="k">\(T^{\text{URDF}}_{\text{flange},C}\)</td><td>브라켓 도면대로 단 카메라 위치 (명목값)</td><td class="u">mm</td><td><code>realsense_bracket.urdf.xacro</code></td></tr><tr><td class="k">\(\Delta T_{HE}\)</td><td>Hand-Eye 보정으로 구한 남은 차이. 수 mm · 1° 안팎이어야 정상</td><td class="u">mm, rad</td><td>§2 아래 식</td></tr></table></details>
+<p class="why">\(\mathbf{o}_j,\boldsymbol\rho_j,\mathbf{a}_j\) = <code>m0609.urdf</code> 관절의 <code>origin xyz · rpy</code> 와 회전축. \(T^{\text{URDF}}_{\text{flange},C}\) = <code>m0609_with_rg2_camera.urdf.xacro</code> 의 RealSense 브라켓 명목값, \(\Delta T_{HE}\) = Hand-Eye 보정으로 구한 작은 보정 (명목값 근처에서 시작하므로 수렴이 쉬움).</p>
+<p><b>시간 맞추기</b>: 영상 시각 \(t_{img}\)와 <code>joint_states</code> 시각 \(t_a < t_{img} < t_b\) 사이를 선형 보간합니다. 멈춘 상태에서 찍으면 \(\dot q \approx 0\)이라 오차가 거의 없습니다.</p>
+<div class="eq v">$$q(t_{img}) = q_a + \frac{t_{img}-t_a}{t_b - t_a}\,(q_b - q_a),\qquad \text{조건: } \lVert \dot q \rVert_\infty < \dot q_{still}\ \text{(멈춤 판정)}$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr><tr><td class="k">\(t_{img}\)</td><td>영상을 찍은 시각</td><td class="u">s</td><td>영상 <code>header.stamp</code></td></tr><tr><td class="k">\(t_a,\ t_b\)</td><td>\(t_{img}\) 바로 앞 · 뒤 <code>joint_states</code> 시각</td><td class="u">s</td><td>joint_states 100 Hz</td></tr><tr><td class="k">\(q_a,\ q_b\)</td><td>그 두 시각의 관절각</td><td class="u">rad</td><td></td></tr><tr><td class="k">\(\dot q\)</td><td>관절 속도</td><td class="u">rad/s</td><td>joint_states <code>velocity</code></td></tr><tr><td class="k">\(\lVert\cdot\rVert_\infty\)</td><td>성분 중 가장 큰 절댓값 (가장 빨리 도는 관절)</td><td class="u"></td><td></td></tr><tr><td class="k">\(\dot q_{still}\)</td><td>멈췄다고 볼 속도 한도. 넘으면 그 영상은 버리고 다시 찍음</td><td class="u">rad/s</td><td>예 0.01 [제안]</td></tr></table></details>
+<p><b>Hand-Eye 보정</b> (손목 카메라, eye-in-hand): 보정판을 \(k\)개 자세에서 찍어 \(A_kX = XB_k\)를 풉니다. \(A_k = T_{B,\text{fl}}(q_k)^{-1}T_{B,\text{fl}}(q_{k+1})\)는 URDF로 계산하고, \(B_k\)는 카메라에서 본 보정판 상대 운동입니다 (Tsai–Lenz 1989, OpenCV <code>calibrateHandEye</code>).</p>
+<div class="eq v">$$\min_{X}\ \sum_k \big\lVert A_k X - X B_k \big\rVert_F^2,\qquad X = T_{\text{flange},C}$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr><tr><td class="k">\(k\)</td><td>보정 자세 번호. 10 ~ 15 자세, 손목을 여러 방향으로 기울임</td><td class="u"></td><td>[제안]</td></tr><tr><td class="k">\(A_k\)</td><td>플랜지가 자세 \(k\) → \(k{+}1\) 동안 움직인 상대 변환</td><td class="u">4×4</td><td>URDF FK</td></tr><tr><td class="k">\(B_k\)</td><td>같은 동안 카메라가 본 보정판의 상대 운동</td><td class="u">4×4</td><td>보정판 검출 (<code>solvePnP</code>)</td></tr><tr><td class="k">\(X\)</td><td>구하려는 플랜지 → 카메라 변환 \(T_{\text{flange},C}\)</td><td class="u">4×4</td><td>결과</td></tr><tr><td class="k">\(\lVert\cdot\rVert_F\)</td><td>프로베니우스 노름 (행렬 원소 제곱합의 제곱근)</td><td class="u"></td><td></td></tr></table></details>
+
+<!-- ======================================================= 3 -->
+<h2 id="fuse">3. 두 시점 · 두 카메라 융합 <span class="tag v">인지</span></h2>
+<p>한 시점에서는 물건의 한쪽 면만 보입니다. 원통은 원호 일부만, 육각기둥은 면 2 ~ 3개만 보여서 형태를 맞추기 어렵습니다. 두 시점을 쓰면 <b>보이는 둘레 각도</b>가 넓어져 맞추기 분산이 줄어듭니다.</p>
+<table>
+<tr><th>방식</th><th>장비</th><th>자세</th><th>장단점</th></tr>
+<tr><td>A. 손목 2자세</td><td>RealSense D435i 하나</td><td>\(T_{B,C}(q_1),\ T_{B,C}(q_2)\) — URDF FK</td><td>추가 장비 없음. 촬영 2번 + 이동 시간 ↑</td></tr>
+<tr><td>B. 손목 + 고정 카메라</td><td>RealSense + <b>깊이가 있는</b> 고정 카메라</td><td>고정 \(T_{B,F}\) (한 번 보정)</td><td>로봇이 움직이는 동안에도 봄 → 폐루프 빠름. 고정 카메라 모델 · 위치 <b>미정</b> (C270 은 깊이가 없어 포인트클라우드 불가)</td></tr>
+</table>
+<p class="why"><b>11-30 기준</b>: 기본은 A (손목 하나로 작업 완결). 11-30 에 USB 로 연결한 고정 카메라는 Logitech C270 (1280×720, 깊이 없음, <code>/dev/video0</code>) 이라 방식 B 의 융합에는 못 쓰고, <b>보조</b>(작업대 변화 감시, §6.5.3)로만 씁니다.</p>
+<p><b>고정 카메라 보정</b> (eye-to-hand): 로봇이 그리퍼에 표식을 쥐고 \(k\)개 위치로 움직이면 URDF로 표식의 BASE 위치 \(p^B_k = T_{B,\text{fl}}(q_k)\,p^{\text{fl}}_{m}\)를 알고, 고정 카메라는 \(p^F_k\)를 봅니다. 점 짝 맞추기는 닫힌 해(Kabsch/SVD)가 있습니다.</p>
+<div class="eq v">$$\min_{R,t}\sum_k \lVert R\,p^F_k + t - p^B_k\rVert^2:\quad H=\sum_k (p^F_k-\bar p^F)(p^B_k-\bar p^B)^\top = U\Sigma V^\top,\ \ R = V\,\mathrm{diag}(1,1,\det VU^\top)\,U^\top,\ \ t=\bar p^B - R\bar p^F$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr><tr><td class="k">\(F\)</td><td>고정 카메라 좌표계</td><td class="u"></td><td>방식 B 만</td></tr><tr><td class="k">\(p^F_k\)</td><td>고정 카메라가 본 표식 위치 (\(k\) 번째 자세)</td><td class="u">mm</td><td>깊이 영상</td></tr><tr><td class="k">\(p^{\text{fl}}_m\)</td><td>플랜지 기준 표식 위치 (그리퍼가 쥔 표식 중심)</td><td class="u">mm</td><td>실측</td></tr><tr><td class="k">\(p^B_k\)</td><td>같은 표식의 BASE 위치</td><td class="u">mm</td><td>URDF FK</td></tr><tr><td class="k">\(R,\ t\)</td><td>구하는 회전 · 이동. \(T_{B,F}\) 를 이룸</td><td class="u">—, mm</td><td>결과</td></tr><tr><td class="k">\(\bar p^F,\ \bar p^B\)</td><td>점 평균</td><td class="u">mm</td><td></td></tr><tr><td class="k">\(H,\ U\Sigma V^\top\)</td><td>3×3 교차 공분산과 그 특잇값 분해</td><td class="u"></td><td></td></tr><tr><td class="k">\(\mathrm{diag}(1,1,\det VU^\top)\)</td><td>거울 반사 해(\(\det=-1\))를 막는 보정</td><td class="u"></td><td></td></tr></table></details>
+<p><b>융합</b>: 각 시점 점을 BASE로 옮겨 합친 뒤, 시점 사이 남은 어긋남을 점-평면 ICP로 줄입니다. RealSense 깊이 오차는 거리 제곱에 비례하므로 가까운 시점 점에 가중치를 더 줍니다.</p>
+<div class="eq v">$$\mathcal P = \bigcup_k T_{B,C_k}\,\mathcal P_k,\qquad
+\min_{\delta R,\delta t} \sum_{(i,j)} w_i\big((\delta R\,p_i + \delta t - p_j)^\top n_j\big)^2,\qquad w_i = \frac{1}{\sigma_z(z_i)^2},\ \ \sigma_z(z)\approx c\,z^2$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr><tr><td class="k">\(\mathcal P_k\)</td><td>시점 \(k\) 깊이 영상으로 만든 점 (카메라 좌표)</td><td class="u">mm</td><td>aligned depth + camera_info</td></tr><tr><td class="k">\(\mathcal P\)</td><td>BASE 로 옮겨 합친 점</td><td class="u">mm</td><td></td></tr><tr><td class="k">\((i,j)\)</td><td>ICP 대응 쌍: 한 시점 점 \(i\) ↔ 다른 시점의 가장 가까운 점 \(j\)</td><td class="u"></td><td>거리 10 mm 넘는 쌍은 버림 [제안]</td></tr><tr><td class="k">\(p_i,\ p_j,\ n_j\)</td><td>두 점과 점 \(j\) 의 표면 법선 (주변 점 PCA)</td><td class="u">mm, —</td><td></td></tr><tr><td class="k">\(\delta R,\ \delta t\)</td><td>시점 사이 남은 어긋남 보정. 한도(5 mm · 2°) 넘으면 경고</td><td class="u">—, mm</td><td></td></tr><tr><td class="k">\(w_i\)</td><td>점 \(i\) 가중치 (가까이서 본 점일수록 큼)</td><td class="u">1/mm²</td><td></td></tr><tr><td class="k">\(z_i\)</td><td>카메라에서 점 \(i\) 까지 깊이</td><td class="u">mm</td><td></td></tr><tr><td class="k">\(\sigma_z(z),\ c\)</td><td>깊이 오차 표준편차와 그 비례 상수</td><td class="u">mm, 1/mm</td><td>D435i 실측으로 맞춤 [추정]</td></tr></table></details>
+<p class="why">\(\delta R,\delta t\)가 정해 둔 한계(예: 5 mm · 2°)를 넘으면 보정이 틀린 것으로 보고 경고합니다 (ICP가 보정 오차를 숨기지 않게). 합친 뒤 2 mm 복셀로 줄입니다.</p>
+
+<!-- ======================================================= 4 -->
+<h2 id="seg">4. 정리 · 분할 <span class="tag v">인지</span></h2>
+<h3>4.1 로봇 몸 지우기 (URDF 충돌 형상)</h3>
+<p>그리퍼 손가락 · 브라켓 · link_6 이 화면에 들어오면 물건으로 잘못 잡힙니다. 지금 자세 \(q\)에서 각 링크 충돌 형상 \(S_\ell\)의 BASE 자세를 알고 있으므로, 부호 거리(signed distance)로 지웁니다.</p>
+<div class="eq v">$$p \in \mathcal P \text{ 제거} \iff \min_\ell\ \mathrm{sd}\big(T_{B,\ell}(q)^{-1}p,\ S_\ell\big) < \varepsilon_{self}\quad(\varepsilon_{self}\approx 10\ \text{mm})$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr><tr><td class="k">\(p\)</td><td>합친 점 하나 (BASE)</td><td class="u">mm</td><td></td></tr><tr><td class="k">\(\ell\)</td><td>로봇 링크 하나 (link_5 · link_6 · 브라켓 · 카메라 · RG2 손가락)</td><td class="u"></td><td>URDF</td></tr><tr><td class="k">\(S_\ell\)</td><td>링크 \(\ell\) 의 충돌 형상 (링크 좌표)</td><td class="u"></td><td>URDF <code>&lt;collision&gt;</code></td></tr><tr><td class="k">\(T_{B,\ell}(q)\)</td><td>지금 자세에서 링크 \(\ell\) 의 BASE 자세</td><td class="u">4×4</td><td>URDF FK</td></tr><tr><td class="k">\(\mathrm{sd}(x, S)\)</td><td>부호 거리: 형상 밖이면 +, 안이면 −</td><td class="u">mm</td><td></td></tr><tr><td class="k">\(\varepsilon_{self}\)</td><td>링크에서 이만큼 가까운 점까지 지움</td><td class="u">mm</td><td>10 [제안]</td></tr></table></details>
+<h3>4.2 작업면 평면 · 높이</h3>
+<div class="eq v">$$\text{RANSAC: } \max_{n,d}\ \big|\{p: |n^\top p + d| < 3\,\text{mm}\}\big|,\qquad h(p) = n^\top p + d,\qquad \text{물건 점: } h(p) > h_{min}$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr><tr><td class="k">\(n,\ d\)</td><td>작업면 법선(단위벡터, 위 방향)과 오프셋. 평면 = \(\{p: n^\top p + d = 0\}\)</td><td class="u">—, mm</td><td>매 촬영 측정</td></tr><tr><td class="k">3 mm</td><td>평면 위 점으로 셀 거리 한도</td><td class="u">mm</td><td>[제안]</td></tr><tr><td class="k">\(h(p)\)</td><td>작업면에서 점 \(p\) 까지 높이</td><td class="u">mm</td><td></td></tr><tr><td class="k">\(h_{min}\)</td><td>물건 점으로 볼 최소 높이 (가장 얇은 마이쮸 12 보다 작게)</td><td class="u">mm</td><td>4 [제안]</td></tr></table></details>
+<p class="why">작업면 높이를 매번 잽니다 (지금은 상수 34.5). 이미 상자에 넣은 물건은 상자 자리 안 점을 빼서 지웁니다 (Phase 1 <code>recheck.outside_box</code>와 같음).</p>
+<h3>4.3 YOLO 마스크 → 3D 라벨 (시점 투표)</h3>
+<p>점 \(p\)를 각 시점 \(k\)의 영상에 투영해서, 보이는 경우(z-버퍼로 가려짐 검사)에만 그 시점의 마스크 라벨에 신뢰도를 더합니다.</p>
+<div class="eq v">$$u_k(p) = \pi\!\big(K_k\,T_{B,C_k}^{-1}p\big),\qquad s_c(p) = \sum_k \mathrm{conf}_k\,[\,u_k(p)\in M^c_k \wedge p\ \text{보임}_k\,],\qquad \lambda(p) = \arg\max_c s_c(p)$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr><tr><td class="k">\(K_k\)</td><td>시점 \(k\) 카메라 내부 파라미터 3×3</td><td class="u">px</td><td><code>camera_info</code></td></tr><tr><td class="k">\(\pi(\cdot)\)</td><td>원근 투영 \((x,y,z)\mapsto(x/z,\ y/z)\)</td><td class="u"></td><td></td></tr><tr><td class="k">\(u_k(p)\)</td><td>점 \(p\) 가 시점 \(k\) 영상에 찍히는 픽셀</td><td class="u">px</td><td></td></tr><tr><td class="k">\(c\)</td><td>물건 클래스 (YOLO 이름)</td><td class="u"></td><td>YOLO v6</td></tr><tr><td class="k">\(M^c_k\)</td><td>시점 \(k\) 에서 클래스 \(c\) 로 나온 마스크 픽셀 집합</td><td class="u"></td><td>YOLO seg</td></tr><tr><td class="k">\(\mathrm{conf}_k\)</td><td>그 마스크의 신뢰도</td><td class="u">0 ~ 1</td><td>YOLO</td></tr><tr><td class="k">\([\,\cdot\,]\)</td><td>안의 조건이 참이면 1, 거짓이면 0</td><td class="u"></td><td></td></tr><tr><td class="k">보임\(_k\)</td><td>그 픽셀 깊이와 점 깊이 차가 5 mm 안 (앞에 다른 것이 가리지 않음)</td><td class="u"></td><td>z-버퍼</td></tr><tr><td class="k">\(s_c(p),\ \lambda(p)\)</td><td>클래스 \(c\) 점수, 점수가 가장 큰 클래스 = 점 라벨</td><td class="u"></td><td></td></tr></table></details>
+<p>같은 라벨 안에서 DBSCAN(\(\varepsilon\) = 5 mm)으로 물건 하나씩 나눕니다. 같은 과자가 붙어 있어도 점 사이 틈으로 나뉩니다.</p>
+
+<!-- ======================================================= 5 -->
+<h2 id="fit">5. 형태 맞추기 <span class="tag v">인지</span></h2>
+<p>작업면 법선 \(n\)을 위 방향으로 두고, 물건 점을 작업면에 투영한 2D 점 \(x_i\)와 높이 \(h_i\)를 씁니다. 각 형태의 매개변수 \(\theta\)를 최소제곱으로 맞춥니다.</p>
+<h3>5.1 상자형</h3>
+<div class="eq v">$$\theta = (c,\psi,L,W,H):\quad \text{2D 볼록 껍질 → 회전 캘리퍼스 최소 넓이 사각형},\quad H = Q_{0.95}(h_i)$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr><tr><td class="k">\(x_i,\ h_i\)</td><td>점 \(i\) 를 작업면에 투영한 2D 좌표와 높이</td><td class="u">mm</td><td>§4.2</td></tr><tr><td class="k">\(c,\ \psi\)</td><td>바닥 사각형 중심과 방향 (긴 변이 BASE x 축과 이루는 각)</td><td class="u">mm, rad</td><td></td></tr><tr><td class="k">\(L,\ W,\ H\)</td><td>긴 변 · 짧은 변 · 높이</td><td class="u">mm</td><td></td></tr><tr><td class="k">\(Q_{0.95}\)</td><td>95% 분위수 (위로 튄 점 5% 를 무시)</td><td class="u"></td><td></td></tr></table></details>
+<h3>5.2 세운 원통</h3>
+<p>먼저 선형 최소제곱(Kåsa)으로 시작값을 얻고, 기하 거리로 다듬습니다 (Levenberg–Marquardt). 옆면 점은 원 위, 윗면 점은 원 안에 있습니다.</p>
+<div class="eq v">$$\min_{a,b,e}\sum_i\big(\lVert x_i\rVert^2 + a\,x_{i1} + b\,x_{i2} + e\big)^2 \Rightarrow c_0 = -\tfrac12(a,b),\ \ r_0=\sqrt{\tfrac{a^2+b^2}{4}-e}$$
+$$\min_{c,r}\ \sum_{i\in\text{옆면}}\big(\lVert x_i - c\rVert - r\big)^2,\qquad H = Q_{0.95}(h_i)$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr><tr><td class="k">\(a,\ b,\ e\)</td><td>원 식 \(x^2 + y^2 + a x + b y + e = 0\) 의 계수 (선형이라 한 번에 풂)</td><td class="u"></td><td>Kåsa</td></tr><tr><td class="k">\(c_0,\ r_0\)</td><td>다듬기 시작값 (중심 · 반지름)</td><td class="u">mm</td><td></td></tr><tr><td class="k">\(c,\ r\)</td><td>다듬은 중심 · 반지름</td><td class="u">mm</td><td>LM 최적화</td></tr><tr><td class="k">옆면</td><td>윗면이 아닌 점: \(h_i < H - 5\) 이고 바깥 윤곽 근처</td><td class="u"></td><td></td></tr><tr><td class="k">\(\alpha\)</td><td>보이는 원호의 중심각. 한 시점 ≈ 120° ~ 180°, 두 시점 ≈ 220° 이상</td><td class="u">rad</td><td></td></tr></table></details>
+<p class="why">원호가 보이는 각도 \(\alpha\)가 좁을수록 반지름 분산이 커집니다 (대략 \(\mathrm{Var}(\hat r)\propto 1/\alpha^3\) 꼴로 급격히 나빠짐). 두 시점을 쓰는 가장 큰 이유입니다.</p>
+<h3>5.3 누운 원통</h3>
+<p>축 \(a = (\cos\psi,\sin\psi,0)\)은 수평이고 작업면에 닿아 있으므로 축 높이는 반지름 \(r\)과 같습니다. 남는 변수는 \((c_{xy},\psi,r,\ell)\)입니다.</p>
+<div class="eq v">$$e_i = \big\lVert (p_i - c)\times a \big\rVert - r,\quad c = (c_x, c_y, r),\qquad \min_{c_{xy},\psi,r}\sum_i e_i^2,\qquad \ell = \max_i a^\top p_i - \min_i a^\top p_i$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr><tr><td class="k">\(a\)</td><td>원통 축 단위벡터 (수평이라 \(z\) 성분 0)</td><td class="u"></td><td></td></tr><tr><td class="k">\(\psi\)</td><td>축 방향 각 (BASE x 축 기준)</td><td class="u">rad</td><td></td></tr><tr><td class="k">\(c\)</td><td>축 위 한 점. 바닥에 닿아 있으므로 높이 = \(r\)</td><td class="u">mm</td><td></td></tr><tr><td class="k">\(\times\)</td><td>외적. \(\lVert (p-c)\times a\rVert\) = 점에서 축까지 거리</td><td class="u"></td><td></td></tr><tr><td class="k">\(e_i\)</td><td>점 \(i\) 잔차 (축까지 거리 − 반지름)</td><td class="u">mm</td><td></td></tr><tr><td class="k">\(\ell\)</td><td>원통 길이 (점을 축에 투영한 범위)</td><td class="u">mm</td><td></td></tr></table></details>
+<h3>5.4 세운 정육각기둥</h3>
+<p>중심 \(c\), 맞변 거리 \(s\), 회전 \(\psi \in [0^\circ, 60^\circ)\). 육각형 경계까지의 거리는 6개 면 법선 중 가장 바깥 값입니다.</p>
+<div class="eq v">$$d_\theta(x) = \max_{k=0..5}\ \nu_k^\top (x - c) - \tfrac{s}{2},\quad \nu_k = \big(\cos(\psi + k\tfrac{\pi}{3}),\ \sin(\psi+k\tfrac{\pi}{3})\big),\qquad \min_{c,s,\psi}\sum_{i\in\text{옆면}} d_\theta(x_i)^2$$
+$$\text{대각 거리 } s_c = \tfrac{2}{\sqrt3}\,s,\qquad \text{바닥 넓이 } A = \tfrac{\sqrt3}{2}\,s^2$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr><tr><td class="k">\(d_\theta(x)\)</td><td>점 \(x\) 에서 육각형 경계까지 거리 (밖 +, 안 −)</td><td class="u">mm</td><td></td></tr><tr><td class="k">\(\nu_k\)</td><td>\(k\) 번째 면의 바깥 법선 (60° 간격 6개)</td><td class="u"></td><td></td></tr><tr><td class="k">\(c,\ s,\ \psi\)</td><td>중심, 맞변 거리(평평한 면 사이), 회전 (0 ~ 60°)</td><td class="u">mm, mm, rad</td><td></td></tr><tr><td class="k">\(s_c\)</td><td>대각 거리 (꼭짓점 사이) = 1.155 \(s\)</td><td class="u">mm</td><td></td></tr><tr><td class="k">\(A\)</td><td>바닥 넓이</td><td class="u">mm²</td><td></td></tr></table></details>
+<p class="why">\(\psi\)는 60° 주기라 시작값을 0°, 20°, 40° 세 곳에서 돌려 가장 작은 잔차를 고릅니다. 이 \(\psi\)가 그대로 제어의 손목 각도 후보가 됩니다 (§15 손목 yaw).</p>
+
+<!-- ======================================================= 6 -->
+<h2 id="gate">6. 모델 선택 · DB 사전값 비교 <span class="tag v">인지</span></h2>
+<p>YOLO 클래스 → DB 형태가 정해져 있으면 그 형태로 맞추고, 다른 형태도 같이 맞춰 BIC로 비교합니다. DB와 많이 다르면 오검출이나 겹침으로 보고 집지 않습니다.</p>
+<div class="eq v">$$\mathrm{BIC}_m = N\ln\hat\sigma^2_m + k_m \ln N,\qquad m^{*} = \begin{cases}m_{DB} & \mathrm{BIC}_{m_{DB}} - \min_m \mathrm{BIC}_m < \Delta\\ \text{경고 (형태 불일치)} & \text{그 밖}\end{cases}$$
+$$D^2 = (\hat\theta - \theta_{DB})^\top\,\big(\Sigma_{fit} + \Sigma_{mfg}\big)^{-1}(\hat\theta-\theta_{DB}) \le \chi^2_{k,\,0.99}\quad\Rightarrow\ \text{통과}$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr><tr><td class="k">\(m\)</td><td>형태 모델: 상자 · 세운 원통 · 누운 원통 · 육각</td><td class="u"></td><td></td></tr><tr><td class="k">\(N\)</td><td>맞추기에 쓴 점 수</td><td class="u">개</td><td></td></tr><tr><td class="k">\(\hat\sigma^2_m\)</td><td>모델 \(m\) 잔차 제곱 평균</td><td class="u">mm²</td><td></td></tr><tr><td class="k">\(k_m\)</td><td>모델 매개변수 수 (상자 5, 세운 원통 4, 누운 원통 5, 육각 5)</td><td class="u">개</td><td></td></tr><tr><td class="k">\(m_{DB}\)</td><td>DB 가 말하는 그 상품 형태</td><td class="u"></td><td>Product.shape</td></tr><tr><td class="k">\(\Delta\)</td><td>DB 형태가 가장 좋은 모델보다 이만큼까지 나빠도 받아들임</td><td class="u"></td><td>10 [제안]</td></tr><tr><td class="k">\(\hat\theta,\ \theta_{DB}\)</td><td>잰 형태 매개변수와 DB 기준값 (같은 순서, 예: 원통 \((r, H)\))</td><td class="u">mm</td><td>§5, Product.shape_dims</td></tr><tr><td class="k">\(\Sigma_{fit}\)</td><td>맞추기 불확실도 \(\approx \hat\sigma^2 (J^\top J)^{-1}\), \(J\) = 잔차를 매개변수로 미분한 행렬</td><td class="u">mm²</td><td></td></tr><tr><td class="k">\(\Sigma_{mfg}\)</td><td>같은 상품끼리 크기 차이 (대각, \(\text{tol}^2\))</td><td class="u">mm²</td><td>Product.tol_mm</td></tr><tr><td class="k">\(D^2\)</td><td>마할라노비스 거리 제곱 (불확실도로 나눈 차이)</td><td class="u"></td><td></td></tr><tr><td class="k">\(\chi^2_{k,\,0.99}\)</td><td>자유도 \(k\) 카이제곱 99% 값 (\(k\)=2 → 9.21, 3 → 11.34)</td><td class="u"></td><td>표</td></tr></table></details>
+<p class="why">\(\Sigma_{fit} \approx \hat\sigma^2 (J^\top J)^{-1}\) (맞추기 야코비안), \(\Sigma_{mfg}\) = 상품 크기 편차. Phase 1의 고정 기준 <code>fp_reject_mm: 40</code>을 대신합니다. 가까이서 · 여러 시점에서 본 물건은 기준이 자동으로 엄격해집니다.</p>
+<p><b>자세 · 크기 규칙은 Phase 1과 같습니다</b> (결정사항 2026-11-29): 계획의 크기는 DB 값, 위치 · 방향 · 서 있는지 누워 있는지는 잰 값. 잰 높이가 DB보다 많이 크면 아래에 다른 물건이 있다는 신호로 저장합니다 (11-29 오레오 아래 마이쮸).</p>
+<div class="eq v">$$\text{숨은 물건 의심} \iff \hat z_{top} - h_{DB}(\text{자세}) > \tau_{hide}\quad(\text{예: } 65 - 50 = 15 > 10)$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr><tr><td class="k">\(\hat z_{top}\)</td><td>잰 윗면 높이 (작업면 기준)</td><td class="u">mm</td><td>§5</td></tr><tr><td class="k">\(h_{DB}(\text{자세})\)</td><td>DB 크기 중 그 자세에서 위를 향한 축 길이</td><td class="u">mm</td><td>Product</td></tr><tr><td class="k">\(\tau_{hide}\)</td><td>이보다 크면 아래에 다른 물건이 있다고 봄</td><td class="u">mm</td><td>10 [제안]</td></tr></table></details>
+
+<!-- ======================================================= 6.5 (2026-11-30 실물 사고 뒤 추가) -->
+<h2 id="recheck">6.5 다시 보기 · 잡힘 확인: 손목 카메라 기본 · 고정 카메라 보조 <span class="tag v">인지</span> <span class="tag c">제어</span></h2>
+<div class="note"><b>왜 넣었나 (2026-11-30 20:12 실물)</b>: 주문을 받을 때 인식한 뒤 오레오를 치웠더니, 로봇은 빈자리에서 그리퍼를 닫고(폭 0.0, <code>grip_check_mode: warn</code> 이라 통과) 빈손으로 상자에 "놓고" <b>성공 1/1</b>을 보고했습니다. 놓은 뒤 다시 보기는 물건이 화면 가장자리에 걸려 실패했고, "계획대로 계속"으로 넘어가 주문이 끝났습니다.</div>
+<p><b>원칙</b>: 작업은 <b>손목 카메라(RealSense D435i) 하나로 끝까지</b> 됩니다. 고정 카메라(지금 연결된 Logitech C270, 깊이 없음)는 <b>보조</b>입니다. 없어도 작업이 되고, 있으면 로봇이 다른 곳에 있는 동안에도 작업대를 지켜봐서 다시 보기를 <b>더 빨리 · 더 자주</b> 시작하게 해 줍니다. 위치를 재는 데는 쓰지 않습니다.</p>
+<table>
+<tr><th>시점</th><th>카메라</th><th>보는 것</th><th>안 맞으면</th><th>상태</th></tr>
+<tr><td>A. 주문 받을 때</td><td>손목 (관찰 자세)</td><td>물건 목록 · 위치 · 자세 (§2 ~ §6)</td><td>인식 실패 → 주문 못 받음</td><td>있음</td></tr>
+<tr><td><b>B. 내려가기 직전</b></td><td>손목 (물건 위 촬영 자세, 깊이 1장)</td><td>그 자리에 물건이 있는지, 중심 · 각도 보정</td><td><code>VISION_FAILED</code> → 계획이 A 부터 다시</td><td><b>11-30 기본 켬</b> (<code>vision:=auto</code>, 실물 첫 시험 필요)</td></tr>
+<tr><td><b>C. 닫은 직후</b></td><td>— (그리퍼 상태)</td><td>RG2 "잡힘 감지" 비트, 닫힌 폭</td><td><code>GRASP_FAILED</code> (빈손) → 다시 인식</td><td><b>11-30 추가</b> (<code>grip_detect_mode: strict</code>, 비트 실측 필요)</td></tr>
+<tr><td>D. 놓은 뒤</td><td>손목 (관찰 자세)</td><td>남은 물건이 계획 위치 30 mm 안인지 · 숨은 물건</td><td>지금은 인식 실패 시 "계획대로 계속" → <span class="tag s">제안</span> 1회 다시 · 그래도 실패면 사람 확인</td><td>있음 (약함)</td></tr>
+<tr><td>E. 로봇이 상자 쪽일 때</td><td>고정 (C270, 2D)</td><td>작업대 변화 · 사람 손 (차영상)</td><td>다음 물건 B 를 꼭 하고, 손이면 일시 정지</td><td><span class="tag s">제안</span></td></tr>
+</table>
+
+<h3>6.5.1 B. 내려가기 직전: 물건이 그 자리에 있는가 (손목 깊이 1장)</h3>
+<p>촬영 자세는 계획한 물건 중심 \(c_0\) 바로 위, 카메라가 작업면에서 \(H_{cam}\) 높이에 오게 잡습니다 (pre_grasp 보다 위, 마지막 수직 하강 직전). 깊이 픽셀을 BASE 로 옮겨 물건 높이 띠 · 둘레 안 점만 남깁니다.</p>
+<div class="eq v">$$\mathcal P_{obj} = \Big\{\,p = T_{B,T}\,T_{T,C}\,\pi^{-1}(u,v,d)\ \Big|\ z_{tab} + h_{min} < p_z < z_{tab} + h_{DB} + 25,$$
+$$\lVert p_{xy} - c_0\rVert < \tfrac12\sqrt{L^2+W^2} + m\,\Big\}$$
+$$\text{있음} \iff |\mathcal P_{obj}| \ge N_{min},\qquad (\hat c,\hat\theta,\hat L,\hat W) = \mathrm{minAreaRect}(\mathcal P_{obj,xy})$$
+$$\text{받아들임} \iff \lVert \hat c - c_0\rVert \le 30\ \wedge\ |\hat\theta-\theta_0|_{180^\circ} \le 20^\circ\ \wedge\ |\hat L - L|,\,|\hat W-W| \le 25$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr>
+<tr><td class="k">\(\pi^{-1}(u,v,d)\)</td><td>깊이 픽셀 → 카메라 좌표 \(((u-c_x)d/f_x,\ (v-c_y)d/f_y,\ d)\)</td><td class="u">mm</td><td><code>camera_info</code></td></tr>
+<tr><td class="k">\(T_{B,T}\)</td><td>촬영 순간 TCP 자세</td><td class="u"></td><td><code>get_current_posx</code> (Phase 2: URDF FK §2)</td></tr>
+<tr><td class="k">\(T_{T,C}\)</td><td>Hand-Eye (TCP → 카메라)</td><td class="u"></td><td><code>robot.yaml vision.T_gripper2camera</code></td></tr>
+<tr><td class="k">\(h_{min}\)</td><td>작업면보다 이만큼 높아야 물건</td><td class="u">mm</td><td>6 (마이쮸 10 보다 작게)</td></tr>
+<tr><td class="k">\(m\)</td><td>찾는 둘레 여유</td><td class="u">mm</td><td>40</td></tr>
+<tr><td class="k">\(N_{min}\)</td><td>물건으로 볼 최소 점 수</td><td class="u">개</td><td>150 (치운 자리는 0 → 실패)</td></tr>
+<tr><td class="k">\(H_{cam}\)</td><td>촬영 높이 (작업면 → 카메라)</td><td class="u">mm</td><td>330 (D435i 최소 깊이 약 200 + 물건 높이)</td></tr>
+</table></details>
+<p class="why">받아들이면 \(\hat c,\hat\theta\) 로 잡는 자세를 다시 계산하고 (크기 · 높이는 DB 값), 그대로 수직으로 내려갑니다. 추가 시간은 촬영 자세 이동 + 정지 0.5 초 + 계산 정도입니다. 코드는 이미 있었고 (<code>robot_control/vision_refine.py</code>, <code>pick_test.execute_pick</code>) 꺼져 있었습니다. 11-30 부터 bringup <code>vision:=auto</code> = 실물 로봇 + 카메라 켜짐이면 켭니다.</p>
+
+<h3>6.5.2 C. 닫은 직후: 폭으로는 빈손을 못 가른다</h3>
+<p>그리퍼는 목표 폭 \(w_t = w_{obj} - s\) 로 닫다가 힘 \(F\) 에 닿으면 멈춥니다. 쥐었으면 \(w \approx w_{obj}\), 빈손이면 목표 폭까지 닫혀 \(w = w_t\) 입니다.</p>
+<div class="eq c">$$|w_{\text{빈손}} - w_{obj}| = s = 2\ \text{mm} \;<\; \tau_w = 8\ \text{mm}\quad\Rightarrow\quad \text{폭 판정 } |w - w_{obj}|\le\tau_w \text{ 은 빈손도 통과}$$
+$$\text{잡힘} = g \in\{0,1\}\ (\text{RG2 상태 레지스터 268, 비트 1})$$
+$$\text{판정} = \begin{cases}\text{빈손 (실패)} & g = 0\\ \text{폭 판정} & g \text{ 못 읽음},\ w \ge 0.5\\ \text{판정 안 함} & g,\,w \text{ 둘 다 못 읽음}\end{cases}$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr>
+<tr><td class="k">\(w_{obj}\)</td><td>쥐는 쪽 물건 폭 (짧은 변)</td><td class="u">mm</td><td>DB (오레오 52)</td></tr>
+<tr><td class="k">\(s\)</td><td>더 조이는 양 (<code>grip_squeeze_mm</code>)</td><td class="u">mm</td><td>2 (5 에서 오레오 상자가 찌그러짐)</td></tr>
+<tr><td class="k">\(\tau_w\)</td><td>폭 허용 오차 (<code>grip_check_tol_mm</code>)</td><td class="u">mm</td><td>8</td></tr>
+<tr><td class="k">\(g\)</td><td>잡힘 감지 (힘에 닿아 멈춤)</td><td class="u"></td><td>PC 가 Compute Box 를 직접 읽음 (<code>read_source: pc</code>), 안 되면 컨트롤러</td></tr>
+<tr><td class="k">\(w\)</td><td>닫힌 폭 (레지스터 267, 0.1 mm)</td><td class="u">mm</td><td>0.5 미만은 읽기 실패로 봄 (11-28 · 11-30 실물: 쥐었는데 0.0)</td></tr>
+</table></details>
+<p class="why">\(s\) 를 \(\tau_w\) 보다 크게(예: 10) 하면 폭만으로도 가를 수 있지만 물건이 찌그러집니다. 그래서 힘으로 멈췄는지(\(g\))로 가릅니다. 확인: <code>ros2 run robot_control rg2_probe</code> (빈손 · 오레오 쥔 상태에서 비트 · 폭 실측).</p>
+
+<h3>6.5.3 E. 고정 카메라 (보조): 작업대 평면 호모그래피 + 차영상</h3>
+<p>C270 은 깊이가 없어서 포인트클라우드(§3 방식 B)는 못 만듭니다. 대신 물건이 놓인 <b>작업대 평면</b>만 다루면 픽셀 ↔ BASE \(xy\) 가 3×3 호모그래피 하나로 이어집니다. 작업대 테이프 점 4개 이상(로봇 손끝으로 BASE 좌표를 잼)으로 한 번 보정합니다.</p>
+<div class="eq v">$$\lambda\begin{bmatrix}u\\v\\1\end{bmatrix} = H\begin{bmatrix}x\\y\\1\end{bmatrix},\qquad
+\min_{\lVert h\rVert=1}\lVert A h\rVert\ (\text{DLT, } A \in \mathbb R^{2n\times 9}),\qquad
+R_i = H\big(\text{물건 } i \text{ 바닥 사각형}\big)$$
+$$d_i(t) = \frac{1}{|R_i|}\sum_{(u,v)\in R_i}\big|I_t(u,v) - I_{ref}(u,v)\big|$$
+$$\text{바뀜} \iff d_i(t) > \tau_d\quad (\text{로봇 팔이 } R_i \text{ 를 가리지 않을 때만})$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr>
+<tr><td class="k">\(H\)</td><td>작업대 평면 BASE \(xy\) → 고정 카메라 픽셀</td><td class="u"></td><td>테이프 점 \(n \ge 4\) 개, DLT + RANSAC</td></tr>
+<tr><td class="k">\(R_i\)</td><td>물건 \(i\) 가 차지한 픽셀 영역</td><td class="u">px</td><td>계획 위치 · DB 크기를 \(H\) 로 투영</td></tr>
+<tr><td class="k">\(I_{ref}\)</td><td>A 단계(주문 인식) 때 찍은 고정 카메라 사진</td><td class="u"></td><td>회색조, 밝기 맞춤</td></tr>
+<tr><td class="k">\(\tau_d\)</td><td>바뀜 기준</td><td class="u">밝기</td><td><span class="tag s">미정</span> 첫 시험으로 정함</td></tr>
+</table></details>
+<p class="why">높이가 있는 물건 윗면은 평면이 아니라서 \(H\) 로는 약간 어긋납니다 (원근). 그래서 <b>위치를 재는 데는 쓰지 않고</b> "바뀌었나 · 손이 들어왔나" 만 봅니다. 바뀌면 다음 물건의 B 단계를 건너뛰지 않게 하고, D 단계 인식 실패를 "계획대로 계속" 대신 다시 보기로 바꾸는 근거로 씁니다.</p>
+
+<h3>6.5.4 어디에 넣나 (추천)</h3>
+<ol>
+<li><b>내려가기 직전 = B (손목)</b>: pre_grasp 위 촬영 자세. 마지막 수직 하강 바로 전이라 그 사이에 물건이 바뀔 틈이 가장 짧고, 카메라가 물건 바로 위 330 mm 라 가장 잘 봅니다. 이미 코드가 있어 켜기만 하면 됩니다 (11-30).</li>
+<li><b>잡은 직후 = C (그리퍼)</b>: 카메라가 못 보는 틈(B → 닫기 사이)을 메웁니다. 시간 추가 거의 없음.</li>
+<li><b>추가 인식은 D 를 단단하게</b>: 놓은 뒤 관찰 자세 인식이 실패하면 1회 더 → 그래도 실패면 사람 확인. 화면 가장자리에 걸린 물건(11-30 사진 <code>EDGE:R</code>)은 관찰 자세를 바꿔 한 번 더 보는 것이 맞습니다.</li>
+<li><b>고정 카메라 = E (보조)</b>: 로봇이 상자 쪽으로 옮기는 동안(물건당 약 20 초) 작업대를 봅니다. 추가 시간 0. 없거나 꺼져도 A ~ D 만으로 작업이 됩니다.</li>
+</ol>
+
+<!-- ======================================================= 7 -->
+<h2 id="db">7. DB 저장 · 불러오기 <span class="tag d">DB</span></h2>
+<h3>7.1 Product (상품 기준값, DB 파트가 실측해서 넣음)</h3>
+<pre><code>{
+  "product_id": "P005", "product_name": "can_66",          // 예시, 물건 미정
+  "length": 66, "width": 66, "height": 122,                 // 둘러싼 상자 (Phase 1 호환)
+  "shape": "cylinder",                                      // box | cylinder | hex_prism | jar | irregular
+  "shape_dims": {"diameter": 66, "height": 122, "axis": "z"}, // 원통 축 = 로컬 z (세운 것이 기본)
+  "poses": ["upright", "lying"],                            // 허용 자세
+  "weight_g": 370, "com_mm": [33, 33, 61],
+  "grip": {"width_mm": 66, "mu": 0.5},                      // 마찰계수 [추정]
+  "stackable_on_top": true, "tol_mm": 1.0                   // 크기 편차 (Σ_mfg)
+}</code></pre>
+<p class="why">원통 축 <code>axis</code>가 꼭 필요합니다. 크기 순서 규칙(가장 긴 변 → 가장 짧은 변 = 높이)만으로는 [230, 75, 75] 같은 긴 통이 "누운 것이 기본"이 되어 버립니다. 육각기둥은 <code>{"across_flats": s, "height": H, "axis": "z"}</code>.</p>
+<h3>7.2 PerceptionResult (촬영 1회 = 시점 여러 개)</h3>
+<pre><code>{
+  "perception_result_id": "PR_2026-12-01_101500", "order_id": "...",
+  "views": [
+    {"camera_id": "wrist", "q_deg": [..6..], "T_base_cam": [[..4x4..]], "stamp": ..., "image_path": "...", "cloud_path": "..."},
+    {"camera_id": "wrist|fixed", ...}
+  ],
+  "table_plane": {"n": [0, 0, 1], "d": -34.6},
+  "fused_cloud_path": "~/.ros/perception/....ply",
+  "icp_correction": {"dt_mm": 1.8, "dr_deg": 0.4}
+}</code></pre>
+<h3>7.3 ProductInstance (물건 하나)</h3>
+<pre><code>{
+  "instance_id": "...", "perception_result_id": "...", "product_id": "P005", "class_name": "can_66",
+  "shape": "cylinder", "pose_state": "upright",              // upright | lying | (상자형) 위를 향한 축
+  "instance_pose": {"position": {"x":..,"y":..,"z":..}, "orientation": {..쿼터니언..}, "frame_id": "base"},
+  "fit": {"params": {"cx":..,"cy":..,"r": 33.4, "H": 121.0}, "rms_mm": 0.9, "n_points": 2140,
+          "coverage_deg": 220, "views": 2, "bic_margin": 35.2, "mahalanobis": 1.7},
+  "pose_cov_mm2": [[..2x2..]], "yaw_sym_deg": 360,            // 원통 360 = 방향 없음, 육각 60, 상자 180
+  "hidden_suspect": false
+}</code></pre>
+<h3>7.4 불러오기 (한 곳에서 합쳐 주기)</h3>
+<div class="eq d">$$\underbrace{\text{Product}}_{\text{MongoDB 숫자}}\ \oplus\ \underbrace{\text{packing.ttl}}_{\text{분류 · 온도 · 규칙}}\ \xrightarrow{\ \texttt{db\_server}\ }\ \texttt{/ontology/dict}\ \xrightarrow{}\ \text{인지 · 계획 · 제어}$$</div>
+<ul>
+<li><code>OntologyDict.srv</code> 응답은 JSON 문자열이라 <b>키만 늘리면 srv는 그대로</b>입니다. Phase 1 키(<code>size · temperature · name</code>)는 유지하고 <code>shape · shape_dims · poses · weight_g · com_mm · grip</code>를 더합니다.</li>
+<li>계획은 <code>db.source: service</code>(db_server)를 기본으로 하고, MongoDB 직접 읽기 · 시드는 예비로만 둡니다. 지금처럼 무게 · 형태가 계획 시드 파일에만 있으면 제어(쥐는 힘)와 인지(형태 맞추기)가 같은 값을 못 봅니다.</li>
+<li>인식 결과는 인지가 <code>/db/save_instances</code>로 저장하고, <code>/perception/objects</code> 응답에는 <code>instance_id</code>와 맞춘 형태 · 자세를 같이 줍니다 (§23).</li>
+</ul>
+
+<!-- ======================================================= 8 -->
+<h2 id="geom">8. 적재: 형태 그대로 기하 <span class="tag p">계획</span></h2>
+<p>물건을 둘러싼 상자나 "바닥 모양 × 높이" 기둥으로 근사하지 않습니다. 이 단계의 물건은 모두 <b>볼록 입체</b>(상자 · 원통 · 정육각기둥)이므로, 각 입체를 <b>지지 함수(support function)</b> 하나로 나타내고 두 입체 사이 거리를 GJK로 구합니다. 누운 원통처럼 아래 모서리가 비는 모양도 그대로 계산됩니다.</p>
+<h3>8.1 지지 함수: 방향 \(u\)로 가장 멀리 나간 점</h3>
+<div class="eq p">$$h_X(u) = \max_{x\in X} u^\top x,\qquad \lVert u\rVert = 1$$
+$$\text{상자 } (c, R, e):\quad h(u) = u^\top c + \sum_{k=1}^{3} \tfrac{e_k}{2}\,\big|u^\top R_{:,k}\big|$$
+$$\text{원통 } (c, a, r, \ell):\quad h(u) = u^\top c + \tfrac{\ell}{2}\,|u^\top a| + r\sqrt{1 - (u^\top a)^2}$$
+$$\text{정육각기둥 } (c, a, s, \psi, H):\quad h(u) = u^\top c + \tfrac{H}{2}\,|u^\top a| + \max_{k=0..5}\ u^\top R_\psi\, v_k,\quad v_k = \tfrac{s}{\sqrt3}\big(\cos\tfrac{k\pi}{3},\ \sin\tfrac{k\pi}{3},\ 0\big)$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr>
+<tr><td class="k">\(X\)</td><td>물건 하나가 차지하는 입체 (점 집합)</td><td class="u"></td><td></td></tr>
+<tr><td class="k">\(u\)</td><td>방향 단위벡터 (상자 안쪽 좌표: x = 긴 변, y = 짧은 변, z = 위)</td><td class="u"></td><td></td></tr>
+<tr><td class="k">\(h_X(u)\)</td><td>지지 함수: \(X\) 가 \(u\) 방향으로 가장 멀리 나간 거리</td><td class="u">mm</td><td></td></tr>
+<tr><td class="k">\(c\)</td><td>입체 중심 (상자 안쪽 바닥 모서리 원점)</td><td class="u">mm</td><td>계획 변수</td></tr>
+<tr><td class="k">\(R,\ R_{:,k}\)</td><td>상자형 회전 행렬과 그 \(k\) 번째 열 (물건 축 방향)</td><td class="u"></td><td>계획 변수 (자세)</td></tr>
+<tr><td class="k">\(e_k\)</td><td>상자형 세 변 길이</td><td class="u">mm</td><td>Product length · width · height</td></tr>
+<tr><td class="k">\(a\)</td><td>원통 · 육각기둥 축 단위벡터 (세움 = z, 누움 = 수평)</td><td class="u"></td><td>계획 변수 (자세)</td></tr>
+<tr><td class="k">\(r,\ \ell\)</td><td>원통 반지름, 길이 (축 방향)</td><td class="u">mm</td><td>Product.shape_dims</td></tr>
+<tr><td class="k">\(s,\ H,\ \psi\)</td><td>육각기둥 맞변 거리, 높이, 축 둘레 회전 (60° 주기)</td><td class="u">mm, mm, rad</td><td>Product.shape_dims, 계획 변수</td></tr>
+<tr><td class="k">\(v_k\)</td><td>육각형 꼭짓점 6개 (축 좌표). \(s/\sqrt3\) = 꼭짓점 반지름</td><td class="u">mm</td><td></td></tr>
+<tr><td class="k">\(R_\psi\)</td><td>축 \(a\) 를 z 로 보는 좌표에서 \(\psi\) 만큼 돌리고 BASE 로 옮기는 회전</td><td class="u"></td><td></td></tr>
+</table></details>
+
+<h3>8.2 안 겹침: GJK 부호 거리</h3>
+<p>두 볼록 입체는 민코프스키 차 \(X_i \ominus X_j\)가 원점을 품지 않을 때만 떨어져 있습니다. GJK는 지지 함수만으로 이 거리를 몇 번의 반복으로 구하고, 겹치면 EPA로 파고든 깊이를 구합니다.</p>
+<div class="eq p">$$\Phi_{ij} = \mathrm{sd}(X_i, X_j) = \begin{cases}\ \ \min_{x\in X_i,\ y\in X_j}\lVert x - y\rVert & X_i\cap X_j = \emptyset\\ -\,\text{파고든 깊이} & \text{그 밖}\end{cases}\ \ \ge\ \epsilon_{gap},\qquad h_{X_i\ominus X_j}(u) = h_{X_i}(u) + h_{X_j}(-u)$$
+$$\text{상자 벽 (안쪽 } [0,L_b]\times[0,W_b]\times[0,H_b]\text{)}:\quad h_{X_i}(\pm e_x) \le \{L_b,\ 0\},\ \ h_{X_i}(\pm e_y)\le\{W_b,\ 0\},\ \ h_{X_i}(-e_z) = 0\ (\text{바닥}) \text{ 또는 지지},\ \ h_{X_i}(e_z)\le H_b$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr>
+<tr><td class="k">\(\Phi_{ij},\ \mathrm{sd}\)</td><td>두 물건의 부호 거리 (떨어지면 +, 겹치면 −)</td><td class="u">mm</td><td>GJK · EPA</td></tr>
+<tr><td class="k">\(\epsilon_{gap}\)</td><td>물건 사이 최소 틈 (실측 오차 몫)</td><td class="u">mm</td><td>1 [제안]</td></tr>
+<tr><td class="k">\(X_i\ominus X_j\)</td><td>민코프스키 차 \(\{x - y\}\). 지지 함수는 두 지지 함수의 합</td><td class="u"></td><td></td></tr>
+<tr><td class="k">\(e_x, e_y, e_z\)</td><td>상자 안쪽 좌표 축 단위벡터</td><td class="u"></td><td></td></tr>
+<tr><td class="k">\(L_b, W_b, H_b\)</td><td>상자 안쪽 길이 · 폭 · 높이 (B001 211 × 180 × 90, B002 260 × 170 × 150, B003 340 × 245 × 100)</td><td class="u">mm</td><td>Box</td></tr>
+</table></details>
+<p class="why">원 – 원, 원 – 다각형 같은 닫힌 식도 이 식의 특수한 경우입니다. 예: 세운 원통 둘이 같은 높이에 있으면 \(\Phi = \lVert c_i - c_j\rVert_{xy} - (r_i + r_j)\). 누운 원통 둘이 나란하면 축 사이 거리 \(- (r_i + r_j)\). 계산 라이브러리: <code>libccd</code> · <code>hpp-fcl/coal</code> · MuJoCo 자체 충돌 (§20 시뮬레이터와 같은 형상을 그대로 씀).</p>
+<h3>8.3 지지 · 안정</h3>
+<p>Phase 1은 "겹친 사각형 넓이 × 채움 비율 ≥ 0.7"이었습니다. Phase 2는 세운 물건(상자형 · 세운 원통 · 육각)에 대해 실제 접촉 영역을 다각형 교집합으로 구하고, <b>무게중심이 접촉 영역 안</b>에 있는지까지 봅니다.</p>
+<div class="eq p">$$S_i = F_i \cap \bigcup_{j:\ |z_j + h_j - z_i|\le 0.5,\ \text{윗면 평평}} F_j,\qquad \frac{|S_i|}{|F_i|}\ge 0.7,\qquad \mathrm{dist}\big(g_i,\ \partial\,\mathrm{conv}(S_i)\big) \ge \delta_{st},\ \ g_i \in \mathrm{conv}(S_i)$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr><tr><td class="k">\(S_i\)</td><td>물건 \(i\) 바닥이 아래 물건 윗면(또는 상자 바닥)에 실제로 닿는 영역</td><td class="u">mm²</td><td></td></tr><tr><td class="k">\(F_i,\ F_j\)</td><td>세운 물건의 바닥 모양 = 윗면 모양 (지지 함수 입체를 바닥 높이에서 자른 단면)</td><td class="u"></td><td>§8.1 입체의 단면</td></tr><tr><td class="k">0.5</td><td>닿았다고 볼 높이 차</td><td class="u">mm</td><td></td></tr><tr><td class="k">\(\lvert\cdot\rvert\)</td><td>넓이</td><td class="u">mm²</td><td></td></tr><tr><td class="k">0.7</td><td>최소 지지 비율</td><td class="u"></td><td>Phase 1 <code>min_support_ratio</code> 와 같은 값</td></tr><tr><td class="k">\(g_i\)</td><td>물건 \(i\) 무게중심을 바닥에 내린 점</td><td class="u">mm</td><td>Product.com_mm 을 자세에 맞춰 돌림</td></tr><tr><td class="k">\(\mathrm{conv}\)</td><td>볼록 껍질 (닿는 영역을 고무줄로 감싼 모양)</td><td class="u"></td><td></td></tr><tr><td class="k">\(\delta_{st}\)</td><td>무게중심이 지지 영역 경계에서 떨어져야 할 거리</td><td class="u">mm</td><td>5 [제안]</td></tr><tr><td class="k">\(N\)</td><td>(넓이 계산용) 원을 바꿔 쓸 정다각형 꼭짓점 수</td><td class="u">개</td><td>64</td></tr></table></details>
+<p class="why">누운 원통은 면이 아니라 <b>선</b>(바닥과 닿는 모선)으로 받쳐지므로 이 식 대신 §8.4 굴림 방지로 안정을 봅니다. 원판은 넓이 계산에서만 정\(N\)각형으로 바꿉니다. 내접 \(N\)각형의 넓이 오차는 \(r^2\big(\pi - \tfrac N2\sin\tfrac{2\pi}{N}\big)\)이고, \(N=64\)이면 0.16%입니다. \(g_i\) = DB <code>com_mm</code>을 자세에 맞춰 돌린 무게중심의 바닥 투영.</p>
+
+<h3>8.4 형태별 추가 제약</h3>
+<div class="eq p">$$\text{(굴림 방지) 누운 원통 } i:\ \ \text{구르는 방향 } \pm n^{roll}_i \text{ 양쪽에 벽 또는 높이} \ge r_i \text{인 물건이 간격} \le g_{roll}$$
+$$\text{(위 적재 금지) } j\ \text{가 누운 원통 · 비정형 · 취급주의} \Rightarrow S_i \cap F_j = \emptyset$$
+$$\text{(무거운 것 아래) } j\ \text{가 } i \text{ 를 받침} \Rightarrow m_i \le \kappa\,m_j\ \ (\text{또는 받침 하중 한도, 미정})$$
+$$\text{(높이) } z_i + h_i \le H_b$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr><tr><td class="k">\(n^{roll}_i\)</td><td>누운 원통이 구르는 방향 (축과 수평으로 직각)</td><td class="u"></td><td>자세에서 계산</td></tr><tr><td class="k">\(g_{roll}\)</td><td>옆 벽 · 물건과의 최대 간격 (이보다 벌어지면 굴러감)</td><td class="u">mm</td><td>미정</td></tr><tr><td class="k">\(m_i,\ m_j\)</td><td>위 · 받침 물건 무게</td><td class="u">g</td><td>Product.weight_g</td></tr><tr><td class="k">\(\kappa\)</td><td>받침보다 몇 배 무거운 것까지 올려도 되는지</td><td class="u"></td><td>미정</td></tr><tr><td class="k">\(z_i + h_i,\ H_b\)</td><td>물건 윗면 높이, 상자 안쪽 높이 (B001 90 · B002 150 · B003 100)</td><td class="u">mm</td><td>Box</td></tr></table></details>
+
+<div class="note"><b>그리퍼 여유는 적재 계획에서 보지 않습니다</b> (2026-11-30 사용자): 손가락 자리 · 쥘 수 있는 폭 · 벌림 여유 · 밀어 넣기는 제약에서 뺍니다. 물건 사이 틈은 실측 오차 몫 \(\epsilon_{gap}\) (§8.2) 만 둡니다. 쥐기 · 놓기는 제어 (RL, §13 ~ §19) 가 맡고, 정책이 놓지 못한 자리는 다시 인식 → 재계획으로 처리합니다.</div>
+
+
+<!-- ======================================================= 9 -->
+<h2 id="obj">9. 적재: 목적 = 최소 상자 <span class="tag p">계획</span></h2>
+<p>상자 종류 \(t\in\{B001,B002,B003\}\), 쓰는 상자 \(b = 1..K\)에 종류 \(t_b\)를 고르고, 물건 \(i\)를 상자 \(\beta_i\)에 배정합니다. 목적은 <b>사전식(lexicographic) 최소</b>입니다. 동작 시간은 계획에 넣지 않습니다.</p>
+<div class="eq p">$$\operatorname{lex\,min}_{\;K,\ t_{1..K},\ \beta,\ (c,\psi,z,\text{자세})}\ \Big(\ \underbrace{K}_{\text{① 상자 수}},\ \ \underbrace{\textstyle\sum_{b} V_{t_b}}_{\text{② 상자 부피 합}},\ \ \underbrace{\tfrac{1}{M}\textstyle\sum_i m_i\,\bar z_i}_{\text{③ 무게중심 높이}},\ \ \underbrace{-\min_i \mathrm{margin}_i}_{\text{④ 안정 여유}}\ \Big)$$
+$$\text{s.t. 상자마다 §8 제약 전부}$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr><tr><td class="k">\(K\)</td><td>쓰는 상자 수</td><td class="u">개</td><td></td></tr><tr><td class="k">\(b,\ t_b\)</td><td>상자 번호 1 ~ \(K\), 그 상자의 종류 (B001 · B002 · B003)</td><td class="u"></td><td>Box</td></tr><tr><td class="k">\(\beta_i\)</td><td>물건 \(i\) 가 들어갈 상자 번호</td><td class="u"></td><td></td></tr><tr><td class="k">\((c,\psi,z,\text{자세})\)</td><td>물건마다 바닥 중심 · 회전 · 바닥 높이 · 자세(세움 · 누움 · 상자형 위 축)</td><td class="u">mm, rad</td><td></td></tr><tr><td class="k">\(V_t\)</td><td>종류 \(t\) 의 안쪽 부피</td><td class="u">mm³</td><td>B001 3.42 L · B002 6.63 L · B003 8.33 L</td></tr><tr><td class="k">\(M\)</td><td>전체 무게 \(\sum_i m_i\)</td><td class="u">g</td><td></td></tr><tr><td class="k">\(\bar z_i\)</td><td>물건 \(i\) 무게중심 높이 (상자 바닥 기준)</td><td class="u">mm</td><td></td></tr><tr><td class="k">\(\mathrm{margin}_i\)</td><td>무게중심에서 지지 영역 경계까지 거리 (§8.3)</td><td class="u">mm</td><td></td></tr><tr><td class="k">lex min</td><td>앞 항이 같을 때만 다음 항을 비교 (가중치 합이 아님)</td><td class="u"></td><td></td></tr></table></details>
+<p class="why">① 한 상자에 다 들어가면 \(K=1\)이고, ②가 "그중 가장 작은 상자" = Phase 1의 상자 자동 선택과 같습니다. 다 안 들어가면 상자 수를 늘립니다 (Phase 1은 남은 물건을 다음 상자로 넘기는 탐욕 방식). ③은 Phase 2 "무거운 것 아래"의 연속판, ④는 같은 무게중심이면 더 안정한 배치를 고르게 합니다. 바닥 덮기 · 시간 항은 없습니다.</p>
+
+<!-- ======================================================= 10 -->
+<h2 id="search">10. 적재: 풀이 (세 구현의 장점 합치기) <span class="tag p">계획</span></h2>
+<p>세 구현에서 잘 되는 부분만 모읍니다: plan-agents (<code>ws/src/plan-agents/test</code>, 규칙 · 하네스 · 평가), packing_planner (Phase 1 분기 한정), 이 문서 (형태 그대로 · 하한). <b>LLM 은 쓰지 않습니다</b> (10.1 측정: 34 경우 모두 규칙 baseline 과 결정이 같고, 평균 +21 초 · 12.6 만 토큰).</p>
+
+<h3>10.1 측정: 지금 어디서 시간이 드나</h3>
+<table>
+<tr><th>측정 (2026-11-30, plan-agents)</th><th>결과</th></tr>
+<tr><td>LLM vs 규칙 baseline (<code>runs/eval_20261129_102415</code>, 34 경우)</td><td class="n">결정 같음 34 / 34 · LLM 평균 45.0 s vs 24.0 s · 평균 125,749 토큰 · tool 20.5 회</td></tr>
+<tr><td>순서 최적화 (부분집합 DP) 절약</td><td class="n">예상 동작 시간의 평균 0.59 % · 최대 2.0 s</td></tr>
+<tr><td>계획 계산 시간 (baseline, 26 장면)</td><td class="n">중앙값 0.4 s · 10 s 넘는 장면 12 개 · 최대 268 s (s26)</td></tr>
+<tr><td>s1_four 프로파일</td><td class="n"><code>rule_search</code> 가 99 % · <code>check_placement</code> 8,700 만 번 · 후보를 전부 만든 뒤 앞 10 개만 씀</td></tr>
+</table>
+<p><b>상자별로 어디서 시간이 드나</b> (느린 12 장면, 상자마다 <code>try_pack</code> 시간 · 결과, 2026-11-30)</p>
+<table><tr><th>장면</th><th>물건</th><th>1호</th><th>2호</th><th>2-1호</th></tr>
+<tr><td>s1_four</td><td class="n">4</td><td class="n">0.09 ms · 치수/부피 탈락</td><td class="n" style="font-weight:600">83.8 s · 들어감</td><td class="n" style="font-weight:600">17.1 s · 안 됨</td></tr>
+<tr><td>s5_too_many</td><td class="n">6</td><td class="n">0.1 ms · 치수/부피 탈락</td><td class="n" style="font-weight:600">15.9 s · 안 됨</td><td class="n" style="font-weight:600">16.3 s · 안 됨</td></tr>
+<tr><td>s6_cold_mix</td><td class="n">4</td><td class="n" style="font-weight:600">45.4 s · 안 됨</td><td class="n">1.8 s · 들어감</td><td class="n">0.1 s · 들어감</td></tr>
+<tr><td>s8_two_valuables</td><td class="n">4</td><td class="n" style="font-weight:600">23.0 s · 들어감</td><td class="n">4.6 s · 들어감</td><td class="n">0.2 s · 들어감</td></tr>
+<tr><td>s10_all_rules</td><td class="n">4</td><td class="n">0.06 ms · 치수/부피 탈락</td><td class="n" style="font-weight:600">34.6 s · 조건 때문에 안 됨</td><td class="n">0.1 s · 들어감</td></tr>
+<tr><td>s12_hex</td><td class="n">4</td><td class="n">0.07 ms · 치수/부피 탈락</td><td class="n" style="font-weight:600">107.7 s · 안 됨</td><td class="n">0.06 ms · 치수/부피 탈락</td></tr>
+<tr><td>s17_blocks_eight</td><td class="n">8</td><td class="n" style="font-weight:600">47.7 s · 안 됨</td><td class="n">0.9 s · 들어감</td><td class="n">1.9 s · 들어감</td></tr>
+<tr><td>s19_blocks_conflict</td><td class="n">6</td><td class="n" style="font-weight:600">118.3 s · 조건 때문에 안 됨</td><td class="n">1.3 s · 들어감</td><td class="n">0.6 s · 들어감</td></tr>
+<tr><td>s21_fill_overflow</td><td class="n">9</td><td class="n" style="font-weight:600">54.6 s · 안 됨</td><td class="n">0.0 s · 들어감</td><td class="n">0.0 s · 들어감</td></tr>
+<tr><td>s23_fill_conflict</td><td class="n">8</td><td class="n" style="font-weight:600">25.1 s · 들어감</td><td class="n" style="font-weight:600">13.1 s · 들어감</td><td class="n">0.9 s · 들어감</td></tr>
+<tr><td>s25_overflow_blocks</td><td class="n">20</td><td class="n">0.15 ms · 치수/부피 탈락</td><td class="n" style="font-weight:600">31.0 s · 안 됨</td><td class="n" style="font-weight:600">22.0 s · 안 됨</td></tr>
+<tr><td>s26_overflow_mixed</td><td class="n">20</td><td class="n">0.15 ms · 치수/부피 탈락</td><td class="n" style="font-weight:600">31.0 s · 안 됨</td><td class="n" style="font-weight:600">32.1 s · 안 됨</td></tr>
+</table>
+<div class="note"><b>정정</b>: 앞서 "s1_four 는 1호가 안 된다는 증명에 시간을 거의 다 쓴다"고 했는데 틀렸습니다. 1호는 치수 검사로 0.09 ms 에 탈락하고, 83.8 s 는 <b>들어가는 2호 안에서 조건을 지키는 배치를 찾는 데</b> 씁니다. 시간이 드는 곳은 두 가지입니다: (가) 되는 상자에서 조건 배치 찾기 (s1 · s8 · s23), (나) 조건 때문에 안 되는 상자를 끝까지 확인 (s6 · s17 · s19 · s21 · s12 · s5 · s25 · s26). 하한은 (나) 중 물리적으로 안 되는 경우만 줄이고, 나머지는 탐색 자체가 빨라져야 합니다 (10.5).</div>
+
+
+<h3>10.2 풀이 순서</h3>
+<figure>
+<svg class="fl" viewBox="0 0 980 250" width="100%" role="img" aria-label="풀이 순서">
+  <rect class="box bd" x="10" y="20" width="160" height="90" rx="8"/><text class="t" x="90" y="48" text-anchor="middle">⓪ 저장된 답</text><text class="s" x="90" y="68" text-anchor="middle">상품별 개수 + 규칙</text><text class="s" x="90" y="84" text-anchor="middle">→ DB 에 있으면 끝</text>
+  <rect class="box bp" x="200" y="20" width="160" height="90" rx="8"/><text class="t" x="280" y="48" text-anchor="middle">① 하한</text><text class="s" x="280" y="68" text-anchor="middle">B0 ~ B4 · R2</text><text class="s" x="280" y="84" text-anchor="middle">수 μs ~ ms, 탈락</text>
+  <rect class="box bp" x="390" y="20" width="160" height="90" rx="8"/><text class="t" x="470" y="48" text-anchor="middle">② 빠른 첫 답</text><text class="s" x="470" y="68" text-anchor="middle">EMS 여러 순서</text><text class="s" x="470" y="84" text-anchor="middle">+ 형태 후보 · 조건 순서</text>
+  <rect class="box bp" x="580" y="20" width="180" height="90" rx="8"/><text class="t" x="670" y="48" text-anchor="middle">③ 분기 한정</text><text class="s" x="670" y="68" text-anchor="middle">lex-min · 조건 가지치기</text><text class="s" x="670" y="84" text-anchor="middle">대칭 제거 · 지연 후보</text>
+  <rect class="box bd" x="790" y="20" width="180" height="90" rx="8"/><text class="t" x="880" y="48" text-anchor="middle">⑤ 저장</text><text class="s" x="880" y="68" text-anchor="middle">답 · 모름 · 시간</text><text class="s" x="880" y="84" text-anchor="middle">→ ⓪ 이 다음에 씀</text>
+  <rect class="box" x="200" y="150" width="560" height="70" rx="8"/><text class="t" x="480" y="178" text-anchor="middle">④ 상자 종류 병렬: 1호 · 2호 · 2-1호를 동시에 (프로세스 3 개)</text><text class="s" x="480" y="198" text-anchor="middle">작은 상자 답이 나오면 큰 상자 탐색 중단 · 한도 넘으면 "모름" 기록 후 다음 상자 답 사용</text>
+  <path class="a" d="M170,65 L198,65"/><path class="a" d="M360,65 L388,65"/><path class="a" d="M550,65 L578,65"/><path class="a" d="M760,65 L788,65"/>
+  <path class="a loop" d="M280,110 L280,148"/><path class="a loop" d="M670,148 L670,112"/>
+</svg>
+<figcaption>①에서 걸러진 상자는 ② · ③을 아예 돌지 않습니다. ② 첫 답의 목적값이 ③의 상한(이보다 나쁜 가지는 자름)이 됩니다.</figcaption>
+</figure>
+<table>
+<tr><th>단계</th><th>가져온 곳</th><th>바꾸는 점</th></tr>
+<tr><td>⓪ 저장된 답</td><td>plan-agents 결과 캐시 (메모리)</td><td>키 = (상품별 개수, 규칙 설정, 상자 목록) → MongoDB <code>PlanCache</code>. 같은 주문이 다시 오면 계산 0. 작업대 자세(세움 · 누움)가 다르면 다른 키</td></tr>
+<tr><td>① 하한</td><td>plan-agents <code>quick_reject</code> (치수 · 부피) + 이 문서 \(K_{LB}\)</td><td>B2 ~ B4 (바닥 × 층 · 가운데 기둥 · 가운데 단면) · R2 (차가운 것 아래) 추가, 상자마다 따로</td></tr>
+<tr><td>② 빠른 첫 답</td><td>plan-agents EMS 정렬 3 × 배치 기준 3 + 조건 순서 (차가운 것 → 무거운 것 → 귀중품 마지막)</td><td>원 · 육각 · 누운 원통 닿는 자리 후보 (10.4) 추가, 첫 답 하나만 나오면 바로 ③ 으로</td></tr>
+<tr><td>③ 분기 한정</td><td>packing_planner 하한 · 시간 상한 + plan-agents 조건 즉시 가지치기 · 같은 상품 대칭 제거 · 확인 횟수 한도</td><td>목적 = lex-min (§9), 후보를 전부 만들지 않고 좋은 순서로 하나씩 (10.5)</td></tr>
+<tr><td>④ 병렬</td><td>새로 (CPU 16 코어)</td><td>상자 3 종 동시. 지금은 작은 상자부터 차례로 → 앞 상자가 오래 걸리면 뒤 상자도 기다림</td></tr>
+<tr><td>⑤ 저장 · 평가</td><td>plan-agents eval (고장 주입 · 비교표 · 3D 뷰어)</td><td>지표에 계산 시간 · "모름" 비율 · 하한 탈락 수 추가. SimRobot 은 나중에 MuJoCo (§20) 로</td></tr>
+<tr><td>순서 · 시간</td><td>plan-agents 순서 DP (효과 0.6 %)</td><td>계획은 선후 DAG 만 (§12). 시간은 제어 (§13 ~ §19) 가 고정 비용(이동 · 경유점 · 세우기) 쪽에서 줄임</td></tr>
+</table>
+
+<h3>10.3 하한: 상자 안 되는 것 미리 쳐내기</h3>
+<p>모두 "이 조건을 넘으면 <b>어떤 배치로도</b> 안 들어간다"는 필요조건이라, 걸리면 그 상자는 탐색 없이 버려도 답을 놓치지 않습니다. 물건 \(i\)의 허용 자세 집합을 \(\mathcal O_i\) (상자에 들어가는 자세만), 자세 \(o\)의 수평 두 길이 · 높이를 \((a_o, b_o, h_o)\)로 씁니다. 상자 안쪽은 측정 여유를 뺀 \(L = L_t - 2\,\mathrm{tol},\ W = W_t - 2\,\mathrm{tol},\ H = H_t - \mathrm{hm}\).</p>
+<div class="eq p">$$\textbf{B0 치수:}\ \ \mathcal O_i = \{o: a_o\le L,\ b_o\le W,\ h_o\le H\} = \emptyset \Rightarrow \text{탈락}\qquad
+\textbf{B1 부피:}\ \ \sum_i v_i > L W H \Rightarrow \text{탈락}$$
+$$\textbf{B2 바닥}\times\textbf{층:}\ \ \sum_i \min_{o\in\mathcal O_i} a_o b_o > L W\, n_t,\qquad n_t = \max\Big\{k : \sum_{j=1}^{k} h_{(j)} \le H\Big\},\ \ h_{(1)}\le h_{(2)}\le\cdots,\ \ h_i = \min_{o\in\mathcal O_i} h_o$$
+$$\textbf{B3 가운데 기둥:}\ \ \mathcal C = \{i : \forall o\in\mathcal O_i,\ a_o > \tfrac L2 \wedge b_o > \tfrac W2\},\qquad \sum_{i\in\mathcal C} h_i > H \Rightarrow \text{탈락}$$
+$$\textbf{B4 가운데 단면:}\ \ \mathcal X = \{i : \forall o\in\mathcal O_i,\ a_o > \tfrac L2\},\qquad \sum_{i\in\mathcal X} \min_{o} b_o h_o > W H \Rightarrow \text{탈락}\ \ (y \text{ 방향도 같게})$$
+$$\textbf{B5 투영 부피 (형태 그대로, 아직 구현 안 함):}\ \ \sum_i \min_{o} |P_{xy}(X_i^o)|\cdot h_o > L W H\ \ (\text{누운 원통: } 2r\ell \cdot 2r = 4r^2\ell > \pi r^2 \ell)$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr>
+<tr><td class="k">\(\mathcal O_i\)</td><td>물건 \(i\) 가 이 상자에 들어가는 자세 (세우기 허용이면 6 가지, 아니면 수평 회전 2 가지)</td><td class="u"></td><td>DB 크기 · allow_tipping</td></tr>
+<tr><td class="k">\(a_o, b_o, h_o\)</td><td>자세 \(o\) 의 상자 긴 변 방향 · 짧은 변 방향 길이 · 높이</td><td class="u">mm</td><td></td></tr>
+<tr><td class="k">\(\mathrm{tol},\ \mathrm{hm}\)</td><td>수평 측정 여유, 높이 여유</td><td class="u">mm</td><td>6 · 6 (plan-agents config)</td></tr>
+<tr><td class="k">\(v_i\)</td><td>물건 부피 (형태 그대로면 실제 부피)</td><td class="u">mm³</td><td></td></tr>
+<tr><td class="k">\(n_t\)</td><td>한 수직선 위에 겹칠 수 있는 물건 수의 상한: 낮은 물건부터 쌓아 \(H\) 를 넘기 직전 개수</td><td class="u">개</td><td>(예전 \(\lfloor H/h_{\min}\rfloor\) 보다 정확)</td></tr>
+<tr><td class="k">\(\mathcal C\)</td><td>어떻게 놓아도 상자 한가운데 수직선을 지나는 큰 물건들 (가로 · 세로가 모두 절반 넘음) → 서로 위아래로만 놓임</td><td class="u"></td><td></td></tr>
+<tr><td class="k">\(\mathcal X\)</td><td>어떻게 놓아도 \(x = L/2\) 단면을 지나는 긴 물건들 → 그 단면 \(W\times H\) 를 나눠 씀</td><td class="u"></td><td></td></tr>
+<tr><td class="k">\(P_{xy}(X)\)</td><td>입체를 위에서 본 그림자 (그 위아래로는 다른 물건이 같은 기둥을 못 씀)</td><td class="u">mm²</td><td>§8.1 입체</td></tr>
+</table></details>
+<div class="eq p">$$\textbf{R2 차가운 것 아래:}\ \ \sum_{i\in\text{차가움}} \min_o a_o b_o \le L W\, n^{cold}_t\ \ \text{이고}\ \ \text{바닥 } \sum_{i} \min_o a_ob_o\,[\,i \text{ 가 바닥에 있어야 함}\,] \le L W$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr>
+<tr><td class="k">R2</td><td>차가운 물건은 바닥이나 차가운 물건 위에만 → 차가운 물건만으로 쌓을 수 있는 층 수 \(n^{cold}_t\) (B2 식을 차가운 물건 높이로) 안에 들어가야 함</td><td class="u"></td><td>rules.cold_bottom</td></tr>
+</table></details>
+<div class="note"><b>측정</b> (26 장면 · 상자 3 종): 물리적으로 안 되는 상자 19 개 중 하한이 11 개를 거름. 모두 B0 · B1 (지금 <code>quick_reject</code> 와 같은 것) 이고, B2 ~ B4 가 더 거른 것은 이 장면들에서는 0 개입니다 (물건이 작아 층 · 단면 제한에 안 걸림). 계산은 장면당 76 ~ 2,135 μs. fastpack 실행에서는 상자 판정 47 번 중 14 번을 하한으로 끝냈습니다. 하한은 <b>틀리지 않는</b> 가지치기라 그대로 두고, 남은 시간은 탐색 쪽에서 줄입니다.</div>
+<p><b>상자 수 하한</b> (여러 상자가 필요할 때)</p>
+
+<div class="eq p">$$K \ \ge\ K_{LB} = \max\Big(\Big\lceil \frac{\sum_i v_i}{V_{\max}} \Big\rceil,\ \Big\lceil\frac{\sum_i |F_i^{\min}|}{\max_t L_tW_t\cdot n^{layer}_{\max}}\Big\rceil,\ \big|\{\text{서로 같은 상자에 못 넣는 쌍의 최대 클리크}\}\big|\Big)$$
+$$\text{상자 종류 } t \text{ 탈락: } \exists i\ \forall\text{자세}:\ h_i > H_t\ \vee\ F_i \not\subset [0,L_t]\times[0,W_t]$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr><tr><td class="k">\(K_{LB}\)</td><td>필요한 상자 수의 하한 (이보다 적게는 절대 안 됨)</td><td class="u">개</td><td></td></tr><tr><td class="k">\(v_i\)</td><td>물건 실제 부피 (원통 \(\pi r^2 H\), 육각 \(\tfrac{\sqrt3}{2}s^2 H\), 상자 \(LWH\))</td><td class="u">mm³</td><td></td></tr><tr><td class="k">\(V_{\max}\)</td><td>가장 큰 상자 부피 (B003)</td><td class="u">mm³</td><td></td></tr><tr><td class="k">\(\lvert F_i^{\min}\rvert\)</td><td>물건 \(i\) 의 자세 중 가장 작은 바닥 넓이</td><td class="u">mm²</td><td></td></tr><tr><td class="k">\(n^{layer}_{\max}\)</td><td>쌓을 수 있는 층 수 상한 = ⌊상자 높이 / 가장 낮은 물건 높이⌋</td><td class="u">층</td><td></td></tr><tr><td class="k">클리크</td><td>같은 상자에 못 넣는 쌍(온도 충돌 등)을 선으로 이은 그래프에서, 모두 서로 이어진 묶음. 그 크기만큼 상자가 필요</td><td class="u">개</td><td></td></tr><tr><td class="k">\(h_i,\ H_t,\ L_t,\ W_t\)</td><td>물건 높이, 상자 종류 \(t\) 의 안쪽 높이 · 길이 · 폭</td><td class="u">mm</td><td></td></tr></table></details>
+<p class="why">\(v_i\)는 실제 부피 (원통 \(\pi r^2 H\), 육각 \(\tfrac{\sqrt3}{2}s^2H\)). 둘러싼 상자 부피보다 작아서 하한이 더 정확해집니다.</p>
+
+
+
+<h3>10.4 후보 위치: 닿는 자리 (일반화 극점)</h3>
+
+<p>최적 배치에서는 물건을 더 밀 수 없을 때까지 밀어 둘 수 있으므로, 각 물건은 벽이나 다른 물건 둘 이상에 <b>닿아 있다</b>고 볼 수 있습니다. 그래서 후보를 "두 개에 동시에 닿는 자리"로 만듭니다. 원은 닫힌 식이 있습니다.</p>
+<div class="eq p">$$\text{두 벽 (모서리):}\quad c = (r, r),\ (L_b - r, r),\ \dots$$
+$$\text{벽 } x = 0 \text{ + 원 } j:\quad c_x = r,\quad c_y = c_{j,y} \pm \sqrt{(r + r_j)^2 - (r - c_{j,x})^2}$$
+$$\text{원 } j \text{ + 원 } k:\quad c \in \mathcal C(c_j, r+r_j)\cap\mathcal C(c_k, r + r_k):\quad
+c = c_j + \alpha\,\hat u \pm \beta\,\hat u^{\perp},\ \ \alpha = \frac{d^2 + \rho_j^2 - \rho_k^2}{2d},\ \ \beta = \sqrt{\rho_j^2-\alpha^2}$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr><tr><td class="k">\(r\)</td><td>새로 넣을 원 반지름</td><td class="u">mm</td><td></td></tr><tr><td class="k">\(c_j,\ r_j\)</td><td>이미 놓인 원 \(j\) 의 중심 · 반지름</td><td class="u">mm</td><td></td></tr><tr><td class="k">\(\rho_j = r + r_j\)</td><td>새 원 중심이 원 \(j\) 에서 떨어져야 할 거리 (닿을 때)</td><td class="u">mm</td><td></td></tr><tr><td class="k">\(\mathcal C(c, \rho)\)</td><td>중심 \(c\), 반지름 \(\rho\) 인 원 (후보 중심이 놓일 곳)</td><td class="u"></td><td></td></tr><tr><td class="k">\(d,\ \hat u,\ \hat u^\perp\)</td><td>두 원 중심 거리, 그 방향 단위벡터, 그것을 90° 돌린 벡터</td><td class="u">mm, —</td><td></td></tr><tr><td class="k">\(\alpha,\ \beta\)</td><td>(이 식에서만) 교점까지 \(\hat u\) 방향 · \(\hat u^\perp\) 방향 거리. \(\beta\) 가 허수면 두 원이 안 만나 후보 없음</td><td class="u">mm</td><td></td></tr><tr><td class="k">\(L_b\)</td><td>상자 안쪽 길이</td><td class="u">mm</td><td></td></tr></table></details>
+<p class="why">\(\rho_j = r + r_j,\ d = \lVert c_k - c_j\rVert,\ \hat u = (c_k - c_j)/d\). 원 + 사각형 변, 원 + 육각형 변은 "변에서 \(r\)만큼 띄운 평행선"과 위 원의 교점입니다. 다각형은 Phase 1 EMS 모서리에, 이웃 변과 면을 맞대는 각도(\(\psi_i = \psi_j + k\pi/3\) 등)를 더합니다. <b>엇갈린(육각) 원 배열은 "원 + 원" 후보에서 저절로 나옵니다</b> (§11).</p>
+
+<p><b>누운 원통 후보</b>: 축 높이 = \(r\) (바닥에 닿음), 축과 벽 거리 = \(r\), 나란한 누운 원통과 축 거리 = \(r_i + r_j\), 세운 물건 옆면과 거리 = \(r\) 인 자리. 모두 §8.2 GJK 거리 = 0 인 자리라 같은 검사로 확인합니다.</p>
+
+
+
+<h3>10.5 분기 한정: 후보를 하나씩 꺼내기</h3>
+<ol>
+<li><b>순서</b>: 조건 순서 (차가운 것 → 무거운 것 → 큰 것 → 귀중품 마지막) 로 물건을 고릅니다. 같은 상품은 순서만 다른 가지를 한 번만 봅니다 (plan-agents <code>seen_seq</code>).</li>
+<li><b>지연 후보</b>: 지금 plan-agents 는 물건 하나마다 후보 자리를 <b>모두</b> 만들고 정렬한 뒤 앞 10 개만 씁니다 (s1_four: <code>check_placement</code> 8,700 만 번). 후보를 (높이, 벽 · 같은 묶음까지 거리) 순 우선순위 큐로 만들고, <b>검사는 꺼낼 때만</b> 합니다. 가지 10 개를 채우면 나머지는 검사하지 않습니다.</li>
+<li><b>조건 즉시 가지치기</b>: 놓는 순간 조건(온도 · 차가운 것 아래 · 무거운 것 아래 · 귀중품 위)을 어기면 그 가지를 버립니다. 이 조건들은 물건을 더 놓아도 풀리지 않으므로 답을 놓치지 않습니다 (plan-agents 와 같음).</li>
+<li><b>목적</b>: 상자 수 · 부피는 상자를 정하면 고정이므로, 상자 하나 안에서는 <b>처음 찾은 배치</b>를 씁니다 (무게중심 · 안정 여유로 더 다듬는 것은 다음 단계).</li>
+<li><b>한도</b>: 확인 횟수(같은 입력이면 같은 결과) + 시간 상한 (안전장치). 넘으면 그 상자는 "모름" 으로 기록하고 다음 상자 답을 씁니다.</li>
+<li><b>전치표</b>: 놓인 (상품, 자리, 자세) 집합이 같은 부분 배치는 한 번만 봅니다. 놓는 순서만 다른 가지가 여기서 하나가 됩니다 (순열을 처음부터 다시 도는 plan-agents 와 다른 점).</li>
+<li><b>그리퍼 여유 없음</b>: 쥐는 방향마다 같은 자리를 다시 검사하던 것과 손가락 자리 계산을 뺍니다.</li>
+</ol>
+
+<h3>10.6 결과: fastpack (<code>ws/src/plan-agents/test/fastpack/</code>)</h3>
+<p>위 ⓪ ~ ⑤ 를 구현해 plan-agents eval 장면 26 개로 지금 baseline 과 비교했습니다 (2026-11-30, 상자 하나 한도 5 s, 병렬 3 프로세스, 그리퍼 여유 없음). 실행: <code>cd ws/src/plan-agents/test &amp;&amp; python3 -m fastpack.bench</code></p>
+<table>
+<tr><th>지표</th><th>baseline (지금)</th><th>fastpack</th></tr>
+<tr><td>계산 시간 합 · 최대</td><td class="n">766.8 s · 268.2 s</td><td class="n">24.4 s · 6.5 s</td></tr>
+<tr><td>상자 결정</td><td>기준</td><td>같음 21 · 더 작음 5 · 더 큼 0</td></tr>
+<tr><td>최종 검사 (<code>check_placement</code> + <code>check_rules</code>)</td><td>통과</td><td>26 / 26 통과</td></tr>
+<tr><td>"모름" (한도 안에 못 정한 상자)</td><td>— (못 찾으면 안 된다고 봄)</td><td>7 번 · 6 장면 → 더 큰 상자 답 사용</td></tr>
+</table>
+<div class="chart" id="c_fp"></div>
+<details><summary>장면별 표</summary><table><tr><th>장면</th><th>물건</th><th>baseline 상자</th><th>fastpack 상자</th><th>비교</th><th>baseline 초</th><th>fastpack 초</th><th>모름</th></tr>
+<tr><td>s1_four</td><td class="n">4</td><td class="n">2</td><td class="n">2</td><td>같음</td><td class="n">77.1</td><td class="n">0.17</td><td>-</td></tr>
+<tr><td>s2_pepero_jelly</td><td class="n">2</td><td class="n">1</td><td class="n">1</td><td>같음</td><td class="n">0</td><td class="n">0.01</td><td>-</td></tr>
+<tr><td>s3_oreo_jelly2</td><td class="n">3</td><td class="n">2</td><td class="n">2</td><td>같음</td><td class="n">0</td><td class="n">0.01</td><td>-</td></tr>
+<tr><td>s4_pepero2_jelly2</td><td class="n">4</td><td class="n">1</td><td class="n">1</td><td>같음</td><td class="n">0.1</td><td class="n">0.01</td><td>-</td></tr>
+<tr><td>s5_too_many</td><td class="n">6</td><td class="n">2-1+2</td><td class="n">2-1+2</td><td>같음</td><td class="n">37.1</td><td class="n">6.48</td><td>2, 2-1</td></tr>
+<tr><td>s6_cold_mix</td><td class="n">4</td><td class="n">2</td><td class="n">1</td><td>더 작음</td><td class="n">26.7</td><td class="n">0.02</td><td>-</td></tr>
+<tr><td>s7_valuable</td><td class="n">4</td><td class="n">2</td><td class="n">2</td><td>같음</td><td class="n">0.9</td><td class="n">0.07</td><td>-</td></tr>
+<tr><td>s8_two_valuables</td><td class="n">4</td><td class="n">1</td><td class="n">1</td><td>같음</td><td class="n">13.5</td><td class="n">0.02</td><td>-</td></tr>
+<tr><td>s9_cold_vs_heavy</td><td class="n">3</td><td class="n">2</td><td class="n">2</td><td>같음</td><td class="n">0</td><td class="n">0.01</td><td>-</td></tr>
+<tr><td>s10_all_rules</td><td class="n">4</td><td class="n">2-1</td><td class="n">2-1</td><td>같음</td><td class="n">20.1</td><td class="n">0.38</td><td>2</td></tr>
+<tr><td>s11_cylinders</td><td class="n">4</td><td class="n">2</td><td class="n">2</td><td>같음</td><td class="n">1.6</td><td class="n">0.15</td><td>-</td></tr>
+<tr><td>s12_hex</td><td class="n">4</td><td class="n">2-1+2</td><td class="n">2-1+2</td><td>같음</td><td class="n">100.3</td><td class="n">1.12</td><td>2</td></tr>
+<tr><td>s13_mixed_shapes</td><td class="n">4</td><td class="n">2</td><td class="n">2</td><td>같음</td><td class="n">0.2</td><td class="n">0.02</td><td>-</td></tr>
+<tr><td>s14_blocks_temp</td><td class="n">4</td><td class="n">1</td><td class="n">1</td><td>같음</td><td class="n">0.1</td><td class="n">0.02</td><td>-</td></tr>
+<tr><td>s15_blocks_weight</td><td class="n">4</td><td class="n">1</td><td class="n">1</td><td>같음</td><td class="n">0.1</td><td class="n">0.02</td><td>-</td></tr>
+<tr><td>s16_blocks_four</td><td class="n">4</td><td class="n">1</td><td class="n">1</td><td>같음</td><td class="n">0.1</td><td class="n">0.02</td><td>-</td></tr>
+<tr><td>s17_blocks_eight</td><td class="n">8</td><td class="n">2</td><td class="n">1</td><td>더 작음</td><td class="n">28.1</td><td class="n">0.52</td><td>-</td></tr>
+<tr><td>s18_blocks_hot</td><td class="n">4</td><td class="n">1</td><td class="n">1</td><td>같음</td><td class="n">1.3</td><td class="n">0.02</td><td>-</td></tr>
+<tr><td>s19_blocks_conflict</td><td class="n">6</td><td class="n">2</td><td class="n">1</td><td>더 작음</td><td class="n">107</td><td class="n">0.12</td><td>-</td></tr>
+<tr><td>s20_fill_exact</td><td class="n">8</td><td class="n">1</td><td class="n">1</td><td>같음</td><td class="n">0.4</td><td class="n">0.01</td><td>-</td></tr>
+<tr><td>s21_fill_overflow</td><td class="n">9</td><td class="n">2</td><td class="n">2</td><td>같음</td><td class="n">31.2</td><td class="n">5.01</td><td>1</td></tr>
+<tr><td>s22_fill_layers</td><td class="n">8</td><td class="n">1</td><td class="n">1</td><td>같음</td><td class="n">0.5</td><td class="n">0.01</td><td>-</td></tr>
+<tr><td>s23_fill_conflict</td><td class="n">8</td><td class="n">1</td><td class="n">1</td><td>같음</td><td class="n">14.7</td><td class="n">0.13</td><td>-</td></tr>
+<tr><td>s24_fill_std_blocks</td><td class="n">6</td><td class="n">1</td><td class="n">1</td><td>같음</td><td class="n">0.2</td><td class="n">0.01</td><td>-</td></tr>
+<tr><td>s25_overflow_blocks</td><td class="n">20</td><td class="n">2-1+1</td><td class="n">2-1</td><td>더 작음</td><td class="n">37.3</td><td class="n">5.02</td><td>2</td></tr>
+<tr><td>s26_overflow_mixed</td><td class="n">20</td><td class="n">2-1+1</td><td class="n">2-1</td><td>더 작음</td><td class="n">268.2</td><td class="n">5.02</td><td>2</td></tr>
+</table></details>
+<p class="why"><b>더 작음 5 장면</b> (s6 · s17 · s19 · s25 · s26) 은 그리퍼 여유를 뺀 효과입니다. 예: s6 은 ice_box (y 6 ~ 91) 와 ice_bar (y 97 ~) 사이 틈이 측정 여유 6 mm 뿐이라 손가락 자리 10 mm 를 요구하던 baseline 에서는 안 되는 배치입니다. s25 · s26 은 물건 20 개가 2-1호 하나에 다 들어가 상자 2 개 → 1 개.</p>
+<p class="why"><b>남은 시간</b>: 대부분 "작은 상자가 '모름' 으로 끝날 때까지 한도 5 s 를 기다림" 입니다 (s25: 2-1호 답은 0.01 s 에 나왔지만 2호가 한도에 걸릴 때까지 대기). 병렬 효과는 이 장면들에서 작았습니다 (직렬 최대 8.7 s → 병렬 6.5 s). 줄이려면 ① 하한을 조건까지 넓히기, ② 한도를 상자 크기 차이에 따라 다르게, ③ 저장된 답(⓪) 재사용.</p>
+
+<!-- ======================================================= 11 -->
+<h2 id="ex">11. 예시: 세운 원통이 몇 개 들어가나 <span class="tag p">계획</span></h2>
+<p>원을 원 그대로 두면 §10.2 "닿는 자리" 후보가 줄 맞춘 배열과 엇갈린 배열을 모두 만들어 내고, 탐색은 더 많이 들어가는 쪽을 고릅니다. 아래는 지름 66 mm 캔 8개가 B002 바닥에 들어간 엇갈린 배열입니다.</p>
+<figure>
+<svg class="pk" viewBox="0 0 560 380" width="100%" style="max-width:560px" role="img" aria-label="엇갈린 배열 8개">
+  <g transform="translate(20,20) scale(2)">
+    <rect class="b" x="0" y="0" width="260" height="170"/>
+    <circle cx="33" cy="33" r="33"/><circle cx="33" cy="99" r="33"/>
+    <circle cx="90.2" cy="66" r="33"/><circle cx="90.2" cy="132" r="33"/>
+    <circle cx="147.3" cy="33" r="33"/><circle cx="147.3" cy="99" r="33"/>
+    <circle cx="204.5" cy="66" r="33"/><circle cx="204.5" cy="132" r="33"/>
+  </g>
+  <text x="20" y="372">B002 260 × 170, 지름 66: 8개 (열 간격 √(66² − 33²) = 57.2)</text>
+</svg>
+</figure>
+<div class="chart" id="c_count"></div>
+<p class="why">2026-11-30 계산: 세운 원통의 바닥 개수만 셉니다 (높이 제외). 값 = 줄 맞춘 배열과 엇갈린 배열(가로 · 세로) 중 많은 쪽 → 실제 최대 개수의 <b>하한</b>입니다. 지름이 조금만 커져도 계단처럼 떨어지므로, 실측 지름 오차 1 ~ 2 mm 가 상자 수를 바꿀 수 있습니다 (Product.tol_mm 이 필요한 이유).</p>
+
+<!-- ======================================================= 12 -->
+<h2 id="goal">12. 계획 출력 = RL 목표 <span class="tag p">계획</span> <span class="tag c">RL</span></h2>
+<p>적재 계획의 산출값을 그대로 정책의 목표로 씁니다. 물건 하나를 한 에피소드로 보고, 그 물건의 목표 \(g\)를 상태에 넣습니다 (목표 조건부 RL).</p>
+<div class="eq p">$$g^{(i)} = \Big(\ \underbrace{T^{pick}_i}_{\text{집을 물건 자세}},\ \ \underbrace{T^{place}_i}_{\text{놓을 자세 (계획)}},\ \ \underbrace{\sigma_i}_{\text{형태 · 크기 · 무게}},\ \ \underbrace{\epsilon_p,\ \epsilon_\psi}_{\text{허용 오차}}\ \Big),\qquad \pi = \text{선후 DAG } G \text{ 의 위상 정렬}$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr>
+<tr><td class="k">\(g^{(i)}\)</td><td>물건 \(i\) 에피소드의 목표 묶음</td><td class="u"></td><td>계획 → <code>/pack</code> goal</td></tr>
+<tr><td class="k">\(T^{pick}_i\)</td><td>작업대 위 물건 자세 (BASE, 4×4)</td><td class="u">mm</td><td>인지 §5 (ProductInstance)</td></tr>
+<tr><td class="k">\(T^{place}_i\)</td><td>상자 안 놓을 자세 = 계획 배치 \((c_i, R_i)\) 를 BASE 로 옮긴 것</td><td class="u">mm</td><td>§8 ~ §10 결과 + 상자 자리</td></tr>
+<tr><td class="k">\(\sigma_i\)</td><td>형태 종류 · 형태 치수 · 무게 · 무게중심</td><td class="u">mm, g</td><td>DB Product</td></tr>
+<tr><td class="k">\(\epsilon_p,\ \epsilon_\psi\)</td><td>놓기 성공으로 볼 위치 · 각 오차</td><td class="u">mm, deg</td><td>5 · 3 [제안]</td></tr>
+<tr><td class="k">\(\pi,\ G\)</td><td>(여기서만) 넣는 순서, 선후 그래프 (아래)</td><td class="u"></td><td>처음엔 계획 순서 그대로</td></tr>
+</table></details>
+<h3>12.1 선후 관계 DAG</h3>
+<p>순서는 반드시 지켜야 하는 것만 그래프 \(G=(V,E)\)로 넘깁니다. 에피소드는 \(G\)의 위상 정렬 순서로 이어 붙입니다. 처음에는 계획 순서를 쓰고, 나중에는 학습한 가치 함수 \(V\)로 "다음에 무엇을 집으면 남은 시간이 가장 짧은지"를 비교해 고를 수 있습니다.</p>
+<div class="eq p">$$E = \underbrace{\{(j\to i): j \text{ 가 } i \text{ 를 받침}\}}_{\text{지지}}\ \cup\ \underbrace{\{(k\to i): i \text{ 가 누운 원통, } k \text{ 가 구르는 쪽 받침}\}}_{\text{굴림 (§8.4)}}$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr><tr><td class="k">\(G=(V,E)\)</td><td>선후 그래프. 꼭짓점 \(V\) = 이번 상자에 넣을 물건, 간선 \(E\) = 순서 제약</td><td class="u"></td><td>계획 출력</td></tr><tr><td class="k">\(j\to i\)</td><td>\(j\) 를 \(i\) 보다 먼저 놓음</td><td class="u"></td><td></td></tr><tr><td class="k">지지</td><td>\(j\) 가 \(i\) 를 받침 (§8.3 \(S_i\) 에 \(F_j\) 가 들어감)</td><td class="u"></td><td></td></tr><tr><td class="k">굴림</td><td>누운 원통 \(i\) 는 구르는 쪽을 막는 물건 \(k\) 가 먼저 놓여 있어야 함 (벽 쪽은 필요 없음)</td><td class="u"></td><td>§8.4</td></tr></table></details>
+<p class="why">\(G\)에 순환이 생기면 그 배치는 실행할 수 없으므로 계획 단계에서 버립니다 (계획의 실행 가능 필터 = 지금 <code>accept</code>의 Phase 2판). 선후 관계가 없는 물건끼리는 제어가 자유롭게 순서를 바꿉니다.</p>
+
+
+<!-- ======================================================= 13 -->
+<h2 id="mdp">13. RL 문제 정의 <span class="tag c">RL</span></h2>
+<p>부분 관측 마르코프 결정 과정(POMDP)입니다. 정책은 카메라 · 검출 같은 <b>관측</b> \(o_t\)만 보고, 시뮬레이터 속 <b>참 상태</b> \(s_t\)(모든 물건의 정확한 자세 · 접촉)는 학습 때 가치 함수(critic)만 봅니다 (비대칭 actor-critic).</p>
+<div class="eq c">$$\mathcal M = (\mathcal S,\ \mathcal O,\ \mathcal A,\ P,\ r,\ \gamma,\ T_{\max}),\qquad a_t \sim \pi_\theta(\cdot\mid o_t, g),\qquad \max_\theta\ \mathbb E\Big[\sum_{t=0}^{T-1}\gamma^t r_t\Big]$$
+$$\Delta t = 0.1\ \text{s}\ (10\ \text{Hz 정책}),\qquad \text{아래 단계 } 100 \sim 500\ \text{Hz} \text{ (IK · 관절 서보)},\qquad T_{\max} = 300\ \text{스텝} = 30\ \text{s}$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr>
+<tr><td class="k">\(\mathcal S,\ s_t\)</td><td>참 상태: 로봇 · 모든 물건 자세 · 속도 · 접촉 (시뮬레이터만 앎)</td><td class="u"></td><td>MuJoCo <code>data</code></td></tr>
+<tr><td class="k">\(\mathcal O,\ o_t\)</td><td>관측: 정책이 실물에서도 받을 수 있는 것 (§14)</td><td class="u"></td><td></td></tr>
+<tr><td class="k">\(\mathcal A,\ a_t\)</td><td>행동 (§15)</td><td class="u"></td><td></td></tr>
+<tr><td class="k">\(P\)</td><td>전이: 물리 시뮬레이션 한 스텝 (\(\Delta t\) 동안 아래 단계 여러 번)</td><td class="u"></td><td>MuJoCo / Isaac</td></tr>
+<tr><td class="k">\(r,\ \gamma\)</td><td>보상 (§16), 할인율</td><td class="u"></td><td>\(\gamma\) = 0.995</td></tr>
+<tr><td class="k">\(\pi_\theta\)</td><td>정책 (신경망 가중치 \(\theta\))</td><td class="u"></td><td>§18</td></tr>
+<tr><td class="k">\(g\)</td><td>목표 = 계획 출력 (§12)</td><td class="u"></td><td></td></tr>
+<tr><td class="k">\(\Delta t,\ T_{\max}\)</td><td>정책 한 스텝 시간, 에피소드 최대 스텝 (넘으면 시간 초과 실패)</td><td class="u">s, 스텝</td><td>[제안]</td></tr>
+</table></details>
+<p><b>에피소드 = 물건 하나</b>: 시작 = 그 물건 위 관찰 자세 근처 (무작위), 끝 = 성공 (놓고 손을 빼고 물러남) · 실패 (떨어뜨림 · 충돌 · 놓인 물건을 건드림 · 시간 초과). 주문 전체는 DAG 순서대로 에피소드를 이어 붙입니다.</p>
+
+<!-- ======================================================= 14 -->
+<h2 id="state">14. 상태 (관측) <span class="tag c">RL</span></h2>
+<table>
+<tr><th>묶음</th><th>내용</th><th>모양</th><th>실물에서 어디서</th><th>시뮬레이터에서</th></tr>
+<tr><td>관절</td><td>관절각 \(q\), 관절 속도 \(\dot q\)</td><td class="n">6 + 6</td><td><code>/dsr01/joint_states</code></td><td><code>qpos · qvel</code></td></tr>
+<tr><td>그리퍼</td><td>열림/닫힘 \(b_t\), 닫힌 폭 \(w_t\), 쥐는 힘 \(f_t\), 쥐고 있음 \(\mathbb 1_{grasp}\)</td><td class="n">1 + 1 + 1 + 1</td><td>RG2 Modbus (폭 · 힘 · grip detected)</td><td>손가락 관절 · 접촉 힘</td></tr>
+<tr><td>시간</td><td>남은 시간 비율 \(\tau_t = 1 - t/T_{\max}\)</td><td class="n">1</td><td>정책 노드 시계</td><td>스텝 수</td></tr>
+<tr><td>목표</td><td>\(g\): TCP 기준 집을 자세 · 놓을 자세 (위치 3 + 회전 6D 표현), 형태 · 크기 · 무게</td><td class="n">9 + 9 + 8</td><td>계획 <code>/pack</code> goal</td><td>에피소드 시작 때 계획 실행</td></tr>
+<tr><td>객체 검출</td><td>물건 최대 \(K\) 개: 클래스 원-핫, 신뢰도, 형태 치수, TCP 기준 자세, 이번 대상 여부, 이미 놓였는지, 빈 칸 표시</td><td class="n">\(K\times d_{obj}\) (예 8 × 24)</td><td>YOLO + 융합 (§4 ~ §6), 2 ~ 5 Hz</td><td>참 자세 + 검출 흉내 잡음 (§19)</td></tr>
+<tr><td>이미지1</td><td>손목 RealSense RGB-D (그리퍼 앞)</td><td class="n">4 × 96 × 96</td><td><code>/camera/camera/color · aligned_depth</code></td><td>MuJoCo <code>Renderer</code> / Isaac <code>TiledCamera</code></td></tr>
+<tr><td>이미지2</td><td><b>고정</b> 깊이 카메라 (작업대 · 상자 전체)</td><td class="n">4 × 96 × 96</td><td>고정 깊이 카메라 (모델 미정)</td><td>같은 위치의 가상 카메라</td></tr>
+<tr><td>직전 행동</td><td>\(a_{t-1}\)</td><td class="n">4 + 3</td><td>정책 노드</td><td>같음</td></tr>
+</table>
+<div class="note"><b>이미지2는 고정 카메라여야 합니다.</b> §3의 "손목 2자세" 방식은 인식 한 번에는 되지만, 정책은 <b>매 스텝</b> 두 장이 필요해서 손목 카메라 하나로는 이미지2를 만들 수 없습니다. 고정 카메라는 깊이가 있어야 하고 (C270 불가), 위치 · 보정은 §3 Kabsch 식을 씁니다.</div>
+<div class="eq c">$$o_t = \big(\,q_t,\ \dot q_t,\ b_t,\ w_t,\ f_t,\ \mathbb 1^{grasp}_t,\ \tau_t,\ g,\ D_t,\ I^{(1)}_t,\ I^{(2)}_t,\ a_{t-1}\,\big),\qquad
+s^{crit}_t = \big(o^{vec}_t,\ \{T^{true}_j\}_{j},\ \text{접촉 힘},\ \text{물건 속도}\big)$$
+$$\text{회전 6D 표현: } \mathrm{rot6d}(R) = (R_{:,1},\ R_{:,2}),\qquad \text{목표 상대 자세: } T^{TCP}_{goal} = T_{B,TCP}(q_t)^{-1}\,T^{place}_i$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr>
+<tr><td class="k">\(q_t,\ \dot q_t\)</td><td>관절각 · 관절 속도 (관절 한계로 −1 ~ 1 정규화)</td><td class="u">rad, rad/s</td><td>joint_states</td></tr>
+<tr><td class="k">\(b_t\)</td><td>그리퍼 열림(0) / 닫힘(1) 명령 상태</td><td class="u"></td><td>마지막 이산 행동</td></tr>
+<tr><td class="k">\(w_t\)</td><td>지금 손가락 사이 폭 (닫는 크기)</td><td class="u">mm</td><td>RG2 width, 0 ~ 110</td></tr>
+<tr><td class="k">\(f_t\)</td><td>지금 쥐는 힘</td><td class="u">N</td><td>RG2 force, 0 ~ 40</td></tr>
+<tr><td class="k">\(\mathbb 1^{grasp}_t\)</td><td>물건을 쥐었는지 (폭이 물건 폭 ± 3 mm 이고 힘 &gt; 1 N)</td><td class="u"></td><td>RG2 grip detected</td></tr>
+<tr><td class="k">\(\tau_t\)</td><td>남은 시간 비율 (1 → 0). 절대 시간보다 학습이 안정</td><td class="u"></td><td></td></tr>
+<tr><td class="k">\(D_t\)</td><td>객체 검출 표 \(K\times d_{obj}\) (순서 없는 집합, 빈 칸은 0 + 표시)</td><td class="u"></td><td>§14 표</td></tr>
+<tr><td class="k">\(I^{(1)}_t,\ I^{(2)}_t\)</td><td>이미지1 (손목), 이미지2 (고정). RGB 0 ~ 1, 깊이 0.1 ~ 1.5 m → 0 ~ 1</td><td class="u"></td><td>96 × 96 으로 줄임</td></tr>
+<tr><td class="k">\(s^{crit}_t\)</td><td>critic 만 받는 참 상태 (이미지 없음 → 학습 빠름)</td><td class="u"></td><td>시뮬레이터</td></tr>
+<tr><td class="k">\(T^{true}_j\)</td><td>물건 \(j\) 의 참 자세</td><td class="u">mm</td><td>시뮬레이터</td></tr>
+<tr><td class="k">\(\mathrm{rot6d}\)</td><td>회전 행렬 앞 두 열 (오일러각 · 쿼터니언보다 신경망이 다루기 쉬움)</td><td class="u"></td><td>Zhou 외 2019</td></tr>
+<tr><td class="k">\(T^{TCP}_{goal}\)</td><td>TCP 에서 본 목표 자세 (상대값이라 상자 위치가 바뀌어도 일반화)</td><td class="u">mm</td><td>URDF FK</td></tr>
+</table></details>
+
+<!-- ======================================================= 15 -->
+<h2 id="action">15. 행동: 팔 = 연속, 그리퍼 = 이산 <span class="tag c">RL</span></h2>
+<div class="eq c">$$a_t = (a^c_t,\ a^d_t),\qquad a^c_t \in [-1,1]^4,\qquad a^d_t\in\{\text{유지},\ \text{열기},\ \text{닫기}\}$$
+$$\Delta p = \Delta p_{\max}\odot a^c_{1:3},\quad \Delta\psi = \Delta\psi_{\max}\,a^c_4,\qquad
+\dot q^{cmd} = J(q)^\top\big(JJ^\top + \lambda^2 I\big)^{-1}\begin{bmatrix}\Delta p/\Delta t\\ \Delta\psi/\Delta t\ e_z\end{bmatrix}\ \ (\text{감쇠 최소제곱 IK})$$
+$$\pi_\theta(a\mid o) = \underbrace{\mathcal N\big(a^c;\ \mu_\theta(o),\ \mathrm{diag}\,\sigma_\theta^2\big)}_{\text{팔}}\ \cdot\ \underbrace{\mathrm{Cat}\big(a^d;\ \mathrm{softmax}(\ell_\theta(o))\big)}_{\text{그리퍼}}$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr>
+<tr><td class="k">\(a^c_t\)</td><td>연속 행동: TCP 이동 x · y · z 와 손목 yaw 회전 (정규화)</td><td class="u"></td><td>정책 출력</td></tr>
+<tr><td class="k">\(a^d_t\)</td><td>이산 행동: 그리퍼 유지 · 열기 · 닫기</td><td class="u"></td><td>정책 출력</td></tr>
+<tr><td class="k">\(\Delta p_{\max},\ \Delta\psi_{\max}\)</td><td>한 스텝 최대 이동 · 회전 (10 Hz 라 200 mm/s · 50°/s)</td><td class="u">mm, deg</td><td>20 mm · 5° [제안], vel 상한 안</td></tr>
+<tr><td class="k">\(\odot\)</td><td>성분별 곱</td><td class="u"></td><td></td></tr>
+<tr><td class="k">\(J(q),\ \lambda\)</td><td>TCP 야코비안 (위치 3 + yaw 1 행), 특이점 근처 폭주를 막는 감쇠</td><td class="u"></td><td>URDF, \(\lambda\) = 0.05</td></tr>
+<tr><td class="k">\(\dot q^{cmd}\)</td><td>아래 단계가 따라갈 관절 속도 명령 (관절 한계 · 안전 박스로 자름)</td><td class="u">rad/s</td><td><code>robot.yaml</code> 안전 박스</td></tr>
+<tr><td class="k">\(\mu_\theta,\ \sigma_\theta\)</td><td>가우시안 평균 · 표준편차 (\(\sigma\) 는 상태와 무관한 학습 변수)</td><td class="u"></td><td>§18</td></tr>
+<tr><td class="k">\(\ell_\theta\)</td><td>그리퍼 3 가지의 로짓</td><td class="u"></td><td>§18</td></tr>
+</table></details>
+<p class="why">팔 4차원(x · y · z · yaw)만 둡니다. 위에서 집어 위에서 놓는 이 작업에서는 roll · pitch 를 고정(그리퍼 아래 방향)해도 되고, 차원이 작을수록 학습이 빠릅니다. 팔과 그리퍼 분포를 곱하므로 \(\log\pi = \log\mathcal N + \log\mathrm{Cat}\) 하나로 PPO 를 돌립니다 (§17).</p>
+
+<h3>15.1 "닫기"의 힘: 무게와 접촉 각도로 계산</h3>
+<p>정책은 닫을지 말지만 고르고, 닫는 힘은 DB 무게로 계산합니다. 행동 공간이 작아지고, 종이 상자를 찌그러뜨리는 힘은 처음부터 나오지 않습니다.</p>
+<p>두 손가락이 수평에서 \(\varphi\)만큼 기운 면을 쥘 때 (위쪽으로 기울면 \(\varphi>0\)), 미끄러지지 않을 조건과 필요한 힘입니다. 무게 \(m\)과 마찰계수 \(\mu\)는 DB(§7.1)에서 받습니다.</p>
+<div class="eq c">$$2\,(\mu N\cos\varphi - N\sin\varphi) \ge k_s\, m g\ \Rightarrow\ N \ge \frac{k_s\,m g}{2(\mu\cos\varphi - \sin\varphi)},\qquad \mu > \tan\varphi$$
+$$\text{상자형 · 육각 · 세운 원통: } \varphi = 0 \Rightarrow N \ge \frac{k_s m g}{2\mu},\qquad \text{누운 원통 (윗면에서 깊이 } g_i\text{): } \sin\varphi = \frac{r - g_i}{r}$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr><tr><td class="k">\(N\)</td><td>(이 식에서) 손가락 하나가 물건을 누르는 힘</td><td class="u">N</td><td>RG2 최대 40</td></tr><tr><td class="k">\(\mu\)</td><td>손가락 패드와 물건 사이 마찰계수</td><td class="u"></td><td>Product.grip.mu [추정 0.5]</td></tr><tr><td class="k">\(\varphi\)</td><td>닿는 면이 수직에서 기운 각. 원통 위쪽 반을 쥐면 +(빠져나가는 쪽), 아래쪽 반이면 −</td><td class="u">rad</td><td></td></tr><tr><td class="k">\(m,\ g\)</td><td>물건 무게, 중력가속도 9.81</td><td class="u">kg, m/s²</td><td>Product.weight_g</td></tr><tr><td class="k">\(k_s\)</td><td>안전계수 (흔들림 · 가속 몫)</td><td class="u"></td><td>2 [제안]</td></tr><tr><td class="k">\(r,\ g_i\)</td><td>누운 원통 반지름, 쥐는 깊이 (윗면에서 손끝까지)</td><td class="u">mm</td><td></td></tr></table></details>
+<p>예: 누운 원통 \(r = 37.5\), \(m = 200\) g, \(\mu = 0.5\) [추정], \(k_s = 2\). 깊이 \(g_i = 30\)이면 \(\sin\varphi = 0.2\) → \(N \ge 6.8\) N. 깊이를 \(g_i = r + 5 = 42.5\)로 하면 \(\varphi<0\)(중심 아래를 감쌈) → \(N \ge 3.6\) N. <b>누운 원통은 중심 아래까지 내려가 쥐는 것</b>이 힘 · 안정 모두 유리합니다. 최대는 RG2 40 N, 종이 상자는 찌그러짐 한도(실측) 아래로 자릅니다.</p>
+
+<div class="chart" id="c_force"></div>
+<p class="why">누운 원통 \(r = 37.5\), \(m = 200\) g, \(k_s = 2\), 마찰계수 세 가지. 깊이가 얕으면 (\(\mu\cos\varphi \le \sin\varphi\)) 아무리 세게 쥐어도 빠져나가서 선이 끊깁니다. 깊이를 반지름(37.5) 넘게 내리면 필요한 힘이 크게 줄어듭니다. 점선 = RG2 최대 40 N.</p>
+
+<!-- ======================================================= 16 -->
+<h2 id="reward">16. 보상: 스텝마다 시간 벌점 <span class="tag c">RL</span></h2>
+<div class="eq c">$$r_t = \underbrace{-\,c_t}_{\text{시간 벌점}} \;\underbrace{-\,c_a\lVert a^c_t - a^c_{t-1}\rVert^2}_{\text{떨림}} \;+\; \underbrace{\gamma\,\Phi(s_{t+1}) - \Phi(s_t)}_{\text{길잡이 (최적 정책 불변)}} \;+\; R_g\,\mathbb 1[\text{첫 쥐기}] \;+\; R_p\,\mathbb 1[\text{놓기 성공}] \;-\; R_c\,\mathbb 1[\text{충돌}] \;-\; R_d\,\mathbb 1[\text{떨어뜨림}] \;-\; R_m \sum_{j\in\text{놓인 것}}\lVert \Delta p_j\rVert$$
+$$\Phi(s) = -k_d\, d(s),\qquad d(s) = \begin{cases}\lVert p_{TCP} - p^{pick}\rVert + \rho\,|\psi_{TCP} - \psi^{pick}|_{sym} & \text{쥐기 전}\\ \lVert p_{obj} - p^{place}\rVert + \rho\,|\psi_{obj} - \psi^{place}|_{sym} & \text{쥔 뒤}\end{cases}$$
+$$\text{놓기 성공} \iff \lVert p_{obj} - p^{place}\rVert < \epsilon_p\ \wedge\ |\psi_{obj}-\psi^{place}|_{sym} < \epsilon_\psi\ \wedge\ \text{그리퍼 열림}\ \wedge\ \text{TCP 가 물건 위로 } 30\ \text{mm 물러남}$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr>
+<tr><td class="k">\(c_t\)</td><td>스텝마다 빼는 시간 벌점. 오래 걸릴수록 일정하게 손해 → 빨리 끝내는 압력</td><td class="u"></td><td>0.01 [제안]</td></tr>
+<tr><td class="k">\(c_a\)</td><td>행동이 갑자기 바뀌면 벌점 (부드러운 궤적, 실물 진동 방지)</td><td class="u"></td><td>0.05 [제안]</td></tr>
+<tr><td class="k">\(\Phi(s)\)</td><td>퍼텐셜 (목표에 가까울수록 큼). \(\gamma\Phi' - \Phi\) 꼴이면 최적 정책을 바꾸지 않음</td><td class="u"></td><td>Ng 외 1999</td></tr>
+<tr><td class="k">\(k_d,\ d(s)\)</td><td>거리 보상 계수, 지금 단계의 목표까지 거리</td><td class="u">1/mm, mm</td><td>\(k_d\) = 0.01 [제안]</td></tr>
+<tr><td class="k">\(p,\ \psi\)</td><td>위치 · yaw (TCP 또는 물건)</td><td class="u">mm, rad</td><td></td></tr>
+<tr><td class="k">\(\rho\)</td><td>각 오차를 거리로 바꾸는 계수</td><td class="u">mm/rad</td><td>50 [제안]</td></tr>
+<tr><td class="k">\(|\cdot|_{sym}\)</td><td>대칭을 고려한 각 차 (상자 180°, 육각 60°, 세운 원통 0)</td><td class="u">rad</td><td>ProductInstance.yaw_sym_deg</td></tr>
+<tr><td class="k">\(R_g,\ R_p\)</td><td>첫 쥐기 보너스, 놓기 성공 보상 (에피소드 끝)</td><td class="u"></td><td>2 · 10 [제안]</td></tr>
+<tr><td class="k">\(R_c,\ R_d\)</td><td>충돌 (상자 벽 · 작업대 · 로봇 자신), 떨어뜨림 벌점 (에피소드 끝)</td><td class="u"></td><td>5 · 5 [제안]</td></tr>
+<tr><td class="k">\(R_m,\ \Delta p_j\)</td><td>이미 놓인 물건을 건드린 거리 벌점</td><td class="u">1/mm, mm</td><td>0.1 [제안]</td></tr>
+<tr><td class="k">\(\epsilon_p,\ \epsilon_\psi\)</td><td>놓기 허용 오차</td><td class="u">mm, deg</td><td>5 · 3 [제안]</td></tr>
+</table></details>
+<div class="chart" id="c_reward"></div>
+<p class="why">성공까지 걸린 스텝 \(T\)에 따른 에피소드 보상 합 (\(R_p = 10\), \(c_t = 0.01\), \(T_{\max} = 300\), 길잡이 항 제외). 시간 초과 실패의 값: 감가만 0, 벌점만 \(-c\,T_{\max} = -3\), 둘 다 \(-c(1-\gamma^{300})/(1-\gamma) \approx -0.95\).<br><b>감가만</b>: 300 스텝 성공이 0.49 로 실패(0)와 차이가 작아 "늦더라도 끝까지 놓기"를 배우기 어렵습니다. <b>벌점만</b>: 한 스텝마다 똑같이 0.01 씩 손해라 시간 압력이 고르고, 성공(≥ 7)과 실패(−3) 차이도 큽니다. <b>둘 다</b>: 약 230 스텝을 넘기면 0 아래지만 여전히 실패(−0.95)보다는 높습니다. 추천: 스텝 벌점 + \(\gamma\) 0.995 이상 (\(\gamma\) 가 1 에 가까울수록 "벌점만" 선에 가까워짐).</p>
+
+<!-- ======================================================= 17 -->
+<h2 id="ppo">17. PPO <span class="tag c">RL</span></h2>
+<div class="eq c">$$\rho_t(\theta) = \frac{\pi_\theta(a_t\mid o_t)}{\pi_{\theta_{old}}(a_t\mid o_t)} = \exp\!\Big(\big[\log\mathcal N_\theta(a^c_t) + \log\mathrm{Cat}_\theta(a^d_t)\big] - \big[\cdots\big]_{old}\Big)$$
+$$L^{CLIP}(\theta) = \mathbb E_t\Big[\min\big(\rho_t\hat A_t,\ \mathrm{clip}(\rho_t, 1-\epsilon, 1+\epsilon)\,\hat A_t\big)\Big]$$
+$$\delta_t = r_t + \gamma V_\phi(s^{crit}_{t+1}) - V_\phi(s^{crit}_t),\qquad \hat A_t = \sum_{l\ge0}(\gamma\lambda)^l\,\delta_{t+l}\ \ (\text{GAE})$$
+$$\mathcal L(\theta,\phi) = -L^{CLIP} + c_v\,\big(V_\phi(s^{crit}_t) - \hat R_t\big)^2 - c_e\big(\mathcal H[\mathcal N_\theta] + \beta_d\,\mathcal H[\mathrm{Cat}_\theta]\big)$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr>
+<tr><td class="k">\(\rho_t\)</td><td>새 정책 / 모을 때 정책의 확률 비 (팔 · 그리퍼 log 확률의 합으로 계산)</td><td class="u"></td><td></td></tr>
+<tr><td class="k">\(\hat A_t\)</td><td>이점: 이 행동이 평균보다 얼마나 좋았나</td><td class="u"></td><td>GAE</td></tr>
+<tr><td class="k">\(\epsilon\)</td><td>한 번 업데이트에서 확률 비가 벗어날 수 있는 폭</td><td class="u"></td><td>0.2</td></tr>
+<tr><td class="k">\(V_\phi\)</td><td>가치 함수 (critic). 참 상태 \(s^{crit}\) 를 봄</td><td class="u"></td><td>§18</td></tr>
+<tr><td class="k">\(\delta_t,\ \lambda\)</td><td>TD 오차, GAE 가중 (0 이면 1 스텝, 1 이면 끝까지)</td><td class="u"></td><td>\(\lambda\) = 0.95</td></tr>
+<tr><td class="k">\(\hat R_t\)</td><td>가치 목표 \(= \hat A_t + V_{old}\)</td><td class="u"></td><td></td></tr>
+<tr><td class="k">\(c_v,\ c_e\)</td><td>가치 손실 · 엔트로피 가중</td><td class="u"></td><td>0.5 · 0.005</td></tr>
+<tr><td class="k">\(\mathcal H,\ \beta_d\)</td><td>엔트로피 (탐색 유지), 그리퍼 쪽 가중 (그리퍼가 너무 일찍 한 가지로 굳지 않게)</td><td class="u"></td><td>\(\beta_d\) = 0.5 [제안]</td></tr>
+</table></details>
+<div class="chart" id="c_clip"></div>
+<p class="why">PPO 잘린 목적 (\(\epsilon = 0.2\)). 좋은 행동(\(\hat A>0\))은 확률을 1.2배까지만 올리고, 나쁜 행동(\(\hat A<0\))은 0.8배까지만 내립니다. 한 번에 정책이 크게 바뀌어 무너지는 것을 막는 장치입니다.</p>
+<table>
+<tr><th>하이퍼파라미터</th><th>시작값</th><th>비고</th></tr>
+<tr><td>병렬 환경 수 \(N_{env}\)</td><td class="n">12 (MuJoCo, CPU 16코어) / 64 ~ 256 (Isaac, 카메라)</td><td>RTX 4060 Laptop 8 GB 기준</td></tr>
+<tr><td>롤아웃 길이</td><td class="n">256 스텝 × \(N_{env}\)</td><td></td></tr>
+<tr><td>미니배치 · 에폭</td><td class="n">4 개 · 5 회</td><td></td></tr>
+<tr><td>학습률</td><td class="n">3e-4 → 선형 감소</td><td>Adam</td></tr>
+<tr><td>\(\gamma\) · \(\lambda\) · \(\epsilon\)</td><td class="n">0.995 · 0.95 · 0.2</td><td></td></tr>
+<tr><td>목표 KL</td><td class="n">0.01</td><td>넘으면 그 에폭 중단</td></tr>
+<tr><td>관측 정규화</td><td>이동 평균 · 분산</td><td>벡터 관측만, 이미지는 /255</td></tr>
+</table>
+
+<!-- ======================================================= 18 -->
+<h2 id="net">18. 네트워크 구조 <span class="tag c">RL</span></h2>
+<figure>
+<svg class="fl" viewBox="0 0 980 420" width="100%" role="img" aria-label="정책 네트워크 구조">
+  <rect class="box bv" x="10" y="20" width="190" height="56" rx="6"/><text class="t" x="105" y="44" text-anchor="middle">이미지1 4×96×96</text><text class="s" x="105" y="62" text-anchor="middle">손목 RGB-D</text>
+  <rect class="box bv" x="10" y="90" width="190" height="56" rx="6"/><text class="t" x="105" y="114" text-anchor="middle">이미지2 4×96×96</text><text class="s" x="105" y="132" text-anchor="middle">고정 RGB-D</text>
+  <rect class="box bd" x="10" y="160" width="190" height="56" rx="6"/><text class="t" x="105" y="184" text-anchor="middle">객체 검출 K×24</text><text class="s" x="105" y="202" text-anchor="middle">빈 칸 표시 포함</text>
+  <rect class="box" x="10" y="230" width="190" height="56" rx="6"/><text class="t" x="105" y="254" text-anchor="middle">관절 · 그리퍼 · 시간</text><text class="s" x="105" y="272" text-anchor="middle">12 + 4 + 1 + 직전 행동 7</text>
+  <rect class="box bp" x="10" y="300" width="190" height="56" rx="6"/><text class="t" x="105" y="324" text-anchor="middle">목표 g 26</text><text class="s" x="105" y="342" text-anchor="middle">계획 출력 (§12)</text>
+
+  <rect class="box" x="250" y="20" width="170" height="56" rx="6"/><text class="t" x="335" y="44" text-anchor="middle">CNN ①</text><text class="s" x="335" y="62" text-anchor="middle">conv×3 → 128</text>
+  <rect class="box" x="250" y="90" width="170" height="56" rx="6"/><text class="t" x="335" y="114" text-anchor="middle">CNN ②</text><text class="s" x="335" y="132" text-anchor="middle">conv×3 → 128</text>
+  <rect class="box" x="250" y="160" width="170" height="56" rx="6"/><text class="t" x="335" y="184" text-anchor="middle">물건별 MLP + 주의</text><text class="s" x="335" y="202" text-anchor="middle">목표가 질의 → 128</text>
+  <rect class="box" x="250" y="230" width="170" height="126" rx="6"/><text class="t" x="335" y="286" text-anchor="middle">MLP</text><text class="s" x="335" y="304" text-anchor="middle">→ 128</text>
+
+  <rect class="box bc" x="470" y="120" width="170" height="140" rx="6"/><text class="t" x="555" y="176" text-anchor="middle">이어 붙이기 512</text><text class="s" x="555" y="196" text-anchor="middle">MLP 512 → 256</text><text class="s" x="555" y="214" text-anchor="middle">(ELU)</text>
+
+  <rect class="box bc" x="690" y="80" width="280" height="56" rx="6"/><text class="t" x="830" y="104" text-anchor="middle">팔: μ (4) · log σ (4)</text><text class="s" x="830" y="122" text-anchor="middle">tanh → [−1, 1]</text>
+  <rect class="box bc" x="690" y="150" width="280" height="56" rx="6"/><text class="t" x="830" y="174" text-anchor="middle">그리퍼: 로짓 (3)</text><text class="s" x="830" y="192" text-anchor="middle">유지 · 열기 · 닫기</text>
+  <rect class="box" x="690" y="290" width="280" height="80" rx="6"/><text class="t" x="830" y="316" text-anchor="middle">critic V(s_crit) (학습 때만)</text><text class="s" x="830" y="336" text-anchor="middle">참 상태 MLP 512 → 256 → 1</text><text class="s" x="830" y="354" text-anchor="middle">이미지 없음 → 빠르고 정확</text>
+
+  <path class="a" d="M200,48 L248,48"/><path class="a" d="M200,118 L248,118"/><path class="a" d="M200,188 L248,188"/>
+  <path class="a" d="M200,258 L248,270"/><path class="a" d="M200,328 L248,316"/>
+  <path class="a" d="M420,48 C450,48 450,150 468,160"/><path class="a" d="M420,118 L468,170"/><path class="a" d="M420,188 L468,190"/><path class="a" d="M420,292 C450,292 450,240 468,232"/>
+  <path class="a" d="M640,170 L688,110"/><path class="a" d="M640,190 L688,178"/>
+  <path class="a loop" d="M105,300 C105,240 220,215 250,195"/><text class="lab" x="140" y="390">목표 g 는 검출 주의(attention)의 질의로도 들어감: "이번에 집을 물건"에 집중</text>
+</svg>
+<figcaption>actor 는 실물에서 받을 수 있는 것만 봅니다. critic 은 시뮬레이터의 참 상태를 봅니다 (비대칭 actor-critic, Pinto 외 2017). 두 이미지는 카메라가 달라 CNN 가중치를 나누지 않습니다.</figcaption>
+</figure>
+<div class="eq c">$$z_{img} = \mathrm{CNN}_1(I^{(1)}) \,\|\, \mathrm{CNN}_2(I^{(2)}),\qquad z_{det} = \sum_{k=1}^{K} \alpha_k\, W_v e_k,\quad \alpha = \mathrm{softmax}_k\!\Big(\frac{(W_q\,e_g)^\top (W_k e_k)}{\sqrt{d}} + \log m_k\Big)$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr>
+<tr><td class="k">\(\|\)</td><td>벡터 이어 붙이기</td><td class="u"></td><td></td></tr>
+<tr><td class="k">\(e_k\)</td><td>검출 칸 \(k\) 를 MLP 로 바꾼 벡터</td><td class="u"></td><td></td></tr>
+<tr><td class="k">\(e_g\)</td><td>목표 \(g\) 를 MLP 로 바꾼 벡터 (질의)</td><td class="u"></td><td></td></tr>
+<tr><td class="k">\(W_q, W_k, W_v,\ d\)</td><td>주의의 질의 · 키 · 값 변환, 차원 (128)</td><td class="u"></td><td>학습</td></tr>
+<tr><td class="k">\(\alpha_k\)</td><td>검출 \(k\) 에 주는 가중 (합 1). 순서가 바뀌어도 결과가 같음</td><td class="u"></td><td></td></tr>
+<tr><td class="k">\(m_k\)</td><td>칸이 차 있으면 1, 비면 0 (\(\log 0 = -\infty\) 로 빈 칸 무시)</td><td class="u"></td><td>검출 표 빈 칸 표시</td></tr>
+</table></details>
+
+<!-- ======================================================= 19 -->
+<h2 id="train">19. 학습 단계 <span class="tag c">RL</span></h2>
+<h3>19.1 Residual RL 로 시작</h3>
+<p>처음부터 무작위로 움직이면 성공이 거의 없어 학습이 시작되지 않습니다. 지금 <code>robot_control</code> 경유점 동작(관찰 → 위 → 내려가 쥐기 → 들기 → 놓을 자리 위 → 내려놓기)을 따라가는 단순 제어 위에 정책의 보정만 더합니다.</p>
+<div class="eq c">$$a^c_t = \mathrm{clip}\big(a^{base}_t + \alpha_k\,\tilde a^c_t,\ -1,\ 1\big),\qquad a^{base}_t = \mathrm{clip}\Big(K_p\,\frac{p^{wp}_t - p_{TCP}}{\Delta p_{\max}}\Big),\qquad \alpha_k: 0.3 \to 1$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr>
+<tr><td class="k">\(a^{base}_t\)</td><td>기본 제어: 다음 경유점 쪽으로 가는 비례 제어</td><td class="u"></td><td>robot_control 경유점</td></tr>
+<tr><td class="k">\(p^{wp}_t\)</td><td>지금 따라가는 경유점 위치</td><td class="u">mm</td><td>Phase 1 motion_steps</td></tr>
+<tr><td class="k">\(K_p\)</td><td>비례 계수</td><td class="u"></td><td>1 [제안]</td></tr>
+<tr><td class="k">\(\tilde a^c_t,\ \alpha_k\)</td><td>정책 출력 (보정), 보정 비율 (학습 단계 \(k\) 따라 키움)</td><td class="u"></td><td></td></tr>
+</table></details>
+<p class="why">시간을 줄이는 것(경유점 건너뛰기 · 모서리 둥글게 돌기 · 낮게 지나가기)은 보정 \(\tilde a\)가 스텝 벌점으로 배웁니다. \(\alpha = 1\)에서 기본 제어 없이도 되면 기본 제어를 뗍니다.</p>
+<h3>19.2 교사 → 학생 (이미지 학습 비용 줄이기)</h3>
+<ol>
+<li><b>교사</b>: 이미지 없이 참 상태 + 목표만 보는 정책을 PPO 로 학습 (빠름, 수천 환경 가능)</li>
+<li><b>학생</b>: 이미지1 · 이미지2 · 검출을 보는 정책이 교사 행동을 따라 하게 학습 (DAgger: 학생이 움직이고 교사가 정답 표시)</li>
+<li><b>다듬기</b>: 학생을 PPO 로 조금 더 학습 (critic 은 참 상태 그대로)</li>
+</ol>
+<div class="eq c">$$\min_{\theta_S}\ \mathbb E_{o\sim \pi_S}\Big[\lVert \mu_S(o) - \mu_T(s)\rVert^2 + \mathrm{CE}\big(\ell_S(o),\ \arg\max \ell_T(s)\big)\Big]$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr>
+<tr><td class="k">\(\pi_S,\ \pi_T\)</td><td>학생 정책 (관측), 교사 정책 (참 상태)</td><td class="u"></td><td></td></tr>
+<tr><td class="k">\(\mu,\ \ell\)</td><td>팔 평균, 그리퍼 로짓</td><td class="u"></td><td>§15</td></tr>
+<tr><td class="k">\(\mathrm{CE}\)</td><td>교차 엔트로피 (그리퍼 선택을 맞추는 손실)</td><td class="u"></td><td></td></tr>
+</table></details>
+<h3>19.3 커리큘럼</h3>
+<table>
+<tr><th>단계</th><th>내용</th><th>넘어가는 기준</th></tr>
+<tr><td class="n">1</td><td>상자형 1개, 빈 상자, 물건 자세 고정</td><td>성공률 90%</td></tr>
+<tr><td class="n">2</td><td>세운 원통 · 육각기둥 추가, 물건 자세 무작위</td><td>성공률 90%</td></tr>
+<tr><td class="n">3</td><td>상자에 이미 물건이 있음 (계획대로 일부 놓인 상태에서 시작)</td><td>성공률 85%, 건드림 &lt; 5%</td></tr>
+<tr><td class="n">4</td><td>누운 원통, 물건 위에 놓기, 잡음 · 지연 최대</td><td>성공률 80%</td></tr>
+<tr><td class="n">5</td><td>주문 전체 (DAG 순서로 이어서)</td><td>주문 성공률 · 평균 시간</td></tr>
+</table>
+<h3>19.4 무작위화 (실물 차이 대비)</h3>
+<table>
+<tr><th>항목</th><th>범위 [제안]</th><th>이유</th></tr>
+<tr><td>물건 자세</td><td class="n">± 20 mm, ± 30°</td><td>작업대에 놓는 위치가 매번 다름</td></tr>
+<tr><td>무게 · 마찰</td><td class="n">× 0.7 ~ 1.3, μ 0.3 ~ 0.9</td><td>DB 값 오차</td></tr>
+<tr><td>크기</td><td class="n">± tol_mm</td><td>Product.tol_mm</td></tr>
+<tr><td>카메라 자세</td><td class="n">± 5 mm, ± 2°</td><td>Hand-Eye · 고정 카메라 보정 오차 (§2 · §3)</td></tr>
+<tr><td>깊이 잡음</td><td class="n">\(\sigma_z = c z^2\), 구멍 5%</td><td>RealSense 특성 (§3)</td></tr>
+<tr><td>검출 흉내</td><td class="n">자세 ± 3 mm, 놓침 5%, 오검출 2%</td><td>YOLO · 형태 맞추기 오차 (§5 · §6)</td></tr>
+<tr><td>지연</td><td class="n">관측 0 ~ 50 ms, 행동 0 ~ 30 ms</td><td>ROS 2 · 두산 통신</td></tr>
+<tr><td>조명 · 색</td><td class="n">밝기 ± 30%, 작업대 색</td><td>이미지 일반화</td></tr>
+</table>
+
+<!-- ======================================================= 20 -->
+<h2 id="mujoco">20. MuJoCo 사용법 (추천: 이 PC 에서 바로)</h2>
+<p class="meta">2026-11-30 이 PC 확인: RTX 4060 Laptop 8 GB, CPU 16 코어, RAM 31 GB, torch 2.15 + CUDA (<code>~/.venvs/yolo</code>), <b>mujoco 미설치</b>. 두산 메쉬는 <code>.dae</code> 라 MuJoCo 가 못 읽음 → 변환 필요. 명령은 버전에 따라 다를 수 있습니다.</p>
+<h3>20.1 설치 (yolo 와 따로 venv)</h3>
+<pre><code>python3 -m venv ~/.venvs/rl
+~/.venvs/rl/bin/pip install mujoco gymnasium torch tensorboard trimesh pycollada mink</code></pre>
+<h3>20.2 URDF 만들기 → 메쉬 변환 → MJCF</h3>
+<pre><code># ① xacro → URDF (ROS 2 환경에서, 그리퍼 · 카메라 브라켓 포함)
+source ~/cobot2_ws/install/setup.bash
+xacro $(ros2 pkg prefix m0609_rg2_bringup)/share/m0609_rg2_bringup/urdf/m0609_with_rg2_camera.urdf.xacro \
+      host:=127.0.0.1 port:=12345 mode:=virtual model:=m0609 update_rate:=100 > sim/m0609_rg2.urdf
+
+# ② .dae → .stl (MuJoCo 는 STL · OBJ 만), package:// 경로를 상대 경로로
+~/.venvs/rl/bin/python - &lt;&lt;'EOF'
+import glob, os, re, trimesh
+src = os.path.expanduser("~/cobot2_ws/src/doosan-robot2/dsr_description2/meshes/m0609_collision")
+os.makedirs("sim/meshes", exist_ok=True)
+for f in glob.glob(src + "/*.dae"):
+    trimesh.load(f, force="mesh").export("sim/meshes/" + os.path.basename(f)[:-4] + ".stl")
+u = open("sim/m0609_rg2.urdf").read()
+u = re.sub(r'package://[^"]*/([^/"]+)\.dae', r'\1.stl', u)
+open("sim/m0609_rg2.urdf", "w").write(u)
+EOF
+# (RG2 · 브라켓 메쉬도 같은 방법. 메쉬 대신 상자 · 원통 충돌 형상으로 바꾸면 더 빠름)
+
+# ③ URDF 의 &lt;robot&gt; 안에 MuJoCo 옵션을 넣고 MJCF 로 저장
+#   &lt;mujoco&gt;&lt;compiler meshdir="meshes" balanceinertia="true" discardvisual="true"/&gt;&lt;/mujoco&gt;
+~/.venvs/rl/bin/python -c "import mujoco; m=mujoco.MjModel.from_xml_path('sim/m0609_rg2.urdf'); mujoco.mj_saveLastXML('sim/m0609_rg2.xml', m)"</code></pre>
+<h3>20.3 장면 (scene.xml): 액추에이터 · 상자 · 물건 · 카메라</h3>
+<pre><code>&lt;mujoco model="cobot2_pack"&gt;
+  &lt;include file="m0609_rg2.xml"/&gt;
+  &lt;option timestep="0.002" integrator="implicitfast"/&gt;
+  &lt;actuator&gt;   &lt;!-- 관절 6개: 위치 서보 (정책 → IK → 관절 목표) --&gt;
+    &lt;position joint="joint_1" kp="2000" kv="100" ctrlrange="-6.28 6.28"/&gt;  &lt;!-- joint_2 ~ 6 같음 --&gt;
+    &lt;position name="rg2" joint="rg2_finger_joint" kp="300" forcerange="-40 40"/&gt; &lt;!-- 힘 상한 = §15.1 계산값 --&gt;
+  &lt;/actuator&gt;
+  &lt;worldbody&gt;
+    &lt;geom name="table" type="box" pos="0.5 0 0.0174" size="0.5 0.5 0.0174"/&gt;   &lt;!-- 작업대 윗면 34.8 mm --&gt;
+    &lt;body name="box_B002" pos="..."&gt;                                           &lt;!-- 상자: 바닥 + 벽 4장 (안쪽 260 × 170 × 150) --&gt;
+      &lt;geom type="box" size="0.130 0.085 0.0015"/&gt; ...
+    &lt;/body&gt;
+    &lt;body name="can_1" pos="..."&gt;&lt;freejoint/&gt;
+      &lt;geom type="cylinder" size="0.033 0.061" mass="0.37" friction="0.5 0.005 0.0001"/&gt;  &lt;!-- DB shape_dims · weight_g --&gt;
+    &lt;/body&gt;
+    &lt;body name="hex_1" pos="..."&gt;&lt;freejoint/&gt;
+      &lt;geom type="mesh" mesh="hex60x90"/&gt;                                      &lt;!-- 육각기둥: 꼭짓점 12개 볼록 메쉬 --&gt;
+    &lt;/body&gt;
+    &lt;camera name="fixed" pos="0.45 -0.55 0.85" xyaxes="1 0 0 0 0.6 0.8" fovy="58"/&gt;  &lt;!-- 이미지2 (보정값으로) --&gt;
+  &lt;/worldbody&gt;
+  &lt;!-- 이미지1: 손목 카메라 링크 body 안에 &lt;camera name="wrist" .../&gt; (URDF 브라켓 위치) --&gt;
+&lt;/mujoco&gt;</code></pre>
+<pre><code># 눈으로 확인 (마우스로 끌어 물건을 밀어 볼 수 있음)
+~/.venvs/rl/bin/python -m mujoco.viewer --mjcf=sim/scene.xml</code></pre>
+<h3>20.4 Gymnasium 환경 뼈대</h3>
+<pre><code>class PackEnv(gymnasium.Env):
+    """에피소드 = 물건 하나. 목표 g 는 적재 계획 결과 (§12)."""
+    def reset(self, seed=None, options=None):
+        self.plan = make_plan(randomize_order())         # 계획 (계획 파트 코드를 그대로 불러씀)
+        self.goal = self.plan.next_goal()                # T_pick · T_place · 형태
+        randomize(self.model, self.data)                 # §19.4
+        return self._obs(), {}
+    def step(self, action):
+        a_c, a_d = action["arm"], action["grip"]          # 연속 4 + 이산 3
+        dq = damped_ls_ik(self.model, self.data, a_c)    # §15 (또는 mink)
+        for _ in range(50):                              # 0.1 s = 0.002 × 50
+            self.data.ctrl[:6] = self.data.qpos[:6] + dq * 0.002
+            self.data.ctrl[6] = grip_target(a_d, self.goal)   # 닫기 → §15.1 힘
+            mujoco.mj_step(self.model, self.data)
+        r, done = reward(self.data, self.goal)           # §16
+        return self._obs(), r, done, self.t >= 300, {}
+    def _obs(self):
+        self.renderer.update_scene(self.data, camera="wrist");  rgb1 = self.renderer.render()
+        self.renderer.enable_depth_rendering();                 d1 = self.renderer.render()
+        ...                                              # 이미지2 = camera="fixed"
+        return {"vec": ..., "det": fake_detect(self.data), "img1": ..., "img2": ..., "goal": ...}</code></pre>
+<ul>
+<li><b>병렬</b>: <code>gymnasium.vector.AsyncVectorEnv</code> 로 12 개 (코어 16 개 중). 교사(이미지 없음)는 <code>mujoco.mjx</code>(JAX, GPU)로 수천 개도 가능하지만 카메라 렌더링은 제한적 → 교사 = MJX, 학생 = CPU MuJoCo.</li>
+<li><b>PPO 라이브러리</b>: Stable-Baselines3 는 연속 + 이산을 <b>같이</b> 내는 행동(Dict · Tuple)을 지원하지 않습니다. CleanRL 의 <code>ppo_continuous_action.py</code> 를 고쳐 분포 두 개(가우시안 + 카테고리)를 쓰거나, skrl 에서 모델을 직접 짜는 쪽을 추천합니다.</li>
+<li><b>학습량 감</b>: 상태만 보는 집기 · 놓기 PPO 는 보통 수백만 ~ 수천만 스텝 [추정]. 이미지 학생은 교사 따라 하기로 그보다 훨씬 적게.</li>
+</ul>
+
+<!-- ======================================================= 21 -->
+<h2 id="isaac">21. Isaac Lab 사용법 (카메라 환경을 많이 돌릴 때)</h2>
+<p class="meta">Isaac Sim + Isaac Lab 은 GPU 에서 물리 · 카메라를 수백 ~ 수천 환경 병렬로 돌립니다. NVIDIA RTX 필수, VRAM 8 GB 는 최소 사양 경계라 카메라 환경은 64 ~ 256 개 정도로 시작 [추정]. 설치 방법 · 스크립트 경로 · 옵션 이름은 버전마다 바뀌므로 <b>공식 문서(isaac-sim.github.io/IsaacLab)를 기준</b>으로 하세요.</p>
+<pre><code># ① 설치 (예: pip 방식, Python 3.11 venv)
+python3.11 -m venv ~/.venvs/isaaclab &amp;&amp; source ~/.venvs/isaaclab/bin/activate
+pip install "isaacsim[all,extscache]" --extra-index-url https://pypi.nvidia.com
+git clone https://github.com/isaac-sim/IsaacLab.git &amp;&amp; cd IsaacLab &amp;&amp; ./isaaclab.sh --install
+
+# ② URDF → USD (20.2 ① 에서 만든 URDF, .dae 그대로 됨)
+./isaaclab.sh -p scripts/tools/convert_urdf.py sim/m0609_rg2.urdf sim/m0609_rg2.usd --fix-base
+
+# ③ 학습 (직접 만든 작업 이름, 카메라 켬, 화면 없이)
+./isaaclab.sh -p scripts/reinforcement_learning/skrl/train.py --task Cobot2-Pack-Direct-v0 \
+      --num_envs 128 --headless --enable_cameras
+
+# ④ 결과 보기
+./isaaclab.sh -p scripts/reinforcement_learning/skrl/play.py --task Cobot2-Pack-Direct-v0 --num_envs 4 --enable_cameras</code></pre>
+<table>
+<tr><th>Isaac Lab 구성</th><th>이 작업에서</th></tr>
+<tr><td><code>ArticulationCfg</code> + <code>ImplicitActuatorCfg</code></td><td>M0609 관절 6 + RG2 손가락 (USD)</td></tr>
+<tr><td><code>RigidObjectCfg</code> + <code>sim_utils.CuboidCfg · CylinderCfg · MeshCfg</code></td><td>상자형 · 원통 · 육각기둥 (DB 치수 · 무게 · 마찰)</td></tr>
+<tr><td><code>TiledCameraCfg</code> (<code>rgb</code>, <code>distance_to_image_plane</code>)</td><td>이미지1 (손목 링크에 붙임) · 이미지2 (고정)</td></tr>
+<tr><td><code>DirectRLEnv</code> 의 <code>_get_observations</code> → <code>{"policy": ..., "critic": ...}</code></td><td>비대칭 actor-critic (§13)</td></tr>
+<tr><td>이벤트 (<code>EventTermCfg</code>, reset 모드)</td><td>무작위화 (§19.4)</td></tr>
+<tr><td>skrl / rsl_rl PPO</td><td>연속 + 이산 혼합은 모델 직접 작성 필요 (MuJoCo 와 같은 문제)</td></tr>
+</table>
+<table>
+<tr><th>비교</th><th>MuJoCo</th><th>Isaac Lab</th></tr>
+<tr><td>이 PC 에서 시작</td><td>바로 (pip 하나)</td><td>설치 큼 (수십 GB), VRAM 경계</td></tr>
+<tr><td>카메라 병렬</td><td>CPU 렌더링 10 여 개</td><td>GPU 타일 렌더링 수백 개</td></tr>
+<tr><td>쥐기 접촉</td><td>안정적, 파라미터 직관적</td><td>PhysX, 좋음</td></tr>
+<tr><td>추천 쓰임</td><td><b>교사 · 디버깅 · 첫 결과</b></td><td>이미지 학생을 대규모로 돌릴 때</td></tr>
+</table>
+
+<!-- ======================================================= 22 -->
+<h2 id="ros">22. ROS 2 · RViz · 실물 연결</h2>
+<ol>
+<li><b>RViz 로 보기</b>: 시뮬레이터 상태를 <code>/joint_states</code> 로 내보내는 다리 노드 → <code>robot_state_publisher</code>(<code>m0609_with_rg2_camera.urdf.xacro</code>) → RViz. RViz 는 그리기만 합니다 (물리는 MuJoCo / Isaac). 계획 결과는 지금처럼 <code>/plan/markers</code> 로 같이 띄웁니다.</li>
+<li><b>정책 노드</b> (제안: <code>robot_control/pack_policy.py</code>): 학습한 정책을 ONNX 로 내보내 <code>onnxruntime</code> 으로 10 Hz 실행. 입력 = <code>/joint_states</code> · RG2 상태 · 이미지1 · 이미지2 · <code>/perception/objects</code> · <code>/pack</code> goal(목표), 출력 = TCP 속도 명령 + 그리퍼 명령.</li>
+<li><b>검증 순서</b>: MuJoCo → Gazebo (<code>m0609.gz_ros2_control.xacro</code> 가 이미 있음, 다른 물리 엔진에서도 되는지) → 두산 virtual (통신 · 속도 한계만, 물리 없음) → 실물 저속 (vel 10, 빈 상자, 물건 1개).</li>
+<li><b>실물 명령</b>: 두산 실시간 제어(<code>servol</code> · <code>speedl</code> 계열, 100 Hz 이상)로 TCP 속도를 보냅니다. <code>robot.yaml</code> 안전 박스 · 관절 한계 · <code>arm:=true</code> 없으면 <code>dry_run</code> 규칙은 그대로.</li>
+<li><b>안전 덮개</b>: 정책 출력이 안전 박스를 벗어나거나, 힘이 한도를 넘거나, 1 초 넘게 진전이 없으면 Phase 1 규칙 제어로 넘깁니다.</li>
+</ol>
+<!-- ======================================================= 23 -->
+<h2 id="iface">23. 인터페이스 변경 제안 <span class="tag s">제안</span></h2>
+<table>
+<tr><th>대상</th><th>추가 · 변경</th><th>이유</th></tr>
+<tr><td><code>SceneObject.msg</code></td><td><code>string shape</code>, <code>string pose_state</code>, <code>float32[] shape_params</code>, <code>float32[4] pose_cov_xy</code>, <code>float32 yaw_sym_deg</code></td><td>계획 · 정책이 실제 형태 · 불확실도를 앎 (검출 표 §14)</td></tr>
+<tr><td><code>PackingItem.msg</code></td><td><code>string shape</code>, <code>float32[] shape_params</code>, <code>geometry_msgs/Pose place_pose</code>(자세 전체)</td><td>목표 \(g\) (§12)</td></tr>
+<tr><td><code>PackingPlan.msg</code></td><td><code>string[] prec_from</code> · <code>string[] prec_to</code> (선후 간선)</td><td>순서를 DAG 로 넘김</td></tr>
+<tr><td><code>Pack.action</code></td><td>goal 에 <code>string controller</code> (<code>rule</code> · <code>policy</code>), feedback 에 <code>float32 progress</code> · <code>float32 elapsed_s</code></td><td>규칙 제어 ↔ 정책 전환, 시간 기록</td></tr>
+<tr><td>새 토픽</td><td><code>/camera_fixed/...</code> (이미지2), <code>/policy/debug</code> (보상 항목 · 행동)</td><td>§14 · 기록</td></tr>
+<tr><td><code>/ontology/dict</code> JSON</td><td><code>shape · shape_dims · poses · weight_g · com_mm · grip · tol_mm</code> (srv 그대로)</td><td>§7.4</td></tr>
+<tr><td>MongoDB</td><td>Product · PerceptionResult · ProductInstance 필드 (§7), <code>PolicyRun</code>(정책 버전 · 성공 · 시간 · 보상 항목)</td><td>회차별 기록 → 비교</td></tr>
+</table>
+<div class="note"><b>팀 결정이 필요한 것</b>: ① 계획 목적에서 동작 시간 삭제 (상자 수 → 부피), ② 제어를 정책으로 (규칙 제어는 예비 · 안전 덮개), ③ 고정 깊이 카메라 추가 (이미지2), ④ 실행 순서를 계획 배열 대신 DAG 로 (<code>completed_count</code> → <code>completed_instance_ids</code>). 확정되면 <code>docs/설계/결정사항.md</code> · <code>docs/규약/인터페이스.md</code> 를 고치고 history 에 기록합니다.</div>
+
+<!-- ======================================================= 24 -->
+<h2 id="todo">24. 파트별 할 일 · 미정</h2>
+<table>
+<tr><th>파트</th><th>할 일 (순서대로)</th></tr>
+<tr><td>인지 · 제어 (11-30 추가)</td><td>내려가기 전 손목 카메라 확인(B) 실물 첫 시험 (<code>z_correction 31</code> 포함) → RG2 잡힘 비트 실측 (<code>rg2_probe</code>) → 놓은 뒤 다시 보기 실패 시 1회 더 · 사람 확인 (D) → C270 호모그래피 보정 · 차영상 (E)</td></tr>
+<tr><td>인지</td><td>URDF FK 카메라 자세 → Hand-Eye 다시 보정 (\(\delta_z\) 31 없애기) → 고정 깊이 카메라 보정 → 두 시점 융합 → 형태 맞추기 → 검출 표 (§14) 내보내기</td></tr>
+<tr><td>DB</td><td>Phase 2 물건 실측 (지름 · 맞변 · 높이 · 무게 · 무게중심 · 마찰 · 편차), Product 필드, <code>db_server</code> 합치기, PolicyRun 기록</td></tr>
+<tr><td>계획</td><td>지지 함수 · GJK 기하 (§8), 닿는 자리 후보 (원 · 누운 원통), lex-min 목적, 지지 · 무게중심, 목표 \(g\) · DAG 출력, 시간 항 삭제</td></tr>
+<tr><td>제어 · RL</td><td>MuJoCo 장면 (§20) → 규칙 제어를 시뮬레이터에서 재현 (기본 제어) → 교사 PPO → 학생 (이미지) → Gazebo · 실물 검증 (§22)</td></tr>
+<tr><td>통합</td><td>§23 메시지 정리 · 확정, 정책 노드 launch 인자 (<code>control:=policy</code>)</td></tr>
+</table>
+<p><b>미정</b></p>
+<ul>
+<li>고정 깊이 카메라 모델 · 위치 (이미지2 필수). 지금 연결된 C270 은 깊이가 없어 보조(§6.5.3)만</li>
+<li>고정 카메라 변화 기준 \(\tau_d\), C270 설치 위치 (작업대 전체가 보이고 팔이 덜 가리는 곳)</li>
+<li>Phase 2 실제 물건 · 실측값, 굴림 간격 \(g_{roll}\), 받침 배수 \(\kappa\), 안정 여유 \(\delta_{st}\)</li>
+<li>보상 계수 (§16 [제안] 값), 정책 주기 10 Hz 가 두산 실시간 제어와 맞는지</li>
+<li>PPO 라이브러리 (CleanRL 수정 / skrl), 시뮬레이터 (MuJoCo 먼저, Isaac 은 필요할 때)</li>
+<li>순서까지 정책이 고를지 (지금은 계획 DAG 순서 고정)</li>
+</ul>
+<!-- ======================================================= 25 -->
+<h2 id="ex3d">25. 3D 예시 <span class="tag p">계획</span></h2>
+<p>§11 의 원통 배치와 형태를 섞은 상자 하나를 3D로 봅니다. 마우스 끌기 = 돌리기, 휠 = 확대, 오른쪽 끌기 = 옮기기, 물건 위에 올리면 이름 · 크기 · 제약이 나옵니다. 크기는 Phase 1 물건만 DB 값이고 원통 · 육각기둥은 <b>가정값</b>입니다.</p>
+<div class="btns" role="group" aria-label="예시 고르기">
+  <button type="button" data-s="hex" aria-pressed="false">① B002 · 원 그대로 (캔 8개)</button>
+  <button type="button" data-s="mix" aria-pressed="true">② B003 · 형태 섞기 (12개)</button>
+</div>
+<div id="v3d"><div class="msg" id="v3dmsg">3D 불러오는 중 … (three.js CDN, 인터넷 필요)</div><div class="tip" id="v3dtip"></div></div>
+<div class="lg">
+  <span><i style="background:var(--plan)"></i>원통 (세움)</span>
+  <span><i style="background:var(--warn)"></i>원통 (누움)</span>
+  <span><i style="background:var(--ctrl)"></i>육각기둥</span>
+  <span><i style="background:var(--db)"></i>상자형</span>
+</div>
+<p class="why" id="v3dcap"></p>
+
+<h3>② 형태 섞기: 배치 · 확인 값</h3>
+<table>
+<tr><th>물건</th><th>형태 · 자세</th><th>크기 (mm)</th><th>자리 (상자 안쪽 좌표, mm)</th><th>확인</th></tr>
+<tr><td>프링글스</td><td>원통 · 누움</td><td class="n">지름 75 × 길이 230 [가정]</td><td class="n">x 0 ~ 230, y 0 ~ 75, 위 75</td><td>굴림: 한쪽 벽 (y = 0), 다른 쪽 육각기둥 (틈 1). 위 적재 금지</td></tr>
+<tr><td>육각기둥 × 3</td><td>정육각 · 세움</td><td class="n">맞변 60 · 대각 69.3 × 높이 90 [가정]</td><td class="n">중심 x 31 · 92 · 153, y 110.6</td><td>맞변끼리 마주 봄 (틈 1)</td></tr>
+<tr><td>빼빼로</td><td>상자형</td><td class="n">164 × 88 × 25 (DB)</td><td class="n">x 0 ~ 164, y 150 ~ 238</td><td>마이쮸 받침</td></tr>
+<tr><td>마이쮸</td><td>상자형 · 빼빼로 위</td><td class="n">126 × 31 × 12 (DB)</td><td class="n">x 10 ~ 136, y 160 ~ 191, 바닥 25</td><td>지지 비율 100%</td></tr>
+<tr><td>오레오</td><td>상자형 · 90° 돌림</td><td class="n">222 × 52 × 52 (DB)</td><td class="n">x 240 ~ 292, y 0 ~ 222</td><td></td></tr>
+<tr><td>캔 × 5</td><td>원통 · 세움</td><td class="n">지름 45 × 높이 95 [가정]</td><td class="n">중심 x 316.5, y 23.5 · 70.5 · 117.5 · 164.5 · 211.5</td><td>오른쪽 벽을 따라 한 줄</td></tr>
+</table>
+<p class="why">2026-11-30 1 mm 격자로 확인: 물건끼리 겹침 0, 모두 상자 안 (높이 ≤ 100). 물건 사이 틈은 \(\epsilon_{gap}\) = 1 mm 만 둡니다 (그리퍼 여유 없음). 실제 부피 합 / 상자 부피 = 43.5 % (x 165 ~ 240 쪽은 아직 빈 자리).</p>
+<p><b>선후 DAG</b> (§12.1, 에피소드를 이 순서로 이어 붙임)</p>
+<div class="eq p">$$E = \{\ \text{육각}_{1},\ \text{육각}_{2},\ \text{육각}_{3} \to \text{프링글스}\ \ (\text{굴림: 놓는 순간 구르는 쪽이 막혀 있어야}),\qquad \text{빼빼로} \to \text{마이쮸}\ \ (\text{지지})\ \}$$</div>
+<p class="why">나머지(오레오 · 캔 5개)는 순서 자유.</p>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+            "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const S3 = Math.sqrt(3);
+const can66 = (x, y, i) => ({ n: `캔 ${i}`, k: 'cyl', x, y, r: 33, h: 122, info: '원통 · 세움, 지름 66 × 높이 122 [가정]' });
+const SCENES = {
+  hex: {
+    box: [260, 170, 150], name: 'B002',
+    cap: '원 + 원 닿는 자리(§10.2)로 엇갈리면 열 간격 57.2, 4열 × 2 = 8개.',
+    items: [[33,33],[33,99],[90.2,66],[90.2,132],[147.3,33],[147.3,99],[204.5,66],[204.5,132]].map(([x,y],i) => can66(x, y, i+1)),
+  },
+  mix: {
+    box: [340, 245, 100], name: 'B003',
+    cap: '형태 섞기: 누운 원통 1 · 육각기둥 3 · 상자형 3 (마이쮸는 빼빼로 위) · 세운 원통 5. 틈 1 mm, 그리퍼 여유 없음.',
+    items: [
+      { n: '프링글스', k: 'cylx', x: 115, y: 37.5, r: 37.5, len: 230, info: '원통 · 누움, 지름 75 × 230 [가정] · 위 적재 금지 · 육각 3개 뒤에 놓음 (굴림)' },
+      ...[31, 92, 153].map((x, i) => ({ n: `육각기둥 ${i+1}`, k: 'hex', x, y: 76 + 60 / S3, s: 60, h: 90, info: '정육각 · 세움, 맞변 60 · 대각 69.3 × 높이 90 [가정]' })),
+      { n: '빼빼로', k: 'box', x: 82, y: 194, lx: 164, ly: 88, h: 25, info: '상자형 164 × 88 × 25 (DB P001) · 마이쮸 받침' },
+      { n: '마이쮸', k: 'box', x: 73, y: 175.5, lx: 126, ly: 31, h: 12, z0: 25, info: '상자형 126 × 31 × 12 (DB P003), 빼빼로 위 · 지지 100%' },
+      { n: '오레오', k: 'box', x: 266, y: 111, lx: 52, ly: 222, h: 52, info: '상자형 222 × 52 × 52 (DB P002), 90° 돌림' },
+      ...[0, 1, 2, 3, 4].map(i => ({ n: `캔 ${i+1}`, k: 'cyl', x: 316.5, y: 23.5 + 47 * i, r: 22.5, h: 95, info: '원통 · 세움, 지름 45 × 95 [가정]' })),
+    ],
+  },
+};
+
+const host = document.getElementById('v3d');
+const tip = document.getElementById('v3dtip');
+const cap = document.getElementById('v3dcap');
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+host.prepend(renderer.domElement);
+document.getElementById('v3dmsg').remove();
+
+const camera = new THREE.PerspectiveCamera(35, 1, 1, 5000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+let scene, pickables = [], current = 'mix';
+
+function edges(mesh, color) {
+  const l = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 20), new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.55 }));
+  l.position.copy(mesh.position); l.rotation.copy(mesh.rotation);
+  return l;
+}
+
+function itemMesh(it) {
+  const col = { cyl: css('--plan'), cylx: css('--warn'), hex: css('--ctrl'), box: css('--db') }[it.k];
+  const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.6, metalness: 0.05, transparent: true, opacity: 0.92 });
+  const z0 = it.z0 || 0;
+  let geo, m, top, halfX, halfY;
+  if (it.k === 'cyl') {
+    geo = new THREE.CylinderGeometry(it.r, it.r, it.h, 64);
+    m = new THREE.Mesh(geo, mat); m.position.set(it.x, z0 + it.h / 2, -it.y);
+    top = z0 + it.h; halfX = halfY = it.r;
+  } else if (it.k === 'cylx') {
+    geo = new THREE.CylinderGeometry(it.r, it.r, it.len, 64);
+    m = new THREE.Mesh(geo, mat); m.rotation.z = Math.PI / 2; m.position.set(it.x, it.r, -it.y);
+    top = 2 * it.r; halfX = it.len / 2; halfY = it.r;
+  } else if (it.k === 'hex') {
+    const rc = it.s / S3;                       // 외접원 반지름 = 대각 / 2. 꼭짓점이 ±y(상자) 쪽 → 맞변은 x 에 수직
+    geo = new THREE.CylinderGeometry(rc, rc, it.h, 6);
+    m = new THREE.Mesh(geo, mat); m.position.set(it.x, z0 + it.h / 2, -it.y);
+    top = z0 + it.h; halfX = it.s / 2; halfY = rc;
+  } else {
+    geo = new THREE.BoxGeometry(it.lx, it.h, it.ly);
+    m = new THREE.Mesh(geo, mat); m.position.set(it.x, z0 + it.h / 2, -it.y);
+    top = z0 + it.h; halfX = it.lx / 2; halfY = it.ly / 2;
+  }
+  m.userData = it;
+  const g = new THREE.Group(); g.add(m, edges(m, css('--fg')));  // 상자 (x, y, 위) → three (x, 위, −y): 오른손 좌표 유지
+  pickables.push(m);
+  return g;
+}
+
+function build(key) {
+  current = key;
+  const sc = SCENES[key];
+  const [L, W, H] = sc.box;
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(css('--card'));
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x666666, 1.6));
+  const d = new THREE.DirectionalLight(0xffffff, 1.6); d.position.set(300, 600, 400); scene.add(d);
+  pickables = [];
+  const root = new THREE.Group(); root.position.set(-L / 2, 0, W / 2); scene.add(root);
+  // 상자: 바닥 + 벽 테두리
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(L, W), new THREE.MeshBasicMaterial({ color: css('--line'), side: THREE.DoubleSide }));
+  floor.rotation.x = -Math.PI / 2; floor.position.set(L / 2, -0.2, -W / 2); root.add(floor);
+  const shell = new THREE.Mesh(new THREE.BoxGeometry(L, H, W), new THREE.MeshBasicMaterial({ color: css('--fg'), transparent: true, opacity: 0.04, depthWrite: false, side: THREE.BackSide }));
+  shell.position.set(L / 2, H / 2, -W / 2); root.add(shell, edges(shell, css('--fg')));
+  for (const it of sc.items) root.add(itemMesh(it));
+  const R = Math.max(L, W) * 1.75;
+  camera.position.set(R * 0.55, R * 0.85, R * 0.95);
+  controls.target.set(0, H * 0.3, 0); controls.update();
+  cap.textContent = `${sc.name} 안쪽 ${L} × ${W} × ${H} mm. ${sc.cap}`;
+  document.querySelectorAll('.btns button[data-s]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.s === key)));
+}
+
+function resize() {
+  const w = host.clientWidth, h = host.clientHeight;
+  renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(host);
+
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+renderer.domElement.addEventListener('pointermove', e => {
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(pickables)[0];
+  if (!hit) { tip.style.display = 'none'; return; }
+  const it = hit.object.userData;
+  tip.innerHTML = `<b>${it.n}</b><br>${it.info}`;
+  tip.style.display = 'block';
+  tip.style.left = Math.min(e.clientX - r.left + 14, r.width - tip.offsetWidth - 6) + 'px';
+  tip.style.top = (e.clientY - r.top + 14) + 'px';
+});
+renderer.domElement.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
+document.querySelectorAll('.btns button[data-s]').forEach(b => b.addEventListener('click', () => build(b.dataset.s)));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => build(current));
+
+build('mix'); resize();
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+</script>
+
+
+<!-- ======================================================= 26 -->
+<h2 id="tf">26. 트랜스포머 두 개: 인식 → 온톨로지 연결, 배치 점수 <span class="tag s">제안</span></h2>
+<p>2026-11-30 아이디어: <b>객체 인식 → 데이터 넣기 → 트랜스포머 → 온톨로지 → 배치 점수</b>. 트랜스포머를 두 곳에 씁니다. 하나(T1)는 인식 결과를 온톨로지 항목 · 속성 · 형태 값에 연결하고, 다른 하나(T2)는 배치 탐색의 순서와 한도를 정하는 점수를 냅니다.</p>
+<figure>
+<svg class="fl" viewBox="0 0 980 255" width="100%" role="img" aria-label="트랜스포머 두 개가 들어가는 흐름">
+  <rect class="box bv" x="10" y="30" width="140" height="80" rx="8"/><text class="t" x="80" y="58" text-anchor="middle">객체 인식</text><text class="s" x="80" y="78" text-anchor="middle">두 카메라 · 점군</text><text class="s" x="80" y="94" text-anchor="middle">§2 ~ §5</text>
+  <rect class="box bd" x="175" y="30" width="140" height="80" rx="8"/><text class="t" x="245" y="58" text-anchor="middle">데이터 넣기</text><text class="s" x="245" y="78" text-anchor="middle">PerceptionResult</text><text class="s" x="245" y="94" text-anchor="middle">잘라낸 영상 · 점군</text>
+  <rect class="box bp" x="340" y="30" width="140" height="80" rx="8"/><text class="t" x="410" y="58" text-anchor="middle">T1 연결</text><text class="s" x="410" y="78" text-anchor="middle">어떤 상품 · 새 물건</text><text class="s" x="410" y="94" text-anchor="middle">형태 값 · 속성 + 신뢰도</text>
+  <rect class="box bd" x="505" y="30" width="140" height="80" rx="8"/><text class="t" x="575" y="58" text-anchor="middle">온톨로지</text><text class="s" x="575" y="78" text-anchor="middle">상품 · 규칙</text><text class="s" x="575" y="94" text-anchor="middle">+ geom 표 (26.1)</text>
+  <rect class="box bp" x="670" y="30" width="140" height="80" rx="8"/><text class="t" x="740" y="58" text-anchor="middle">T2 배치 점수</text><text class="s" x="740" y="78" text-anchor="middle">상자별 들어갈 확률</text><text class="s" x="740" y="94" text-anchor="middle">후보 자리 점수</text>
+  <rect class="box bp" x="835" y="30" width="135" height="80" rx="8"/><text class="t" x="902" y="58" text-anchor="middle">fastpack</text><text class="s" x="902" y="78" text-anchor="middle">하한 · 탐색 · 검사</text><text class="s" x="902" y="94" text-anchor="middle">§10</text>
+  <path class="a" d="M150,70 L173,70"/><path class="a" d="M315,70 L338,70"/><path class="a" d="M480,70 L503,70"/><path class="a" d="M645,70 L668,70"/><path class="a" d="M810,70 L833,70"/>
+  <rect class="box" x="340" y="170" width="305" height="70" rx="8"/><text class="t" x="492" y="198" text-anchor="middle">사람 확인 (UI)</text><text class="s" x="492" y="218" text-anchor="middle">신뢰도가 낮은 상품 · 온도 · 귀중품만 묻기</text>
+  <path class="a loop" d="M410,110 L410,168"/><path class="a loop" d="M575,168 L575,112"/>
+  <rect class="box" x="670" y="170" width="300" height="70" rx="8"/><text class="t" x="820" y="198" text-anchor="middle">판정은 규칙이 함</text><text class="s" x="820" y="218" text-anchor="middle">T2 는 순서 · 한도만 바꿈 → 틀려도 느려질 뿐</text>
+  <path class="a loop" d="M740,110 L740,168"/>
+  <path class="a loop" d="M880,112 C880,142 822,142 800,114"/>
+  <text class="lab" x="902" y="158" text-anchor="middle">풀이 결과 → T2 학습</text>
+</svg>
+<figcaption>파랑 점선 = 되돌림. T1 은 "무엇인가"를, T2 는 "어디부터 찾을까"를 맡습니다. 포장 조건 · 하한 · 최종 검사(§10)는 그대로 규칙 코드입니다.</figcaption>
+</figure>
+
+<h3>26.1 형태 값 표 (geom): 등록할 때 한 번 계산해 DB 에</h3>
+<p>사람(또는 T1)은 <b>원본 형태 값</b>만 넣습니다 (상자 \(L,W,H\), 원통 \(d,h\), 육각 대각 \(c,h\), 원뿔대 아래 지름 \(d_0\) · 위 지름 \(d_1\) · 높이 \(h\)). 나머지는 볼록 껍질 하나로 같은 방식으로 계산해 같이 저장합니다. 형태마다 다른 부분은 "꼭짓점 만드는 함수" 하나뿐이라, 새 형태가 와도 계획 코드는 그대로입니다. 구현: <code>ws/src/plan-agents/test/fastpack/geometry.py</code>.</p>
+<div class="eq p">$$X = \operatorname{conv}\{v_1,\dots,v_m\},\qquad V = \operatorname{vol}(X),\qquad \bar c = \frac{1}{V}\sum_{\tau \in X} \operatorname{vol}(\tau)\, c_\tau\ \ (\text{사면체 분해})$$
+$$\text{놓일 수 있는 자세: 면 } F \text{ (바깥 법선 } n_F) \text{ 을 바닥에 댐} \iff \Pi_F(\bar c) \in F\ \ (\text{무게중심 투영이 면 안}),\qquad \delta_F = \operatorname{dist}(\Pi_F(\bar c), \partial F)$$
+$$\text{자세 } F:\quad a_F = |F|,\quad t_F = |\text{맨 위 면}|,\quad (\ell,w) = \arg\min_{\psi} \text{감싸는 직사각형 넓이},\quad \rho_F = \frac{t_F}{\ell w},\quad \text{구름} \iff F \text{ 의 짧은 폭} < 2\text{ mm}$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr>
+<tr><td class="k">\(v_k\)</td><td>형태 값에서 만든 꼭짓점 (원 · 원뿔대는 256 각 근사, 저장은 32 각)</td><td class="u">mm</td><td><code>vertices(shape, params)</code></td></tr>
+<tr><td class="k">\(V,\ \bar c\)</td><td>실제 부피, 무게중심 (밀도 균일 가정)</td><td class="u">mm³, mm</td><td>오차 0.01 % (256 각)</td></tr>
+<tr><td class="k">\(F,\ n_F\)</td><td>볼록 껍질의 면 (같은 평면 삼각형 묶음), 바깥 법선</td><td class="u"></td><td></td></tr>
+<tr><td class="k">\(\delta_F\)</td><td>넘어짐 여유: 무게중심 투영에서 바닥 면 가장자리까지</td><td class="u">mm</td><td>작을수록 잘 넘어짐</td></tr>
+<tr><td class="k">\(a_F,\ t_F\)</td><td>바닥에 닿는 넓이, 맨 위 평평한 면 넓이</td><td class="u">mm²</td><td></td></tr>
+<tr><td class="k">\(\rho_F\)</td><td>받침 비율: 위에 올린 물건을 받치는 비율. 지금 코드의 상수(원통 0.785 · 육각 0.866)를 대신함</td><td class="u"></td><td>§8.3 지지 검사</td></tr>
+</table></details>
+<table>
+<tr><th>물건 (가정 크기)</th><th>부피 (cm³)</th><th>자세</th><th>감싸는 상자 (mm)</th><th>바닥 · 위 넓이 (mm²)</th><th>받침 비율</th><th>구름</th></tr>
+<tr><td>캔 (원통 d 66 · h 122)</td><td class="n">417.3</td><td>세움 / 누움</td><td class="n">66 × 66 × 122 / 122 × 66 × 66</td><td class="n">3,421 · 3,421 / 0 · 0</td><td class="n">0.785 / 0</td><td>아니오 / 예</td></tr>
+<tr><td>육각 (대각 90 · h 100)</td><td class="n">526.1</td><td>세움 / 옆면</td><td class="n">90 × 77.9 × 100 / 100 × 90 × 77.9</td><td class="n">5,261 · 5,261 / 4,500 · 4,500</td><td class="n">0.75 / 0.5</td><td>아니오</td></tr>
+<tr><td>컵커피 (원뿔대 d₀ 56 · d₁ 80 · h 90)</td><td class="n">330.2</td><td>넓은 쪽 바닥 / 좁은 쪽 바닥 / 누움</td><td class="n">80 × 80 × 90 / 80 × 80 × 90 / 98.2 × 80 × 79.3</td><td class="n">5,026 · 2,463 / 2,463 · 5,026 / 0 · 0</td><td class="n">0.385 / 0.785 / 0</td><td>아니오 / 아니오 / 예 (비스듬히, 원을 그리며 구름)</td></tr>
+</table>
+<p class="why">하한(§10.3 B1)은 적재와 <b>같은 부피</b>를 써야 합니다: 감싸는 상자로 적재하면 감싸는 상자 부피, 형태 그대로 적재(§8)하면 \(V\). 섞으면 들어가는 상자를 버릴 수 있습니다. 2026-11-30 <code>data/ontology_dict.json</code> 모든 상품에 <code>geom</code> 을 넣었고 (원뿔대 시험 상품 2 개 추가), 계획 코드가 읽게 하는 것은 다음 단계입니다.</p>
+
+<h3>26.2 T1: 인식 결과 → 온톨로지 연결</h3>
+<p>물건 하나에 대해 두 시점 영상 조각과 점군을 토큰으로 넣고, 등록된 상품 토큰과 비교해 <b>어떤 상품인지</b>, 없으면 <b>새 물건의 형태 값 · 속성</b>을 신뢰도와 함께 냅니다. §5 의 기하 맞춤(원통 · 육각 · 상자 맞춤)은 그대로 두고, T1 은 그 앞에서 형태 종류와 초기값을, 뒤에서 상품 연결을 맡습니다.</p>
+<div class="eq p">$$z = \operatorname{Enc}\big(\underbrace{P^{wr}_{1..N}}_{\text{손목 영상 조각}},\ \underbrace{P^{fx}_{1..N}}_{\text{고정 영상 조각}},\ \underbrace{G_{1..M}}_{\text{점군 묶음}},\ \underbrace{d}_{\text{검출 상자 · 클래스 · conf}}\big),\qquad
+p(k\mid o) = \operatorname{softmax}_k\!\Big(\frac{\langle W_q z,\ e_k\rangle}{\tau}\Big),\ \ k \in \{1..K\} \cup \{\text{새 물건}\}$$
+$$\text{새 물건이면:}\quad p(s\mid o),\ s\in\{\text{상자, 원통, 육각, 원뿔대}\},\qquad \hat\theta_s,\ \hat\sigma_s = \operatorname{Head}_s(z),\qquad p(\text{차가움}),\ p(\text{귀중품}),\ p(\text{깨짐})$$
+$$\mathcal L_{T1} = \mathrm{CE}(k) + \mathrm{CE}(s) + \sum_j \Big[\frac{(\theta_j-\hat\theta_j)^2}{2\hat\sigma_j^2} + \log\hat\sigma_j\Big] + \mathrm{BCE}(\text{속성})$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr>
+<tr><td class="k">\(P^{wr},\ P^{fx}\)</td><td>손목 · 고정 카메라 영상에서 물건을 잘라낸 조각을 16 × 16 패치로 나눈 토큰 (ViT 방식)</td><td class="u"></td><td>§3 마스크</td></tr>
+<tr><td class="k">\(G_{1..M}\)</td><td>합친 점군(§4)을 가까운 점끼리 묶은 토큰 (Point Transformer 방식, 묶음당 32 점)</td><td class="u"></td><td>§4</td></tr>
+<tr><td class="k">\(e_k\)</td><td>등록 상품 \(k\) 의 임베딩 = geom 값 + 대표 영상 특징 (DB 에서 미리 계산)</td><td class="u"></td><td>26.1</td></tr>
+<tr><td class="k">\(\tau\)</td><td>온도 (확률을 얼마나 뾰족하게)</td><td class="u"></td><td>학습</td></tr>
+<tr><td class="k">\(\hat\theta_s,\ \hat\sigma_s\)</td><td>형태 \(s\) 의 형태 값 추정 (예: 원뿔대 \(d_0, d_1, h\)) 과 불확실성</td><td class="u">mm</td><td>→ geometry.compute → geom</td></tr>
+</table></details>
+<table>
+<tr><th>T1 출력</th><th>쓰는 조건</th><th>아니면</th></tr>
+<tr><td>등록 상품 \(k\)</td><td>\(\max_k p(k\mid o) \ge 0.9\) 이고 §7 마하라노비스 검사 통과 (잰 크기가 DB 크기와 맞음)</td><td>새 물건으로 처리</td></tr>
+<tr><td>새 물건 형태 값</td><td>\(\hat\sigma_j \le\) 측정 여유 (6 mm)</td><td>§5 기하 맞춤 값 사용, 그래도 크면 다시 보기 (손목 자세 바꿔 한 장 더)</td></tr>
+<tr><td>온도 · 귀중품 · 깨짐</td><td>\(p \ge 0.95\) 또는 \(\le 0.05\)</td><td><b>사람 확인</b>. 확인 전에는 안전 쪽 값 (위 적재 금지 · 파손 위험 높음)</td></tr>
+</table>
+<p class="why">온도 · 귀중품을 틀리면 포장 조건 자체가 틀어지므로, 모델이 정하지 않고 확인을 받는 구간을 둡니다. 학습 데이터: ① DB 상품을 두 카메라로 찍은 실제 영상 (라벨 = DB), ② geom 껍질 + 질감으로 만든 시뮬레이터 영상 (MuJoCo · Isaac, §20 · §21), ③ 확인받은 새 물건 (쓸수록 늘어남). 지표: 상품 맞춤 정확도, 형태 값 평균 오차 (mm), 신뢰도 보정 오차 (ECE), 사람 확인 비율.</p>
+
+<h3>26.3 T2: 배치 점수 (탐색 순서 · 한도)</h3>
+<p>§10.6 측정에서 남은 시간은 대부분 <b>탐색 순서</b> 문제였습니다: 작은 상자가 '모름' 으로 끝날 때까지 기다림 (s25: 2-1호 답 0.01 s, 2호 대기 5 s), 조건을 지키는 배치를 찾을 때까지 헤맴. T2 는 물건 집합을 읽고 (순서와 무관한 집합 트랜스포머, 위치 부호화 없음) 두 가지 점수를 냅니다.</p>
+<div class="eq p">$$x_i = \big[\ \underbrace{V_i,\ m_i}_{\text{부피 · 무게}},\ \underbrace{\{\ell,w,h,a_F,t_F,\rho_F,\text{구름}\}_{F}}_{\text{자세별 geom (최대 6)}},\ \underbrace{\text{온도},\ \text{귀중품},\ \text{깨짐}}_{\text{온톨로지}}\ \big],\qquad
+H = \operatorname{SetEnc}(x_1,\dots,x_n,\ \underbrace{r}_{\text{규칙 켬/끔}})$$
+$$\textbf{(가) 상자 머리:}\quad \hat p_t = \sigma\big(f_{box}(H, [L_t,W_t,H_t])\big),\qquad T_t = \operatorname{clip}\big(T_{max}\,\hat p_t,\ T_{min},\ T_{max}\big)$$
+$$\textbf{(나) 후보 머리:}\quad s(c\mid \text{놓인 것},\ \text{남은 것}) = f_{cand}\big(H_{\text{남은}},\ H_{\text{놓인}},\ [x_c, y_c, z_c, F_c]\big),\qquad \text{지연 후보를 } s \text{ 큰 순으로 꺼냄}$$
+$$\mathcal L_{T2} = \sum_t \mathrm{BCE}(\hat p_t,\ y_t) + \sum_{\text{깊이}} -\log \frac{e^{s(c^\star)}}{\sum_{c\in\mathcal C} e^{s(c)}}$$</div>
+<details class="sym" open><summary>기호 설명</summary><table><tr><th>기호</th><th>뜻</th><th>단위</th><th>값 · 어디서 오나</th></tr>
+<tr><td class="k">\(x_i\)</td><td>물건 하나의 토큰: geom 표 값 + 온톨로지 속성</td><td class="u"></td><td>26.1 · DB</td></tr>
+<tr><td class="k">\(r\)</td><td>포장 조건 켬/끔 토큰 (같은 온도 · 차가운 것 아래 · 무거운 것 아래 · 귀중품 위 · 같은 속성)</td><td class="u"></td><td>config rules</td></tr>
+<tr><td class="k">\(\hat p_t,\ y_t\)</td><td>상자 \(t\) 에 조건 지키며 다 들어갈 확률, 정답 (fastpack 이 큰 한도로 푼 결과, '모름' 은 학습에서 뺌)</td><td class="u"></td><td></td></tr>
+<tr><td class="k">\(T_t,\ T_{max},\ T_{min}\)</td><td>상자 \(t\) 탐색 한도: 들어갈 것 같지 않은 작은 상자는 짧게</td><td class="u">s</td><td>5 · 0.3 [제안]</td></tr>
+<tr><td class="k">\(c,\ F_c,\ c^\star\)</td><td>후보 자리 (위치 + 자세), 정답 경로에서 실제로 고른 후보</td><td class="u">mm</td><td>fastpack 풀이 기록</td></tr>
+<tr><td class="k">\(\mathcal C\)</td><td>그 깊이에서 검사를 통과한 후보 집합</td><td class="u"></td><td></td></tr>
+</table></details>
+<div class="note"><b>안전 규칙</b>: T2 는 (1) 후보를 꺼내는 순서, (2) 물건 종류를 고르는 순서, (3) 상자별 한도만 바꿉니다. "들어감" 은 계속 최종 검사(<code>check_placement</code> + <code>check_rules</code>) 를 통과한 배치만, "안 들어감" 은 하한 또는 끝까지 다 본 탐색만 말합니다. 한도가 짧아져 생긴 '모름' 은 그대로 '모름' 으로 기록합니다. 그래서 모델이 틀려도 <b>느려지거나 더 큰 상자를 고를 뿐, 조건을 어긴 배치는 나오지 않습니다</b>.</div>
+<table>
+<tr><th>항목</th><th>값 [제안]</th></tr>
+<tr><td>학습 데이터</td><td>DB 상품에서 무작위 주문 (상품 2 ~ 20 개) → fastpack 큰 한도 (상자당 60 s) 로 풀이 → (주문, 상자별 들어감, 풀이 경로). 라벨 비용 0, 하룻밤 16 코어로 수만 건</td></tr>
+<tr><td>모델 크기</td><td>너비 128 · 층 4 · 머리 4 (약 0.8 M 개), CPU 추론 1 ms 안 (후보는 한 번에 묶어 계산)</td></tr>
+<tr><td>평가 (§10.6 하네스 그대로)</td><td>첫 답까지 노드 수 · 계산 시간 · '모름' 비율 · 결정이 지금과 같은 비율. 목표: 최대 1 s 안, '모름' 절반</td></tr>
+<tr><td>비교 기준</td><td>T2 없음 (지금 규칙 순서) vs T2 순서만 vs T2 순서 + 한도</td></tr>
+</table>
+
+<h3>26.4 순서 · 할 일</h3>
+<table>
+<tr><th>단계</th><th>내용</th><th>왜 이 순서</th></tr>
+<tr><td>1. geom 읽기</td><td>fastpack 이 받침 비율 · 구름 · 실제 부피를 geom 에서 읽게 (상수 · 형태별 분기 제거)</td><td>T1 · T2 둘 다 geom 이 입력</td></tr>
+<tr><td>2. T2 먼저</td><td>데이터 생성 스크립트 → 학습 → fastpack 에 점수 끼우기 → §10.6 비교</td><td>라벨을 스스로 만들 수 있고, 지금 병목(탐색 순서)에 바로 효과</td></tr>
+<tr><td>3. T1</td><td>DB 상품 촬영 · 시뮬레이터 영상 → 상품 연결 먼저, 새 물건 형태 값 · 속성은 그다음</td><td>실제 영상 데이터가 필요해 시간이 걸림. 그동안은 §5 기하 맞춤 + DB 로 충분</td></tr>
+<tr><td>4. 되돌림</td><td>확인받은 새 물건 → DB 등록 → T1 · T2 다시 학습</td><td>쓸수록 좋아지는 고리</td></tr>
+</table>
+<p class="why">미정: T1 영상 인코더를 YOLO 특징으로 대신할지 따로 둘지 (인지 파트와 협의), 사람 확인 UI 위치 (ui 패키지), T2 를 순서까지 정할지 한도만 정할지 (먼저 한도 → 순서 순으로 효과 확인).</p>
+
+<!-- ======================================================= 27 -->
+<h2 id="ref">27. 참고 문헌</h2>
+<ul>
+<li>Schulman 외 (2017) Proximal Policy Optimization Algorithms, arXiv:1707.06347</li>
+<li>Schulman 외 (2016) High-Dimensional Continuous Control Using Generalized Advantage Estimation, ICLR</li>
+<li>Ng, Harada, Russell (1999) Policy invariance under reward transformations (퍼텐셜 길잡이 보상), ICML</li>
+<li>Pinto 외 (2018) Asymmetric Actor Critic for Image-Based Robot Learning, RSS</li>
+<li>Johannink 외 (2019) Residual Reinforcement Learning for Robot Control, ICRA</li>
+<li>Fan 외 (2019) Hybrid Actor-Critic Reinforcement Learning in Parameterized Action Space, IJCAI</li>
+<li>Tobin 외 (2017) Domain Randomization for Transferring Deep Neural Networks from Simulation to the Real World, IROS</li>
+<li>Ross, Gordon, Bagnell (2011) DAgger, AISTATS / Chen 외 (2020) Learning by Cheating (교사 → 학생)</li>
+<li>Zhou 외 (2019) On the Continuity of Rotation Representations in Neural Networks (6D 회전), CVPR</li>
+<li>Gilbert, Johnson, Keerthi (1988) GJK 거리 알고리즘, IEEE J. Robotics and Automation</li>
+<li>Todorov, Erez, Tassa (2012) MuJoCo, IROS / Mittal 외 (2023) Orbit (Isaac Lab 전신), RA-L</li>
+<li>Tsai, Lenz (1989) Hand-eye calibration / Arun 외 (1987) SVD 점 맞추기 / Chen, Medioni (1992) 점-평면 ICP</li>
+<li>Fischler, Bolles (1981) RANSAC / Ester 외 (1996) DBSCAN / Kåsa (1976) 원 맞추기</li>
+<li>Stoyan, Romanova 외 — phi-functions (안 겹침 함수) / Crainic, Perboli, Tadei (2008) extreme points</li><li>Vaswani 외 (2017) Attention is all you need / Lee 외 (2019) Set Transformer, ICML / Dosovitskiy 외 (2021) ViT, ICLR / Zhao 외 (2021) Point Transformer, ICCV</li>
+<li>Wiegley, Goldberg, Peshkin, Brokowski (1996) 볼록 다면체의 정지 자세 (stable poses) / Khalil 외 (2016) Learning to branch in mixed integer programming, AAAI</li>
+</ul>
+<div class="note"><b>확인하지 않은 것</b>: 설계안이라 코드 · 학습 · 실물 시험은 없습니다. 그래프는 식으로 계산한 값입니다 (학습 곡선 아님). 원통 · 육각기둥 · 캔 크기, 보상 계수, 하이퍼파라미터, 시간 · 마찰 값은 [제안] · [추정]입니다. 20 ~ 21장 명령은 2026-11 기준 일반적인 사용법이며 버전에 따라 다를 수 있습니다.</div>
+
+<script>
+/* 그래프: 식으로 계산한 값. 색 = dataviz 기본 팔레트 1 ~ 3 번, 같은 순서 고정 */
+(function(){
+const NS = 'http://www.w3.org/2000/svg';
+function el(t, a, p){ const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; }
+function nice(lo, hi, n){ const span = hi - lo, step0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const step = [1,2,2.5,5,10].map(m => m*mag).find(s => s >= step0); const t = []; for (let v = Math.ceil(lo/step)*step; v <= hi + 1e-9; v += step) t.push(+v.toFixed(6)); return t; }
+function lineChart(id, cfg){
+  const host = document.getElementById(id); if (!host) return;
+  const W = 760, H = 320, m = {l: 58, r: 130, t: 14, b: 48};
+  const pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const xs = cfg.xs, xmin = cfg.xmin ?? xs[0], xmax = cfg.xmax ?? xs[xs.length-1];
+  const all = cfg.series.flatMap(s => s.ys).filter(v => v != null);
+  const ymin = cfg.ymin ?? Math.min(0, ...all), ymax = cfg.ymax ?? Math.max(...all);
+  const X = v => m.l + (v - xmin) / (xmax - xmin) * pw, Y = v => m.t + (1 - (v - ymin) / (ymax - ymin)) * ph;
+  const title = document.createElement('div'); title.className = 'ct'; title.textContent = cfg.title; host.appendChild(title);
+  const lg = document.createElement('div'); lg.className = 'clg';
+  cfg.series.forEach(s => { const i = document.createElement('span'); i.innerHTML = `<i style="background:var(${s.c})"></i>${s.name}`; lg.appendChild(i); });
+  host.appendChild(lg);
+  const wrap = document.createElement('div'); wrap.className = 'cwrap'; host.appendChild(wrap);
+  const svg = el('svg', {viewBox: `0 0 ${W} ${H}`, width: '100%', role: 'img', 'aria-label': cfg.title}, wrap);
+  const g = el('g', {}, svg);
+  for (const t of nice(ymin, ymax, 5)) { el('line', {x1: m.l, x2: m.l + pw, y1: Y(t), y2: Y(t), class: 'grid'}, g);
+    el('text', {x: m.l - 8, y: Y(t) + 4, 'text-anchor': 'end', class: 'tk'}, g).textContent = cfg.yfmt ? cfg.yfmt(t) : t; }
+  for (const t of nice(xmin, xmax, 8)) { el('text', {x: X(t), y: m.t + ph + 18, 'text-anchor': 'middle', class: 'tk'}, g).textContent = t; }
+  el('line', {x1: m.l, x2: m.l + pw, y1: Y(Math.max(ymin, 0)), y2: Y(Math.max(ymin, 0)), class: 'axis'}, g);
+  el('text', {x: m.l + pw / 2, y: H - 8, 'text-anchor': 'middle', class: 'al'}, g).textContent = cfg.xlab;
+  el('text', {x: 14, y: m.t + ph / 2, 'text-anchor': 'middle', class: 'al', transform: `rotate(-90 14 ${m.t + ph / 2})`}, g).textContent = cfg.ylab;
+  (cfg.refs || []).forEach(r => { el('line', {x1: m.l, x2: m.l + pw, y1: Y(r.y), y2: Y(r.y), class: 'ref'}, g);
+    el('text', {x: m.l + pw - 4, y: Y(r.y) - 6, 'text-anchor': 'end', class: 'tk'}, g).textContent = r.label; });
+  const labs = [];
+  cfg.series.forEach(s => {
+    let d = '', pen = false;
+    xs.forEach((x, i) => { const v = s.ys[i]; if (v == null) { pen = false; return; }
+      d += (pen ? 'L' : 'M') + X(x).toFixed(1) + ',' + Y(v).toFixed(1); pen = true; });
+    el('path', {d, class: 'ln', style: `stroke:var(${s.c})`}, g);
+    if (cfg.markers) xs.forEach((x, i) => { const v = s.ys[i]; if (v != null) el('circle', {cx: X(x), cy: Y(v), r: 4, class: 'mk', style: `fill:var(${s.c})`}, g); });
+    let li = s.ys.length - 1; while (li >= 0 && s.ys[li] == null) li--;
+    if (li >= 0) labs.push({y: Y(s.ys[li]), x: X(xs[li]), s});
+  });
+  labs.sort((a, b) => a.y - b.y); for (let i = 1; i < labs.length; i++) if (labs[i].y - labs[i-1].y < 15) labs[i].y = labs[i-1].y + 15;
+  labs.forEach(L => { el('circle', {cx: m.l + pw + 18, cy: L.y - 4, r: 4, style: `fill:var(${L.s.c})`}, g);
+    el('text', {x: m.l + pw + 26, y: L.y, class: 'dl'}, g).textContent = L.s.short || L.s.name; });
+  const cross = el('line', {y1: m.t, y2: m.t + ph, class: 'cross', visibility: 'hidden'}, g);
+  const dots = cfg.series.map(s => el('circle', {r: 5, class: 'hd', style: `fill:var(${s.c})`, visibility: 'hidden'}, g));
+  const tip = document.createElement('div'); tip.className = 'ctip'; wrap.appendChild(tip);
+  const hit = el('rect', {x: m.l, y: m.t, width: pw, height: ph, fill: 'transparent'}, g);
+  hit.addEventListener('pointermove', e => {
+    const r = svg.getBoundingClientRect(), sx = (e.clientX - r.left) / r.width * W;
+    let bi = 0; xs.forEach((x, i) => { if (Math.abs(X(x) - sx) < Math.abs(X(xs[bi]) - sx)) bi = i; });
+    cross.setAttribute('x1', X(xs[bi])); cross.setAttribute('x2', X(xs[bi])); cross.setAttribute('visibility', 'visible');
+    let rows = '';
+    cfg.series.forEach((s, k) => { const v = s.ys[bi];
+      if (v == null) { dots[k].setAttribute('visibility', 'hidden'); rows += `<div><i style="background:var(${s.c})"></i>${s.name}: —</div>`; return; }
+      dots[k].setAttribute('cx', X(xs[bi])); dots[k].setAttribute('cy', Y(v)); dots[k].setAttribute('visibility', 'visible');
+      rows += `<div><i style="background:var(${s.c})"></i>${s.name}: <b>${cfg.vfmt ? cfg.vfmt(v) : v}</b></div>`; });
+    tip.innerHTML = `<div class="th">${cfg.xlab} = ${xs[bi]}</div>` + rows; tip.style.display = 'block';
+    const px = X(xs[bi]) / W * r.width; tip.style.left = Math.min(px + 12, r.width - tip.offsetWidth - 4) + 'px'; tip.style.top = '8px';
+  });
+  hit.addEventListener('pointerleave', () => { tip.style.display = 'none'; cross.setAttribute('visibility', 'hidden'); dots.forEach(d => d.setAttribute('visibility', 'hidden')); });
+  const det = document.createElement('details'); det.className = 'ctab';
+  det.innerHTML = `<summary>표로 보기</summary><table><tr><th>${cfg.xlab}</th>${cfg.series.map(s => `<th>${s.name}</th>`).join('')}</tr>` +
+    xs.map((x, i) => `<tr><td class="n">${x}</td>${cfg.series.map(s => `<td class="n">${s.ys[i] == null ? '—' : (cfg.vfmt ? cfg.vfmt(s.ys[i]) : s.ys[i])}</td>`).join('')}</tr>`).join('') + '</table>';
+  host.appendChild(det);
+}
+
+/* fastpack vs baseline: 장면별 계산 시간 (2026-11-30 측정, baseline 1 s 이상 장면) */
+(function(){
+  const host = document.getElementById('c_fp'); if (!host) return;
+  const D = [{"s": "s26_overflow_mixed", "b": 268.2, "f": 5.02}, {"s": "s19_blocks_conflict", "b": 107.0, "f": 0.12}, {"s": "s12_hex", "b": 100.3, "f": 1.12}, {"s": "s1_four", "b": 77.1, "f": 0.17}, {"s": "s25_overflow_blocks", "b": 37.3, "f": 5.02}, {"s": "s5_too_many", "b": 37.1, "f": 6.48}, {"s": "s21_fill_overflow", "b": 31.2, "f": 5.01}, {"s": "s17_blocks_eight", "b": 28.1, "f": 0.52}, {"s": "s6_cold_mix", "b": 26.7, "f": 0.02}, {"s": "s10_all_rules", "b": 20.1, "f": 0.38}, {"s": "s23_fill_conflict", "b": 14.7, "f": 0.13}, {"s": "s8_two_valuables", "b": 13.5, "f": 0.02}, {"s": "s11_cylinders", "b": 1.6, "f": 0.15}, {"s": "s18_blocks_hot", "b": 1.3, "f": 0.02}];
+  const W = 760, rowH = 26, m = {l: 150, r: 70, t: 8, b: 40}, H = m.t + m.b + D.length * rowH;
+  const pw = W - m.l - m.r, vmax = 280, X = v => m.l + v / vmax * pw;
+  host.innerHTML = '<div class="ct">장면별 계획 계산 시간 (초): 지금 baseline vs fastpack</div>' +
+    '<div class="clg"><span><i style="background:var(--s2)"></i>baseline (plan-agents 지금)</span><span><i style="background:var(--s1)"></i>fastpack</span></div>';
+  const wrap = document.createElement('div'); wrap.className = 'cwrap'; host.appendChild(wrap);
+  const svg = el('svg', {viewBox: `0 0 ${W} ${H}`, width: '100%', role: 'img', 'aria-label': '장면별 계산 시간'}, wrap);
+  const g = el('g', {}, svg);
+  for (const t of [0, 50, 100, 150, 200, 250]) { el('line', {x1: X(t), x2: X(t), y1: m.t, y2: H - m.b, class: 'grid'}, g);
+    el('text', {x: X(t), y: H - m.b + 16, 'text-anchor': 'middle', class: 'tk'}, g).textContent = t; }
+  el('text', {x: m.l + pw / 2, y: H - 6, 'text-anchor': 'middle', class: 'al'}, g).textContent = '계산 시간 (초)';
+  const tip = document.createElement('div'); tip.className = 'ctip'; wrap.appendChild(tip);
+  D.forEach((d, i) => {
+    const y = m.t + i * rowH;
+    el('text', {x: m.l - 8, y: y + 17, 'text-anchor': 'end', class: 'tk'}, g).textContent = d.s;
+    el('rect', {x: m.l, y: y + 3, width: Math.max(X(d.b) - m.l, 2), height: 9, rx: 2, style: 'fill:var(--s2)'}, g);
+    el('rect', {x: m.l, y: y + 14, width: Math.max(X(d.f) - m.l, 2), height: 9, rx: 2, style: 'fill:var(--s1)'}, g);
+    el('text', {x: X(d.b) + 5, y: y + 12, class: 'tk'}, g).textContent = d.b;
+    el('text', {x: X(d.f) + 5, y: y + 23, class: 'tk'}, g).textContent = d.f.toFixed(2);
+    const hit = el('rect', {x: 0, y: y, width: W, height: rowH, fill: 'transparent'}, g);
+    hit.addEventListener('pointermove', e => { const r = svg.getBoundingClientRect();
+      tip.innerHTML = `<div class="th">${d.s}</div><div><i style="background:var(--s2)"></i>baseline: <b>${d.b} s</b></div><div><i style="background:var(--s1)"></i>fastpack: <b>${d.f.toFixed(2)} s</b></div>`;
+      tip.style.display = 'block'; tip.style.left = Math.min(e.clientX - r.left + 12, r.width - tip.offsetWidth - 4) + 'px'; tip.style.top = (y / H * r.height) + 'px'; });
+    hit.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
+  });
+  const det = document.createElement('details'); det.className = 'ctab';
+  det.innerHTML = '<summary>표로 보기</summary><table><tr><th>장면</th><th>baseline (s)</th><th>fastpack (s)</th></tr>' +
+    D.map(d => `<tr><td>${d.s}</td><td class="n">${d.b}</td><td class="n">${d.f.toFixed(2)}</td></tr>`).join('') + '</table>';
+  host.appendChild(det);
+})();
+
+const range = (a, b, s) => { const o = []; for (let v = a; v <= b + 1e-9; v += s) o.push(+v.toFixed(4)); return o; };
+
+/* ① 세운 원통 지름 → 바닥 최대 개수 (python 계산, 2026-11-30) */
+const D = [40,42,44,46,48,50,52,54,56,58,60,62,64,66,68,70,72,74,76,78,80];
+lineChart('c_count', {title: '세운 원통 지름에 따른 바닥 개수 (줄 맞춤 · 엇갈림 중 많은 쪽)', xs: D, xlab: '지름 D (mm)', ylab: '개수', markers: true, ymin: 0,
+  series: [
+    {name: 'B001 211×180', short: 'B001', c: '--s1', ys: [23,20,18,16,14,14,12,10,10,10,9,8,8,6,6,6,6,5,5,4,4]},
+    {name: 'B002 260×170', short: 'B002', c: '--s2', ys: [25,24,20,20,18,15,15,13,13,11,11,11,8,8,8,6,6,6,6,6,6]},
+    {name: 'B003 340×245', short: 'B003', c: '--s3', ys: [50,45,42,36,36,30,30,28,24,21,21,18,18,18,18,15,13,13,13,12,12]}]});
+
+/* ② 누운 원통 쥐는 깊이 → 필요한 힘 (§15.1 식) */
+const gs = range(15, 70, 1), rr = 37.5, mg = 0.2 * 9.81, ks = 2;
+const need = mu => gs.map(g => { const s = (rr - g) / rr, c = Math.sqrt(1 - s * s), den = mu * c - s;
+  if (den <= 0) return null; const N = ks * mg / (2 * den); return N > 40 ? null : +N.toFixed(2); });
+lineChart('c_force', {title: '누운 원통: 쥐는 깊이에 따른 필요한 힘 (r 37.5, 200 g, 안전계수 2)', xs: gs, xlab: '쥐는 깊이 g (mm)', ylab: '손가락 하나 힘 N', ymin: 0, ymax: 42,
+  refs: [{y: 40, label: 'RG2 최대 40 N'}], vfmt: v => v.toFixed(1),
+  series: [{name: '마찰 μ 0.4', short: 'μ 0.4', c: '--s1', ys: need(0.4)}, {name: '마찰 μ 0.5', short: 'μ 0.5', c: '--s2', ys: need(0.5)}, {name: '마찰 μ 0.7', short: 'μ 0.7', c: '--s3', ys: need(0.7)}]});
+
+/* ③ 성공까지 스텝 T → 에피소드 보상 (§16) */
+const Ts = range(0, 300, 5), R = 10, c = 0.01, gm = 0.99;
+lineChart('c_reward', {title: '성공까지 걸린 스텝에 따른 에피소드 보상 (R_p 10, c_t 0.01, γ 0.99)', xs: Ts, xlab: '성공 스텝 T (0.1 s)', ylab: '에피소드 보상', ymin: -1, ymax: 10,
+  vfmt: v => v.toFixed(2),
+  series: [{name: '감가만 γ^T·R', short: '감가만', c: '--s1', ys: Ts.map(T => +(Math.pow(gm, T) * R).toFixed(3))},
+           {name: '스텝 벌점만 R − cT (γ = 1)', short: '벌점만', c: '--s2', ys: Ts.map(T => +(R - c * T).toFixed(3))},
+           {name: '둘 다 (γ 0.99)', short: '둘 다', c: '--s3', ys: Ts.map(T => +(Math.pow(gm, T) * R - c * (1 - Math.pow(gm, T)) / (1 - gm)).toFixed(3))}]});
+
+/* ④ PPO 잘린 목적 */
+const rho = range(0, 2, 0.02), eps = 0.2, clip = v => Math.min(Math.max(v, 1 - eps), 1 + eps);
+lineChart('c_clip', {title: 'PPO 잘린 목적 L^CLIP (ε 0.2)', xs: rho, xlab: '확률 비 ρ', ylab: 'L^CLIP', ymin: -2, ymax: 1.4, vfmt: v => v.toFixed(2),
+  series: [{name: '좋은 행동 Â = +1', short: 'Â = +1', c: '--s1', ys: rho.map(p => +Math.min(p, clip(p)).toFixed(3))},
+           {name: '나쁜 행동 Â = −1', short: 'Â = −1', c: '--s2', ys: rho.map(p => +Math.min(-p, -clip(p)).toFixed(3))}]});
+})();
+</script>
+</main>
+</div>
+</body>
+</html>

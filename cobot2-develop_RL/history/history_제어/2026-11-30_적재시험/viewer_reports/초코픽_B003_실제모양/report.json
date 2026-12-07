@@ -1,0 +1,414 @@
+{
+ "box_id": "B003",
+ "box_name": "B003 (2-1호)",
+ "box_inner_mm": [
+  340.0,
+  245.0,
+  100.0
+ ],
+ "finished": true,
+ "tried": {
+  "B003": true
+ },
+ "steps": [
+  {
+   "step": 1,
+   "instance_id": "chocopick#1",
+   "product_id": "chocopick",
+   "pos_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    65.0,
+    121.0,
+    65.0
+   ],
+   "actual_pos_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    65.0,
+    121.0,
+    65.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "y",
+    "small_d": 40.0,
+    "flip": false
+   }
+  },
+  {
+   "step": 2,
+   "instance_id": "chocopick#2",
+   "product_id": "chocopick",
+   "pos_mm": [
+    65.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    65.0,
+    121.0,
+    65.0
+   ],
+   "actual_pos_mm": [
+    65.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    65.0,
+    121.0,
+    65.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "y",
+    "small_d": 40.0,
+    "flip": false
+   }
+  },
+  {
+   "step": 3,
+   "instance_id": "chocopick#3",
+   "product_id": "chocopick",
+   "pos_mm": [
+    130.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    65.0,
+    121.0,
+    65.0
+   ],
+   "actual_pos_mm": [
+    130.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    65.0,
+    121.0,
+    65.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "y",
+    "small_d": 40.0,
+    "flip": false
+   }
+  },
+  {
+   "step": 4,
+   "instance_id": "chocopick#4",
+   "product_id": "chocopick",
+   "pos_mm": [
+    195.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    65.0,
+    121.0,
+    65.0
+   ],
+   "actual_pos_mm": [
+    195.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    65.0,
+    121.0,
+    65.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "y",
+    "small_d": 40.0,
+    "flip": false
+   }
+  },
+  {
+   "step": 5,
+   "instance_id": "chocopick#5",
+   "product_id": "chocopick",
+   "pos_mm": [
+    260.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    65.0,
+    121.0,
+    65.0
+   ],
+   "actual_pos_mm": [
+    260.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    65.0,
+    121.0,
+    65.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "y",
+    "small_d": 40.0,
+    "flip": false
+   }
+  },
+  {
+   "step": 6,
+   "instance_id": "chocopick#6",
+   "product_id": "chocopick",
+   "pos_mm": [
+    0.0,
+    121.0,
+    0.0
+   ],
+   "size_mm": [
+    65.0,
+    121.0,
+    65.0
+   ],
+   "actual_pos_mm": [
+    0.0,
+    121.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    65.0,
+    121.0,
+    65.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "y",
+    "small_d": 40.0,
+    "flip": false
+   }
+  },
+  {
+   "step": 7,
+   "instance_id": "chocopick#7",
+   "product_id": "chocopick",
+   "pos_mm": [
+    65.0,
+    121.0,
+    0.0
+   ],
+   "size_mm": [
+    65.0,
+    121.0,
+    65.0
+   ],
+   "actual_pos_mm": [
+    65.0,
+    121.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    65.0,
+    121.0,
+    65.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "y",
+    "small_d": 40.0,
+    "flip": false
+   }
+  },
+  {
+   "step": 8,
+   "instance_id": "chocopick#8",
+   "product_id": "chocopick",
+   "pos_mm": [
+    130.0,
+    121.0,
+    0.0
+   ],
+   "size_mm": [
+    65.0,
+    121.0,
+    65.0
+   ],
+   "actual_pos_mm": [
+    130.0,
+    121.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    65.0,
+    121.0,
+    65.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "y",
+    "small_d": 40.0,
+    "flip": false
+   }
+  },
+  {
+   "step": 9,
+   "instance_id": "chocopick#9",
+   "product_id": "chocopick",
+   "pos_mm": [
+    195.0,
+    121.0,
+    0.0
+   ],
+   "size_mm": [
+    65.0,
+    121.0,
+    65.0
+   ],
+   "actual_pos_mm": [
+    195.0,
+    121.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    65.0,
+    121.0,
+    65.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "y",
+    "small_d": 40.0,
+    "flip": false
+   }
+  },
+  {
+   "step": 10,
+   "instance_id": "chocopick#10",
+   "product_id": "chocopick",
+   "pos_mm": [
+    260.0,
+    121.0,
+    0.0
+   ],
+   "size_mm": [
+    65.0,
+    121.0,
+    65.0
+   ],
+   "actual_pos_mm": [
+    260.0,
+    121.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    65.0,
+    121.0,
+    65.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "y",
+    "small_d": 40.0,
+    "flip": false
+   }
+  }
+ ],
+ "items_info": {
+  "chocopick#1": {
+   "shape": "frustum",
+   "weight_g": 45,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocopick#2": {
+   "shape": "frustum",
+   "weight_g": 45,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocopick#3": {
+   "shape": "frustum",
+   "weight_g": 45,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocopick#4": {
+   "shape": "frustum",
+   "weight_g": 45,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocopick#5": {
+   "shape": "frustum",
+   "weight_g": 45,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocopick#6": {
+   "shape": "frustum",
+   "weight_g": 45,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocopick#7": {
+   "shape": "frustum",
+   "weight_g": 45,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocopick#8": {
+   "shape": "frustum",
+   "weight_g": 45,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocopick#9": {
+   "shape": "frustum",
+   "weight_g": 45,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocopick#10": {
+   "shape": "frustum",
+   "weight_g": 45,
+   "temperature": "room",
+   "valuable": false
+  }
+ },
+ "mode": "실제모양",
+ "events": [],
+ "result": {
+  "final_json": {
+   "packing_method": "눕힘(Ø65 근사) · 축 세로 · 바둑판 · 10개"
+  }
+ }
+}

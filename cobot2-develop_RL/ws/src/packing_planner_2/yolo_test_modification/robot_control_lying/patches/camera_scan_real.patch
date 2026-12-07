@@ -1,0 +1,86 @@
+--- a/robot_control/robot_control/camera_scan.py
++++ b/robot_control/robot_control/camera_scan.py
+@@ -105,6 +105,28 @@
+     return max(abs(a - b) for a, b in zip(meas, ref)) <= size_tol
+ 
+ 
++def refit_kind(cfg: dict, size_xy, measured_h: float, scfg, skip: str = ''):
++    """2026-12-03 (yolo_real): YOLO 가 고른 상품 크기와 안 맞을 때, 잰 크기(윤곽 · 높이)가 세운 자세나 누운 자세로
++    가장 잘 맞는 다른 상품을 찾는다 (예: 누운 초코픽을 jelly_red 0.85 로 잘못 봄 → 116×54 · 높이 55 = 누운 초코픽).
++    오차(세 변 차이의 최댓값)가 허용 안이고, 둘째로 맞는 상품보다 4 mm 이상 잘 맞을 때만 (kind, '세움' | '누움'),
++    아니면 None (오검출 · 겹침으로 그대로 제외)."""
++    cands = []
++    meas = sorted((float(size_xy[0]), float(size_xy[1]), float(measured_h)))
++    for kind, raw in (cfg.get('items') or {}).items():
++        if kind == skip or 'size_mm' not in raw:
++            continue
++        length, width, height = (float(v) for v in raw['size_mm'])
++        up = max(abs(size_xy[0] - length), abs(size_xy[1] - width), abs(measured_h - height))
++        if max(abs(size_xy[0] - length), abs(size_xy[1] - width)) <= scfg.size_tol_mm \
++                and abs(measured_h - height) <= scfg.height_tol_mm:
++            cands.append((up, kind, '세움'))
++        elif is_lying(size_xy, measured_h, (length, width, height), scfg.size_tol_mm, scfg.height_tol_mm):
++            cands.append((max(abs(a - b) for a, b in zip(meas, sorted((length, width, height)))), kind, '누움'))
++    cands.sort()
++    if not cands or (len(cands) > 1 and cands[1][0] - cands[0][0] < 4.0):
++        return None
++    return cands[0][1], cands[0][2]
++
+ def lying_pose(outline_mm, measured_h: float, size_mm, yaw_deg: float):
+     """누운 물건: 잰 (윤곽 긴 변, 짧은 변, 높이) 에 robot.yaml 로컬 축 (x=길이, y=폭, z=높이) 을 가장 가깝게 맞춰
+     3D 자세 쿼터니언 (x, y, z, w) 과 지금 자세 크기 (긴 변, 짧은 변, 높이 = DB 값) 를 돌려준다.
+@@ -144,8 +166,22 @@
+ 
+ 
+ # ---------------------------------------------------------------- YOLO 결과 → Detection
+-def detections_from_yolo(result, image_shape, conf_min: float) -> list[Detection]:
+-    """ultralytics 결과 1장 → Detection 목록. 마스크는 원본 크기 다각형(masks.xy)을 채워 만든다."""
++def ignore_zones(cfg: dict) -> list:
++    """robot.yaml camera_scan.ignore_zones: 화면 비율 [x1, y1, x2, y2] 목록 (yolo_real 1203). 손목 카메라에 늘 보이는 그리퍼 자리."""
++    return [tuple(float(v) for v in z) for z in ((cfg.get('camera_scan') or {}).get('ignore_zones') or []) if len(z) == 4]
++
++
++def in_zone(bbox, image_shape, zones) -> bool:
++    """상자 중심이 무시 영역(화면 비율) 안이면 True."""
++    h, w = image_shape[:2]
++    cx, cy = (bbox[0] + bbox[2]) / 2.0 / w, (bbox[1] + bbox[3]) / 2.0 / h
++    return any(x1 <= cx <= x2 and y1 <= cy <= y2 for x1, y1, x2, y2 in zones)
++
++
++def detections_from_yolo(result, image_shape, conf_min: float, zones=()) -> list[Detection]:
++    """ultralytics 결과 1장 → Detection 목록. 마스크는 원본 크기 다각형(masks.xy)을 채워 만든다.
++    zones: 무시 영역 (ignore_zones). 2026-12-03 실물: 화면 아래 가운데의 노란 RG2 손가락을 chocoss 0.71 로 잡아
++    늘 가장자리에 걸린 물건이 있는 것으로 보여 '다 보인 장면'이 0/40 이 됨."""
+     h, w = image_shape[:2]
+     if result.masks is None:
+         return []
+@@ -157,6 +193,8 @@
+         mask = np.zeros((h, w), np.uint8)
+         cv2.fillPoly(mask, [np.asarray(poly, dtype=np.int32)], 1)
+         x1, y1, x2, y2 = (float(v) for v in box.xyxy[0])
++        if zones and in_zone((x1, y1, x2, y2), image_shape, zones):
++            continue
+         name = result.names[int(box.cls[0])]
+         out.append(Detection(name, conf, mask.astype(bool), (x1, y1, x2, y2)))
+     return out
+@@ -267,6 +305,20 @@
+                 f'윤곽 {m.size_mm[0]:.0f}×{m.size_mm[1]:.0f} ({src} {length:.0f}×{width:.0f}) · '
+                 f'높이 {measured_h:.0f} ({height:.0f}) · 점 {m.points}')
+         result.notes.append(note)
++        fits_now = (max(abs(m.size_mm[0] - length), abs(m.size_mm[1] - width)) <= scfg.size_tol_mm
++                    and abs(measured_h - height) <= scfg.height_tol_mm) or \
++            is_lying(m.size_mm, measured_h, (length, width, height), scfg.size_tol_mm, scfg.height_tol_mm)
++        if not fits_now and (cfg.get('camera_scan') or {}).get('refit_by_size'):   # yolo_real 1203: 크기로 상품 다시 판정 (robot.yaml camera_scan.refit_by_size, 기본 끔)
++            alt = refit_kind(cfg, m.size_mm, measured_h, scfg, skip=kind)
++            if alt is not None:
++                old = det.class_name
++                kind = alt[0]
++                raw = cfg['items'][kind]
++                product_id = raw.get('product_id') or product_id
++                length, width, height = (float(v) for v in raw['size_mm'])
++                size_diff = max(abs(m.size_mm[0] - length), abs(m.size_mm[1] - width))
++                label = f'{raw.get("product_id", kind)}({det.confidence:.2f}, {old}→크기로 다시 판정)'
++                result.notes.append(f'{label}: YOLO 는 {old} 이지만 잰 크기가 {kind} ({alt[1]}) 와 맞음 → {kind} 로 봄')
+         if is_lying(m.size_mm, measured_h, (length, width, height), scfg.size_tol_mm, scfg.height_tol_mm):
+             # 2026-12-03: 누운 물건 (예: 초코픽 윤곽 119×59 · 높이 60 = 세운 121 × 지름 65) → 누운 자세(3D 쿼터니언)로 통과.
+             #   계획은 지금 자세 그대로(위를 향한 축 유지) 상자에 놓고, 제어는 위를 향하지 않은 짧은 수평 변을 위에서 쥔다

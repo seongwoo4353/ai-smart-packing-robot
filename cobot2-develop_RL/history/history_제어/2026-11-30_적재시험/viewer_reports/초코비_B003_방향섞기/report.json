@@ -1,0 +1,209 @@
+{
+ "box_id": "B003",
+ "box_name": "B003 (2-1호)",
+ "box_inner_mm": [
+  340.0,
+  245.0,
+  100.0
+ ],
+ "finished": true,
+ "tried": {
+  "B003": true
+ },
+ "steps": [
+  {
+   "step": 1,
+   "instance_id": "chocobi#1",
+   "product_id": "chocobi",
+   "pos_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    93.0,
+    129.0,
+    77.0
+   ],
+   "actual_pos_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    93.0,
+    129.0,
+    77.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "y"
+   }
+  },
+  {
+   "step": 2,
+   "instance_id": "chocobi#2",
+   "product_id": "chocobi",
+   "pos_mm": [
+    93.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    93.0,
+    129.0,
+    77.0
+   ],
+   "actual_pos_mm": [
+    93.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    93.0,
+    129.0,
+    77.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "y"
+   }
+  },
+  {
+   "step": 3,
+   "instance_id": "chocobi#3",
+   "product_id": "chocobi",
+   "pos_mm": [
+    0.0,
+    129.0,
+    0.0
+   ],
+   "size_mm": [
+    129.0,
+    93.0,
+    77.0
+   ],
+   "actual_pos_mm": [
+    0.0,
+    129.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    129.0,
+    93.0,
+    77.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "x"
+   }
+  },
+  {
+   "step": 4,
+   "instance_id": "chocobi#4",
+   "product_id": "chocobi",
+   "pos_mm": [
+    186.0,
+    0.0,
+    0.0
+   ],
+   "size_mm": [
+    129.0,
+    93.0,
+    77.0
+   ],
+   "actual_pos_mm": [
+    186.0,
+    0.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    129.0,
+    93.0,
+    77.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "x"
+   }
+  },
+  {
+   "step": 5,
+   "instance_id": "chocobi#5",
+   "product_id": "chocobi",
+   "pos_mm": [
+    129.0,
+    129.0,
+    0.0
+   ],
+   "size_mm": [
+    129.0,
+    93.0,
+    77.0
+   ],
+   "actual_pos_mm": [
+    129.0,
+    129.0,
+    0.0
+   ],
+   "actual_size_mm": [
+    129.0,
+    93.0,
+    77.0
+   ],
+   "yaw_in_box_deg": 0.0,
+   "tipped": true,
+   "state": "계산값",
+   "pose": {
+    "axis": "x"
+   }
+  }
+ ],
+ "items_info": {
+  "chocobi#1": {
+   "shape": "hex_prism",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocobi#2": {
+   "shape": "hex_prism",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocobi#3": {
+   "shape": "hex_prism",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocobi#4": {
+   "shape": "hex_prism",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  },
+  "chocobi#5": {
+   "shape": "hex_prism",
+   "weight_g": 0,
+   "temperature": "room",
+   "valuable": false
+  }
+ },
+ "mode": "방향섞기",
+ "events": [],
+ "result": {
+  "final_json": {
+   "packing_method": "계획 예비 탐색 좌표 (불안정 자세 제외) · 5개"
+  }
+ }
+}

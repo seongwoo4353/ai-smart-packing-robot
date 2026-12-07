@@ -1,0 +1,129 @@
+{
+  "_note": "시험 전용 고정 데이터 (2026-11-29 분리). 알고리즘 시험(몽쉘 밀어 놓기 등)용이라 DB 상품이 바뀌어도 고치지 않는다. 실행용 시드는 config/mongo_seed.json",
+  "products": [
+    {
+      "product_id": "P001",
+      "product_name": "pepero_almond",
+      "length": 164,
+      "width": 88,
+      "height": 25
+    },
+    {
+      "product_id": "P002",
+      "product_name": "OREO_original",
+      "length": 222,
+      "width": 52,
+      "height": 52
+    },
+    {
+      "product_id": "P003",
+      "product_name": "jelly_red",
+      "length": 126,
+      "width": 31,
+      "height": 12
+    },
+    {
+      "product_id": "P004",
+      "product_name": "pie",
+      "length": 235,
+      "width": 202,
+      "height": 58
+    }
+  ],
+  "boxes": [
+    {
+      "box_id": "B001",
+      "box_name": "box_1",
+      "size": "small",
+      "post_no": "1",
+      "length": 211,
+      "width": 180,
+      "height": 90,
+      "corners": [
+        {
+          "x": 456.65,
+          "y": 320.32,
+          "z": 35.64
+        },
+        {
+          "x": 669.05,
+          "y": 317.15,
+          "z": 36.67
+        },
+        {
+          "x": 456.52,
+          "y": 136.2,
+          "z": 35.74
+        },
+        {
+          "x": 671.79,
+          "y": 135.16,
+          "z": 36.67
+        }
+      ]
+    },
+    {
+      "box_id": "B002",
+      "box_name": "box_2",
+      "size": "medium",
+      "post_no": "2",
+      "length": 260,
+      "width": 170,
+      "height": 150,
+      "corners": [
+        {
+          "x": 403.43,
+          "y": 322.69,
+          "z": 35.4
+        },
+        {
+          "x": 668.89,
+          "y": 320.1,
+          "z": 36.61
+        },
+        {
+          "x": 412.83,
+          "y": 144.68,
+          "z": 35.5
+        },
+        {
+          "x": 673.76,
+          "y": 145.5,
+          "z": 36.38
+        }
+      ]
+    },
+    {
+      "box_id": "B003",
+      "box_name": "box_2-1",
+      "size": "large",
+      "post_no": "2-1",
+      "length": 340,
+      "width": 245,
+      "height": 100,
+      "corners": [
+        {
+          "x": 333.25,
+          "y": 324.9,
+          "z": 35.13
+        },
+        {
+          "x": 665.68,
+          "y": 314.28,
+          "z": 36.77
+        },
+        {
+          "x": 333.65,
+          "y": 74.22,
+          "z": 35.04
+        },
+        {
+          "x": 677.61,
+          "y": 74.56,
+          "z": 35.99
+        }
+      ]
+    }
+  ],
+  "_note_corners": "2026-11-28 DB Box.corners: 상자 놓는 자리 안쪽 바닥 꼭짓점 4개 (로봇 베이스 mm, z = 그리퍼 끝이 바닥에 닿은 TCP 높이)"
+}
